@@ -14,6 +14,7 @@ import (
 	"vmgen/internal/nixenv"
 	"vmgen/internal/registry"
 	"vmgen/internal/sh"
+	"vmgen/internal/toolchain"
 	"vmgen/internal/ui"
 )
 
@@ -157,7 +158,7 @@ func ShareMount(base string, m *registry.Meta) {
 		script += `if [ -d /opt/vmgen-tools/shims ]; then printf 'export MISE_DATA_DIR="/opt/vmgen-tools"\nexport MISE_CONFIG_DIR="/opt/vmgen-tools"\nexport PATH="/opt/vmgen-tools/shims:/opt/vmgen-tools/bin:$PATH"\n' | sudo tee /etc/profile.d/99-vmgen-tools.sh >/dev/null; sudo chmod 644 /etc/profile.d/99-vmgen-tools.sh 2>/dev/null || true; fi; `
 	}
 	if hasCache {
-		script += `if [ -d /var/cache/vmgen ]; then printf 'export PNPM_HOME="/var/cache/vmgen/pnpm"\nexport CARGO_HOME="/var/cache/vmgen/cargo"\nexport GOMODCACHE="/var/cache/vmgen/go/pkg/mod"\nexport UV_CACHE_DIR="/var/cache/vmgen/uv"\nexport ZIG_GLOBAL_CACHE_DIR="/var/cache/vmgen/zig"\n' | sudo tee /etc/profile.d/99-vmgen-cache.sh >/dev/null; sudo chmod 644 /etc/profile.d/99-vmgen-cache.sh 2>/dev/null || true; fi; `
+		script += `if [ -d /var/cache/vmgen ]; then printf '%s' ` + sh.Quote(toolchain.CacheExports("")) + ` | sudo tee /etc/profile.d/99-vmgen-cache.sh >/dev/null; sudo chmod 644 /etc/profile.d/99-vmgen-cache.sh 2>/dev/null || true; fi; `
 	}
 	c := exec.Command("ssh", append(SSHArgs(m, "-o", "BatchMode=yes"), script)...)
 	c.Stdout, c.Stderr = os.Stdout, os.Stderr

@@ -191,14 +191,50 @@ func MiseCmd(base string, args ...string) (*exec.Cmd, error) {
 	return cmd, nil
 }
 
+// CacheMount is where a machine sees the shared cache folder ($BASE/.cache on the host).
+const CacheMount = "/var/cache/vmgen"
+
+// CacheEnv lists the variables that point each tool at the shared cache, so every space reuses
+// downloads: Dir is the folder under the cache, Path what the variable is set to (inside a machine).
+// This is the single list: the base profile, a space's profile, its code-server unit and the guest
+// mount script all build their lines from it. crux reads CRUX_CACHE_DIR (sources) and
+// CRUX_REGISTRIES_DIR (registry checkouts).
+var CacheEnv = []struct{ Key, Dir, Path string }{
+	{"PNPM_HOME", "pnpm", CacheMount + "/pnpm"},
+	{"CARGO_HOME", "cargo", CacheMount + "/cargo"},
+	{"GOMODCACHE", "go/pkg/mod", CacheMount + "/go/pkg/mod"},
+	{"UV_CACHE_DIR", "uv", CacheMount + "/uv"},
+	{"ZIG_GLOBAL_CACHE_DIR", "zig", CacheMount + "/zig"},
+	{"CRUX_CACHE_DIR", "crux/cache", CacheMount + "/crux/cache"},
+	{"CRUX_REGISTRIES_DIR", "crux/registries", CacheMount + "/crux/registries"},
+}
+
+// CacheExports returns one `export KEY="PATH"` line per cache variable, each starting with indent.
+func CacheExports(indent string) string {
+	var b strings.Builder
+	for _, e := range CacheEnv {
+		fmt.Fprintf(&b, "%sexport %s=%q\n", indent, e.Key, e.Path)
+	}
+	return b.String()
+}
+
+// CacheUnitLines returns the same variables as systemd `Environment=` lines.
+func CacheUnitLines() string {
+	var b strings.Builder
+	for _, e := range CacheEnv {
+		fmt.Fprintf(&b, "Environment=%s=%s\n", e.Key, e.Path)
+	}
+	return b.String()
+}
+
 // EnsureCaches creates the package cache directories for Node, Cargo, Go, uv, and Zig.
 func EnsureCaches(base string) error {
 	caches := []string{
-		filepath.Join(CacheDir(base), "pnpm"),
 		filepath.Join(CacheDir(base), "cargo", "registry"),
 		filepath.Join(CacheDir(base), "go", "pkg", "mod"),
-		filepath.Join(CacheDir(base), "uv"),
-		filepath.Join(CacheDir(base), "zig"),
+	}
+	for _, e := range CacheEnv {
+		caches = append(caches, filepath.Join(CacheDir(base), filepath.FromSlash(e.Dir)))
 	}
 	for _, c := range caches {
 		if err := os.MkdirAll(c, 0o777); err != nil {

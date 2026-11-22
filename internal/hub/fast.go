@@ -12,6 +12,7 @@ import (
 	"vmgen/internal/dotfiles"
 	"vmgen/internal/sh"
 	"vmgen/internal/space"
+	"vmgen/internal/toolchain"
 	"vmgen/internal/ui"
 )
 
@@ -26,7 +27,7 @@ import (
 // and any packages that are not already in the base.
 
 // BaseVersion changes when the way a base is built changes, so old bases are not reused.
-const BaseVersion = "1"
+const BaseVersion = "2" // 2: the profile also exports the crux cache variables
 
 // CodeServerInstall is the official installer for code-server (standalone, into the user's home).
 const CodeServerInstall = `curl -fsSL https://code-server.dev/install.sh | sh -s -- --method standalone`
@@ -184,7 +185,9 @@ func parseMarks(out string) map[string]string {
 }
 
 // profileEnv puts the shared tool store and caches on the PATH inside a machine.
-const profileEnv = `cat > /etc/profile.d/99-vmgen-env.sh <<'ENVEOF'
+var profileEnv = strings.ReplaceAll(profileEnvTmpl, "__CACHE_ENV__", toolchain.CacheExports("  "))
+
+const profileEnvTmpl = `cat > /etc/profile.d/99-vmgen-env.sh <<'ENVEOF'
 if [ -d /etc/vmgen/shims ]; then
   export MISE_DATA_DIR="/opt/vmgen-tools"
   export MISE_CONFIG_DIR="/etc/vmgen"
@@ -195,12 +198,7 @@ elif [ -d /opt/vmgen-tools/shims ]; then
   export PATH="/opt/vmgen-tools/shims:/opt/vmgen-tools/bin:$PATH"
 fi
 if [ -d /var/cache/vmgen ]; then
-  export PNPM_HOME="/var/cache/vmgen/pnpm"
-  export CARGO_HOME="/var/cache/vmgen/cargo"
-  export GOMODCACHE="/var/cache/vmgen/go/pkg/mod"
-  export UV_CACHE_DIR="/var/cache/vmgen/uv"
-  export ZIG_GLOBAL_CACHE_DIR="/var/cache/vmgen/zig"
-fi
+__CACHE_ENV__fi
 ENVEOF
 chmod 644 /etc/profile.d/99-vmgen-env.sh`
 

@@ -227,3 +227,19 @@ func TestPathHelpers(t *testing.T) {
 		t.Error(nspawnPath("/a:b"))
 	}
 }
+
+// Every place that sets up a machine's environment must carry the same shared-cache variables.
+func TestProfileEnvHasSharedCacheVars(t *testing.T) {
+	for _, w := range []string{`export CRUX_CACHE_DIR="/var/cache/vmgen/crux/cache"`, `export CRUX_REGISTRIES_DIR="/var/cache/vmgen/crux/registries"`, `export PNPM_HOME=`, `export GOMODCACHE=`} {
+		if !strings.Contains(profileEnv, w) {
+			t.Errorf("profileEnv lacks %q", w)
+		}
+	}
+	if strings.Contains(profileEnv, "__CACHE_ENV__") {
+		t.Error("placeholder left in")
+	}
+	bashSyntax(t, "inner", innerSetup(100, "dev", "", 1000, "sudo", ""))
+	if BaseVersion == "1" {
+		t.Error("BaseVersion must change when the profile changes, or old bases lack the variables")
+	}
+}

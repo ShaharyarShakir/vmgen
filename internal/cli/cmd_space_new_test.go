@@ -47,3 +47,15 @@ func TestSpaceEditorScriptSkipsDownloadWhenBaked(t *testing.T) {
 		t.Fatal("unreplaced placeholder")
 	}
 }
+
+func TestSpaceEditorScriptCarriesCacheEnv(t *testing.T) {
+	s := spaceEditorScript("dev", "8800", "", "")
+	for _, w := range []string{"Environment=CRUX_CACHE_DIR=/var/cache/vmgen/crux/cache", `export CRUX_REGISTRIES_DIR="/var/cache/vmgen/crux/registries"`, "Environment=PNPM_HOME=", `export ZIG_GLOBAL_CACHE_DIR=`} {
+		if !strings.Contains(s, w) {
+			t.Errorf("editor script lacks %q", w)
+		}
+	}
+	if strings.Contains(s, "__CACHE") {
+		t.Error("placeholder left in")
+	}
+}

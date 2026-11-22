@@ -1218,12 +1218,7 @@ User=__USER__
 Environment=HOME=/home/__USER__
 Environment=SSH_AUTH_SOCK=/run/vmgen/agent.sock
 Environment="PATH=/etc/vmgen/shims:/home/__USER__/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-Environment=PNPM_HOME=/var/cache/vmgen/pnpm
-Environment=CARGO_HOME=/var/cache/vmgen/cargo
-Environment=GOMODCACHE=/var/cache/vmgen/go/pkg/mod
-Environment=UV_CACHE_DIR=/var/cache/vmgen/uv
-Environment=ZIG_GLOBAL_CACHE_DIR=/var/cache/vmgen/zig
-EnvironmentFile=-/etc/vmgen-space.env
+__CACHE_UNIT__EnvironmentFile=-/etc/vmgen-space.env
 WorkingDirectory=/workspace
 ExecStart=/home/__USER__/.local/bin/code-server --bind-addr 127.0.0.1:__PORT__ --auth none --disable-telemetry --disable-update-check /workspace
 Restart=on-failure
@@ -1245,12 +1240,7 @@ elif [ -d /opt/vmgen-tools/shims ]; then
   export PATH="/opt/vmgen-tools/shims:/opt/vmgen-tools/bin:$PATH"
 fi
 if [ -d /var/cache/vmgen ]; then
-  export PNPM_HOME="/var/cache/vmgen/pnpm"
-  export CARGO_HOME="/var/cache/vmgen/cargo"
-  export GOMODCACHE="/var/cache/vmgen/go/pkg/mod"
-  export UV_CACHE_DIR="/var/cache/vmgen/uv"
-  export ZIG_GLOBAL_CACHE_DIR="/var/cache/vmgen/zig"
-fi
+__CACHE_ENV__fi
 PROFILE
 touch /etc/vmgen-space.env
 mkdir -p /home/__USER__/.ssh
@@ -1258,6 +1248,8 @@ printf 'Host *\n  StrictHostKeyChecking accept-new\n' > /home/__USER__/.ssh/conf
 chmod 700 /home/__USER__/.ssh; chmod 600 /home/__USER__/.ssh/config; chown -R __USER__: /home/__USER__/.ssh
 `
 	res := strings.ReplaceAll(tmpl, "__CSINSTALL__", hub.CodeServerInstall)
+	res = strings.ReplaceAll(res, "__CACHE_UNIT__", toolchain.CacheUnitLines())
+	res = strings.ReplaceAll(res, "__CACHE_ENV__", toolchain.CacheExports("  "))
 	res = strings.ReplaceAll(res, "__USER__", user)
 	res = strings.ReplaceAll(res, "__PORT__", port)
 	res = strings.ReplaceAll(res, "__SETTINGS__", settings)
