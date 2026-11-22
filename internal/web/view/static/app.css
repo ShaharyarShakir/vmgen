@@ -442,3 +442,7 @@ dialog.dlg-picker { width: min(680px, calc(100vw - 32px)); height: min(540px, ca
 .picker-selection b { color: var(--fg); }
 .field-with-btn { display: flex; gap: 8px; align-items: center; }
 .field-with-btn input { flex: 1; }
+
+/* monitoring-only pages (the spaces page by default): nothing here changes anything */
+.ro main.page form, .ro main.page button.act, .ro main.page .actions { display: none; }
+.ro-note { margin: 0 0 12px; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line, #444); color: var(--muted, #999); font-size: 13px; }

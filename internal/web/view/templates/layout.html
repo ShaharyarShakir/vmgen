@@ -11,7 +11,7 @@
 <script src="/static/htmx.min.js" defer></script>
 <script src="/static/app.js" defer></script>
 </head>
-<body>
+<body{{if .ReadOnly}} class="ro"{{end}}>
 <div class="shell">
   <aside class="side" id="side">
     <a class="brand" href="/">
@@ -40,6 +40,7 @@
         <a class="jobchip" id="jobchip" href="/jobs" hx-get="/jobs/badge" hx-trigger="load, every 3s" hx-swap="outerHTML">{{icon "jobs"}}<span>Jobs</span></a>
       </div>
     </header>
+    {{if .ReadOnly}}<div class="ro-note">Monitoring only. Change spaces with the CLI (vmgen space ...), or allow it here: vmgen config web_spaces_readonly 0</div>{{end}}
     <main class="page">{{template "content" .}}</main>
   </div>
 </div>

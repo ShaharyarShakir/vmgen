@@ -7,6 +7,7 @@ import (
 	"path"
 	"strings"
 	"vmgen/internal/ai"
+	"vmgen/internal/settings"
 )
 
 // guard is the security layer in front of every page. The server only listens on 127.0.0.1, and on top of that:
@@ -126,6 +127,10 @@ func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && !g.originOK(r) {
 		http.Error(w, "bad origin", http.StatusForbidden)
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && strings.HasPrefix(r.URL.Path, "/spaces") && settings.SpacesReadOnly() {
+		http.Error(w, "The spaces page is monitoring-only. Use the CLI (vmgen space ...), or allow changes here: vmgen config web_spaces_readonly 0", http.StatusForbidden)
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {

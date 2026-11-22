@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"vmgen/internal/ai"
+	"vmgen/internal/settings"
 )
 
 func TestGuardGateway(t *testing.T) {
@@ -111,5 +112,39 @@ func TestServerListensOnLoopbackOnly(t *testing.T) {
 	s := New(Config{Port: 18123, Token: "t", Base: t.TempDir()})
 	if s.http.Addr != "127.0.0.1:18123" {
 		t.Fatalf("listens on %s", s.http.Addr)
+	}
+}
+
+func TestSpacesPageIsMonitoringOnlyByDefault(t *testing.T) {
+	t.Setenv("VMGEN_SETTINGS", t.TempDir()+"/settings.json")
+	g := &guard{port: 8000, base: t.TempDir(), token: "tok", next: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })}
+	do := func(method, path string) int {
+		r := httptest.NewRequest(method, path, nil)
+		r.Host = "127.0.0.1:8000"
+		r.Header.Set("Authorization", "Bearer tok")
+		r.Header.Set("Origin", "http://127.0.0.1:8000")
+		w := httptest.NewRecorder()
+		g.ServeHTTP(w, r)
+		return w.Code
+	}
+	for _, p := range []string{"/spaces/new", "/spaces/web/rm", "/spaces/web/do/pkg-add", "/spaces/web/do/ide-vscode"} {
+		if got := do("POST", p); got != 403 {
+			t.Errorf("POST %s: %d, want 403 (read-only by default)", p, got)
+		}
+	}
+	for _, p := range []string{"/spaces", "/spaces/web", "/spaces/web/live", "/spaces/rows"} {
+		if got := do("GET", p); got != 200 {
+			t.Errorf("GET %s: %d", p, got)
+		}
+	}
+	if got := do("POST", "/ai/keys"); got != 200 {
+		t.Errorf("other pages are not affected: %d", got)
+	}
+	// the owner can turn it off
+	if err := settings.Set("web_spaces_readonly", "0"); err != nil {
+		t.Fatal(err)
+	}
+	if got := do("POST", "/spaces/web/rm"); got != 200 {
+		t.Errorf("with web_spaces_readonly=0: %d", got)
 	}
 }

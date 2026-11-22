@@ -22,6 +22,7 @@ var Defs = []Def{
 	{"default_disk", "20G", `^[0-9]+[MGT]$`, "disk pre-filled in the create form"},
 	{"default_idle", "", `^([1-9][0-9]*)?$`, "idle-stop minutes pre-filled in the create form (empty = off)"},
 	{"services_engine", "podman", `^(podman|docker)$`, "container engine for space services (postgres, redis...) in the hub"},
+	{"web_spaces_readonly", "1", `^(0|1)$`, "1 = the web page for spaces only shows things (the CLI changes them); 0 = also start, stop, remove and install from the page"},
 	{"sudo", "auto", `^[A-Za-z0-9_./-]+$`, "tool for the few host steps that need root: auto (sudo, doas, run0), none, or a program name"},
 }
 
@@ -97,4 +98,10 @@ func Set(key, value string) error {
 		return err
 	}
 	return os.Rename(tmp, File())
+}
+
+// SpacesReadOnly reports whether the web page for spaces is monitoring-only (the default).
+func SpacesReadOnly() bool {
+	v, _ := Get("web_spaces_readonly")
+	return v != "0"
 }

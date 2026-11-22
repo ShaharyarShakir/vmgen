@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"vmgen/internal/settings"
 )
 
 //go:embed templates static
@@ -34,6 +35,8 @@ type Layout struct {
 	Data    any
 	Version string
 	Addr    string // host:port the server listens on
+	// ReadOnly: the page only shows things (spaces are changed with the CLI): the layout hides forms and says so.
+	ReadOnly bool
 }
 
 // Renderer turns templates into pages and fragments.
@@ -124,7 +127,7 @@ func (r *Renderer) Page(w http.ResponseWriter, title, active, tpl string, data a
 	nav := r.nav
 	r.mu.Unlock()
 	var buf bytes.Buffer
-	if err := t.ExecuteTemplate(&buf, "layout", Layout{Title: title, Active: active, Nav: nav, Data: data, Version: r.Version, Addr: r.Addr}); err != nil {
+	if err := t.ExecuteTemplate(&buf, "layout", Layout{Title: title, Active: active, Nav: nav, Data: data, Version: r.Version, Addr: r.Addr, ReadOnly: ReadOnlyPath(active)}); err != nil {
 		http.Error(w, err.Error(), 500)
 		return
 	}
@@ -216,4 +219,9 @@ var icons = map[string]string{
 	"chevron":     `<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>`,
 	"grid":        `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>`,
 	"list":        `<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>`,
+}
+
+// ReadOnlyPath reports whether the page under this sidebar path is monitoring-only.
+func ReadOnlyPath(path string) bool {
+	return strings.HasPrefix(path, "/spaces") && settings.SpacesReadOnly()
 }
