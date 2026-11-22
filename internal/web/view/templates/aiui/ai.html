@@ -1,0 +1,475 @@
+{{define "content"}}{{template "panel" .Data}}{{end}}
+
+{{define "panel"}}
+<div id="panel">
+<div class="pagehead">
+  <div>
+    <h2>AI Gateway &amp; Key Vault</h2>
+    <p class="lede">Zero-exposure host LLM proxy, credential vault, unified routing (OpenRouter, Anthropic, DeepSeek, OpenAI, Gemini, Ollama), and 1-click workspace agent injection.</p>
+  </div>
+  <div class="actions">
+    <button class="btn pri" type="button" data-open="#dlg-ai-vault">{{icon "settings"}} AI Key Vault</button>
+    <button class="btn" type="button" hx-get="/ai?tab={{.Tab}}" hx-target="#panel" hx-swap="outerHTML">{{icon "refresh"}} Refresh</button>
+  </div>
+</div>
+
+{{if .Message}}
+  <div class="note ok" style="margin-bottom: 20px;">
+    {{icon "check"}}
+    <div style="flex: 1;">{{.Message}}</div>
+  </div>
+{{end}}
+
+{{if .Error}}
+  <div class="note err" style="margin-bottom: 20px;">
+    {{icon "alert"}}
+    <div style="flex: 1;">{{.Error}}</div>
+  </div>
+{{end}}
+
+<!-- Tab Navigation Bar -->
+<div style="display: flex; gap: 8px; margin-bottom: 20px; border-bottom: 1px solid var(--line); padding-bottom: 12px;">
+  <button class="btn sm {{if eq .Tab "models"}}pri{{else}}ghost{{end}}" hx-get="/ai?tab=models" hx-target="#panel" hx-swap="outerHTML" type="button">
+    {{icon "sparkles"}} Model Catalog &amp; Traffic
+  </button>
+  <button class="btn sm {{if eq .Tab "playground"}}pri{{else}}ghost{{end}}" hx-get="/ai?tab=playground" hx-target="#panel" hx-swap="outerHTML" type="button">
+    {{icon "terminal"}} AI Playground
+  </button>
+  <button class="btn sm {{if eq .Tab "workspace"}}pri{{else}}ghost{{end}}" hx-get="/ai?tab=workspace" hx-target="#panel" hx-swap="outerHTML" type="button">
+    {{icon "shield"}} Zero-Exposure Workspaces
+  </button>
+</div>
+
+<!-- STATS -->
+<div class="stats">
+  <div class="stat"><div class="n mono">{{len .Models}}</div><div class="l">Active Models</div></div>
+  <div class="stat"><div class="n mono">{{.TotalReqs}}</div><div class="l">Total Requests</div></div>
+  <div class="stat"><div class="n mono" style="color:var(--ok)">{{.SuccessReqs}}</div><div class="l">Successful</div></div>
+  <div class="stat"><div class="n mono">{{.TotalTokens}}</div><div class="l">Tokens Processed</div></div>
+</div>
+
+{{if eq .Tab "models"}}
+  <!-- PROVIDERS STATUS -->
+  <section class="card" style="margin-bottom: 20px; padding: 16px;">
+    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+      <h3 style="font-size: 14px; margin: 0; text-transform: uppercase; letter-spacing: 0.05em; color: var(--mut);">Upstream AI Providers</h3>
+      <span style="font-size: 12px; color: var(--mut);">Test connectivity live to upstream APIs</span>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px;">
+      
+      <!-- OpenRouter -->
+      <div style="background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <b>OpenRouter</b>
+          {{if and .Vault.OpenRouter.Enabled .Vault.OpenRouter.APIKey}}
+            <span class="pill sm" style="color:var(--ok)">Ready</span>
+          {{else}}
+            <span class="pill sm" style="color:var(--mut)">Unset</span>
+          {{end}}
+        </div>
+        <div style="font-size: 11px; color: var(--mut); margin-bottom: 8px;">{{.MaskedVault.OpenRouterKey}}</div>
+        <form hx-post="/ai/test/openrouter?tab=models" hx-target="#panel" hx-swap="outerHTML">
+          <button class="btn sm" type="submit" style="width: 100%;">Test Ping</button>
+        </form>
+      </div>
+
+      <!-- Anthropic -->
+      <div style="background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <b>Anthropic</b>
+          {{if and .Vault.Anthropic.Enabled .Vault.Anthropic.APIKey}}
+            <span class="pill sm" style="color:var(--ok)">Ready</span>
+          {{else}}
+            <span class="pill sm" style="color:var(--mut)">Unset</span>
+          {{end}}
+        </div>
+        <div style="font-size: 11px; color: var(--mut); margin-bottom: 8px;">{{.MaskedVault.AnthropicKey}}</div>
+        <form hx-post="/ai/test/anthropic?tab=models" hx-target="#panel" hx-swap="outerHTML">
+          <button class="btn sm" type="submit" style="width: 100%;">Test Ping</button>
+        </form>
+      </div>
+
+      <!-- DeepSeek -->
+      <div style="background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <b>DeepSeek</b>
+          {{if and .Vault.DeepSeek.Enabled .Vault.DeepSeek.APIKey}}
+            <span class="pill sm" style="color:var(--ok)">Ready</span>
+          {{else}}
+            <span class="pill sm" style="color:var(--mut)">Unset</span>
+          {{end}}
+        </div>
+        <div style="font-size: 11px; color: var(--mut); margin-bottom: 8px;">{{.MaskedVault.DeepSeekKey}}</div>
+        <form hx-post="/ai/test/deepseek?tab=models" hx-target="#panel" hx-swap="outerHTML">
+          <button class="btn sm" type="submit" style="width: 100%;">Test Ping</button>
+        </form>
+      </div>
+
+      <!-- OpenAI -->
+      <div style="background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <b>OpenAI</b>
+          {{if and .Vault.OpenAI.Enabled .Vault.OpenAI.APIKey}}
+            <span class="pill sm" style="color:var(--ok)">Ready</span>
+          {{else}}
+            <span class="pill sm" style="color:var(--mut)">Unset</span>
+          {{end}}
+        </div>
+        <div style="font-size: 11px; color: var(--mut); margin-bottom: 8px;">{{.MaskedVault.OpenAIKey}}</div>
+        <form hx-post="/ai/test/openai?tab=models" hx-target="#panel" hx-swap="outerHTML">
+          <button class="btn sm" type="submit" style="width: 100%;">Test Ping</button>
+        </form>
+      </div>
+
+      <!-- Gemini -->
+      <div style="background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <b>Google Gemini</b>
+          {{if and .Vault.Gemini.Enabled .Vault.Gemini.APIKey}}
+            <span class="pill sm" style="color:var(--ok)">Ready</span>
+          {{else}}
+            <span class="pill sm" style="color:var(--mut)">Unset</span>
+          {{end}}
+        </div>
+        <div style="font-size: 11px; color: var(--mut); margin-bottom: 8px;">{{.MaskedVault.GeminiKey}}</div>
+        <form hx-post="/ai/test/gemini?tab=models" hx-target="#panel" hx-swap="outerHTML">
+          <button class="btn sm" type="submit" style="width: 100%;">Test Ping</button>
+        </form>
+      </div>
+
+      <!-- Ollama -->
+      <div style="background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <b>Ollama Local</b>
+          {{if .Vault.Ollama.Enabled}}
+            <span class="pill sm" style="color:var(--ok)">Active</span>
+          {{else}}
+            <span class="pill sm" style="color:var(--mut)">Disabled</span>
+          {{end}}
+        </div>
+        <div style="font-size: 11px; color: var(--mut); margin-bottom: 8px;" class="mono">{{.Vault.Ollama.BaseURL}}</div>
+        <form hx-post="/ai/test/ollama?tab=models" hx-target="#panel" hx-swap="outerHTML">
+          <button class="btn sm" type="submit" style="width: 100%;">Test Ping</button>
+        </form>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- MODEL CATALOG -->
+  <section class="card" style="margin-bottom: 24px;">
+    <div class="cardhead">
+      <h3>{{icon "sparkles"}} Available Model Catalog</h3>
+      <span style="font-size: 12px; color: var(--mut);">Route any client request using model ID or aliases ('default', 'fast', 'reasoning')</span>
+    </div>
+    <div class="tblwrap">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th>Model ID</th>
+            <th>Name &amp; Description</th>
+            <th>Provider</th>
+            <th>Type</th>
+            <th>Context Window</th>
+            <th class="r">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Models}}
+            <tr>
+              <td class="name mono"><b>{{.ID}}</b></td>
+              <td>
+                <div><b>{{.Name}}</b></div>
+                <div style="font-size: 11px; color: var(--mut);">{{.Description}}</div>
+              </td>
+              <td><span class="pill sm mono">{{.Provider}}</span></td>
+              <td>
+                {{if eq .Type "reasoning"}}
+                  <span class="pill sm" style="color: #a371f7;">Reasoning</span>
+                {{else if eq .Type "coding"}}
+                  <span class="pill sm" style="color: #58a6ff;">Coding</span>
+                {{else if eq .Type "fast"}}
+                  <span class="pill sm" style="color: #3fb950;">Fast</span>
+                {{else}}
+                  <span class="pill sm">Flagship</span>
+                {{end}}
+              </td>
+              <td class="mono" style="font-size: 12px;">{{.ContextLen}} tokens</td>
+              <td class="r">
+                <button class="btn sm" type="button" hx-get="/ai?tab=playground" hx-target="#panel" hx-swap="outerHTML">Try in Playground</button>
+              </td>
+            </tr>
+          {{else}}
+            <tr>
+              <td colspan="6" style="text-align: center; color: var(--mut); padding: 32px;">
+                No models currently enabled. Click <b>AI Key Vault</b> above to configure an API key or local Ollama URL.
+              </td>
+            </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- RECENT TRAFFIC -->
+  <section class="card">
+    <div class="cardhead">
+      <h3>{{icon "jobs"}} Recent Gateway Traffic &amp; Tokens</h3>
+    </div>
+    <div class="tblwrap">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th>Timestamp</th>
+            <th>Model</th>
+            <th>Provider</th>
+            <th>Latency</th>
+            <th>Tokens</th>
+            <th class="r">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .RecentLogs}}
+            <tr>
+              <td style="font-size: 12px; color: var(--mut);">{{stamp .Timestamp}}</td>
+              <td class="mono"><b>{{.Model}}</b></td>
+              <td><span class="pill sm mono">{{.Provider}}</span></td>
+              <td class="mono" style="font-size: 12px;">{{.LatencyMs}} ms</td>
+              <td class="mono" style="font-size: 12px;">{{.Tokens}}</td>
+              <td class="r">
+                {{if and (ge .Status 200) (lt .Status 300)}}
+                  <span class="pill sm" style="color:var(--ok)">{{.Status}} OK</span>
+                {{else}}
+                  <span class="pill sm" style="color:var(--dng)">{{.Status}} Fail</span>
+                {{end}}
+              </td>
+            </tr>
+          {{else}}
+            <tr>
+              <td colspan="6" style="text-align: center; color: var(--mut); padding: 24px;">
+                No requests recorded yet. Connect a client to <code>/api/v1/ai</code> on this server or test a prompt in the Playground.
+              </td>
+            </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{{end}}
+
+{{if eq .Tab "playground"}}
+  <section class="card" style="padding: 24px; max-width: 900px;">
+    <div class="cardhead" style="padding: 0 0 16px 0;">
+      <h3>{{icon "terminal"}} AI Gateway Playground</h3>
+      <span style="font-size: 12px; color: var(--mut);">Direct test completion via vmgen Gateway</span>
+    </div>
+
+    <form hx-post="/ai/chat" hx-target="#panel" hx-swap="outerHTML">
+      <div class="fields">
+        <div class="field wide">
+          <label class="fl" for="play-model">Target Model</label>
+          <select id="play-model" name="model">
+            <option value="default">Default Model ({{.Vault.DefaultModel}})</option>
+            <option value="fast">Fast Model ({{.Vault.FastModel}})</option>
+            <option value="reasoning">Reasoning Model ({{.Vault.ReasonModel}})</option>
+            {{range .Models}}
+              <option value="{{.ID}}" {{if eq $.ChatModel .ID}}selected{{end}}>{{.Name}} ({{.ID}})</option>
+            {{end}}
+          </select>
+        </div>
+
+        <div class="field wide">
+          <label class="fl" for="play-prompt">Prompt</label>
+          <textarea id="play-prompt" name="prompt" rows="5" placeholder="Ask a question, write a function, or test model capabilities...">{{.ChatPrompt}}</textarea>
+        </div>
+      </div>
+
+      <div style="margin-top: 16px;">
+        <button class="btn pri" type="submit">{{icon "play"}} Send Request</button>
+      </div>
+    </form>
+
+    {{if .ChatResponse}}
+      <div style="margin-top: 24px; border-top: 1px solid var(--line); padding-top: 16px;">
+        <h4 style="margin-bottom: 8px;">Model Response:</h4>
+        <pre style="background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 16px; white-space: pre-wrap; font-family: var(--mono); font-size: 13px; line-height: 1.5; color: var(--fg); overflow-x: auto;">{{.ChatResponse}}</pre>
+      </div>
+    {{end}}
+  </section>
+{{end}}
+
+{{if eq .Tab "workspace"}}
+  <!-- ZERO-EXPOSURE EXPLANATION -->
+  <section class="card" style="padding: 24px; margin-bottom: 24px;">
+    <div style="max-width: 760px;">
+      <h3 style="margin-bottom: 8px;">{{icon "shield"}} Zero-Exposure Sovereign Architecture</h3>
+      <p style="color: var(--mut); line-height: 1.6; margin-bottom: 16px;">
+        In traditional cloud setups, exporting API keys inside guest VMs, containers, or CI environments risks accidental credential leaks into git commits, build logs, or compromised packages. 
+      </p>
+      <p style="color: var(--mut); line-height: 1.6; margin-bottom: 16px;">
+        <b>vmgen</b> implements a zero-exposure isolation boundary: real provider keys are stored exclusively in your encrypted host vault (<code>~/.config/vmgen/ai_vault.json</code> with mode <code>0600</code>). Workspaces, guest VMs, and autonomous coding agents each get their own revocable gateway key (see Gateway keys), which works only for the local Gateway. The Gateway enforces policies and injects credentials on-the-fly.
+      </p>
+    </div>
+  </section>
+
+  <!-- 1-CLICK TOOL SETUP -->
+  <section class="card" style="padding: 24px; margin-bottom: 24px;">
+    <h3 style="margin-bottom: 16px;">{{icon "wrench"}} 1-Click Host Developer Tool Configuration</h3>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
+      
+      <!-- Claude Code -->
+      <div style="background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 16px;">
+        <h4 style="margin-bottom: 8px;">Claude Code CLI</h4>
+        <p style="font-size: 12px; color: var(--mut); margin-bottom: 12px;">Configures <code>~/.claude.json</code> to route Anthropic requests through the vmgen Gateway.</p>
+        <form hx-post="/ai/setup-tool" hx-target="#panel" hx-swap="outerHTML">
+          <input type="hidden" name="tool" value="claude">
+          <button class="btn pri sm" type="submit">Configure Claude Code</button>
+        </form>
+      </div>
+
+      <!-- Aider -->
+      <div style="background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 16px;">
+        <h4 style="margin-bottom: 8px;">Aider CLI</h4>
+        <p style="font-size: 12px; color: var(--mut); margin-bottom: 12px;">Configures <code>~/.aider.conf.yml</code> with OpenAI-compatible gateway endpoints.</p>
+        <form hx-post="/ai/setup-tool" hx-target="#panel" hx-swap="outerHTML">
+          <input type="hidden" name="tool" value="aider">
+          <button class="btn pri sm" type="submit">Configure Aider</button>
+        </form>
+      </div>
+
+      <!-- OpenCode -->
+      <div style="background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 16px;">
+        <h4 style="margin-bottom: 8px;">OpenCode Agent</h4>
+        <p style="font-size: 12px; color: var(--mut); margin-bottom: 12px;">Configures <code>~/.opencode/config.json</code> with proxy endpoints.</p>
+        <form hx-post="/ai/setup-tool" hx-target="#panel" hx-swap="outerHTML">
+          <input type="hidden" name="tool" value="opencode">
+          <button class="btn pri sm" type="submit">Configure OpenCode</button>
+        </form>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- GATEWAY KEYS -->
+  <section class="card" style="padding: 24px;">
+    <h3 style="margin-bottom: 8px;">{{icon "shield"}} Gateway keys</h3>
+    <p style="font-size: 12px; color: var(--mut); margin-bottom: 12px;">Give each tool, VM or container its own key. It can use the AI gateway and nothing else, and you can revoke it without touching the others.</p>
+    {{if .NewKey}}<p><b>New key (shown once):</b> <code>{{.NewKey}}</code> <button class="btn sm" type="button" data-copy="{{.NewKey}}">{{icon "copy"}} Copy</button></p>{{end}}
+    <form hx-post="/ai/keys" hx-target="#panel" hx-swap="outerHTML" style="display:flex; gap:8px; margin-bottom:12px;">
+      <input name="label" required maxlength="60" placeholder="What is it for? e.g. dev-vm" aria-label="Key label">
+      <button class="btn pri sm" type="submit">Make a key</button>
+    </form>
+    {{range .Keys}}<div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-top:1px solid var(--line);"><span>{{.Label}} <span class="help">{{.ID}} · {{.Created}}</span></span><button class="btn sm dng" hx-post="/ai/keys/{{.ID}}/revoke" hx-target="#panel" hx-swap="outerHTML" hx-confirm="Revoke this key?">Revoke</button></div>{{else}}<p class="help">No keys yet.</p>{{end}}
+  </section>
+
+  <!-- ENVIRONMENT VARIABLE SNIPPETS -->
+  <section class="card" style="padding: 24px;">
+    <h3 style="margin-bottom: 16px;">{{icon "terminal"}} Environment Variable Snippets</h3>
+    
+    <div style="margin-bottom: 20px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+        <b>1. For Host CLI &amp; Terminal (127.0.0.1)</b>
+        <button class="btn sm" type="button" data-copy="{{.SnippetHost}}">{{icon "copy"}} Copy</button>
+      </div>
+      <pre style="background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 12px; font-family: var(--mono); font-size: 12px; overflow-x: auto;">{{.SnippetHost}}</pre>
+    </div>
+
+    <div style="margin-bottom: 20px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+        <b>2. For QEMU guest VMs and microVMs (10.0.2.2 gateway)</b>
+        <button class="btn sm" type="button" data-copy="{{.SnippetVM}}">{{icon "copy"}} Copy</button>
+      </div>
+      <pre style="background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 12px; font-family: var(--mono); font-size: 12px; overflow-x: auto;">{{.SnippetVM}}</pre>
+    </div>
+
+    <div>
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+        <b>3. For Podman &amp; Docker Workspace Containers (host.containers.internal)</b>
+        <button class="btn sm" type="button" data-copy="{{.SnippetCont}}">{{icon "copy"}} Copy</button>
+      </div>
+      <pre style="background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 12px; font-family: var(--mono); font-size: 12px; overflow-x: auto;">{{.SnippetCont}}</pre>
+    </div>
+  </section>
+{{end}}
+
+<!-- VAULT CONFIGURATION MODAL -->
+<dialog id="dlg-ai-vault" style="max-width: 640px;">
+  {{template "dlghead" "Host AI Key Vault & Gateway Settings"}}
+  <form hx-post="/ai/vault" hx-target="#panel" hx-swap="outerHTML" autocomplete="off">
+    <div class="dbody">
+      <p class="lede" style="margin-bottom: 16px;">
+        All API keys are encrypted on the host at <code>~/.config/vmgen/ai_vault.json</code> (0600 permissions). Guest VMs and containers never receive these tokens.
+      </p>
+
+      <div class="fields">
+        <!-- OpenRouter -->
+        <div class="field wide">
+          <label class="fl" for="v-openrouter">OpenRouter API Key (sk-or-v1-...)</label>
+          <input id="v-openrouter" type="password" name="openrouter_key" value="{{.MaskedVault.OpenRouterKey}}" placeholder="sk-or-v1-xxxxxxxx">
+          <span class="help">Unified aggregator for Claude, DeepSeek, OpenAI, Mistral, Llama, and Gemini.</span>
+        </div>
+
+        <!-- Anthropic -->
+        <div class="field wide">
+          <label class="fl" for="v-anthropic">Anthropic API Key (sk-ant-...)</label>
+          <input id="v-anthropic" type="password" name="anthropic_key" value="{{.MaskedVault.AnthropicKey}}" placeholder="sk-ant-xxxxxxxx">
+        </div>
+
+        <!-- DeepSeek -->
+        <div class="field wide">
+          <label class="fl" for="v-deepseek">DeepSeek API Key (sk-...)</label>
+          <input id="v-deepseek" type="password" name="deepseek_key" value="{{.MaskedVault.DeepSeekKey}}" placeholder="sk-xxxxxxxx">
+        </div>
+
+        <!-- OpenAI -->
+        <div class="field wide">
+          <label class="fl" for="v-openai">OpenAI API Key (sk-proj-...)</label>
+          <input id="v-openai" type="password" name="openai_key" value="{{.MaskedVault.OpenAIKey}}" placeholder="sk-proj-xxxxxxxx">
+        </div>
+
+        <!-- Gemini -->
+        <div class="field wide">
+          <label class="fl" for="v-gemini">Google Gemini API Key (AIzaSy...)</label>
+          <input id="v-gemini" type="password" name="gemini_key" value="{{.MaskedVault.GeminiKey}}" placeholder="AIzaSy...">
+        </div>
+
+        <!-- Ollama -->
+        <div class="field wide">
+          <label class="fl" for="v-ollama">Ollama Local Daemon Base URL</label>
+          <input id="v-ollama" type="text" name="ollama_url" value="{{.Vault.Ollama.BaseURL}}" placeholder="http://127.0.0.1:11434/v1">
+        </div>
+
+        <!-- Ollama Toggle -->
+        <div class="field wide" style="display: flex; align-items: center; gap: 8px;">
+          <input id="v-ollama-enable" type="checkbox" name="ollama_enabled" {{if .Vault.Ollama.Enabled}}checked{{end}}>
+          <label for="v-ollama-enable">Enable Local Ollama Auto-Discovery</label>
+        </div>
+
+        <div style="border-top: 1px solid var(--line); margin: 8px 0; width: 100%;"></div>
+
+        <!-- Aliases -->
+        <div class="field">
+          <label class="fl" for="v-def-model">Default Model Alias ('default')</label>
+          <input id="v-def-model" type="text" name="default_model" value="{{.Vault.DefaultModel}}">
+        </div>
+
+        <div class="field">
+          <label class="fl" for="v-fast-model">Fast Model Alias ('fast')</label>
+          <input id="v-fast-model" type="text" name="fast_model" value="{{.Vault.FastModel}}">
+        </div>
+
+        <div class="field">
+          <label class="fl" for="v-reason-model">Reasoning Model Alias ('reasoning')</label>
+          <input id="v-reason-model" type="text" name="reason_model" value="{{.Vault.ReasonModel}}">
+        </div>
+
+      </div>
+    </div>
+    <div class="dfoot">
+      <button class="btn" type="button" data-close>Cancel</button>
+      <button class="btn pri" type="submit">Save Vault</button>
+    </div>
+  </form>
+</dialog>
+</div>
+{{end}}

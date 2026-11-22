@@ -1,0 +1,24 @@
+{{define "topbar"}}{{end}}
+{{define "content"}}
+<div class="pagehead">
+  <div><h2>Jobs</h2><p class="lede">Everything you start here runs in the background. Open a job to see its output.</p></div>
+  <div class="actions"><button class="btn" hx-post="/jobs/clear" hx-target="#rows" hx-swap="outerHTML" hx-confirm="Remove finished jobs from this list?">{{icon "trash"}}Clear finished</button></div>
+</div>
+<section class="card">{{template "rows" .Data}}</section>
+{{end}}
+
+{{define "rows"}}
+<div id="rows" class="tblwrap" hx-get="/jobs/rows" hx-trigger="every 2s" hx-swap="outerHTML">
+<table class="tbl">
+  <thead><tr><th>Task</th><th>Status</th><th>Started</th><th class="r">Duration</th></tr></thead>
+  <tbody>
+  {{range .}}
+    <tr><td><a class="name" href="/jobs/{{.ID}}">{{.Label}}</a>{{if isvm .VM}} <a class="tag" href="/machines/{{.VM}}">{{.VM}}</a>{{end}}</td>
+    <td>{{template "pill" .Status}}</td><td class="mut nowrap">{{ago .Started}}</td><td class="r mono mut">{{dur .Elapsed}}</td></tr>
+  {{else}}
+    <tr class="nodata"><td colspan="4">{{template "empty" (dict "Icon" "jobs" "Title" "No jobs yet" "Hint" "Start or stop anything and it shows up here with its output.")}}</td></tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

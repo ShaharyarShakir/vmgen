@@ -1,0 +1,76 @@
+{{define "topbar"}}{{end}}
+{{define "content"}}
+<div class="pagehead">
+  <div><h2>Labs</h2><p class="lede">Ready-made practice environments. Start with the cybersecurity lab: an attacker machine plus targets that are meant to be broken.</p></div>
+  <div class="actions"><button class="btn pri" type="button" data-open="#new-lab">{{icon "plus"}}New lab</button></div>
+</div>
+<div class="stats">
+  <div class="stat"><div class="n">{{.Data.Total}}</div><div class="l">Labs</div></div>
+  <div class="stat live"><div class="n">{{.Data.Running}}</div><div class="l">Running</div></div>
+</div>
+{{template "rows" .Data}}
+
+<dialog id="new-lab">
+  {{template "dlghead" "New lab"}}
+  <form hx-post="/labs/new" hx-target="#rows" hx-swap="outerHTML" autocomplete="off">
+    <div class="dbody"><div class="fields">
+      <div class="field"><label class="fl" for="l-name">Name</label><input id="l-name" name="name" required maxlength="25" placeholder="sec"><span class="help">Lowercase letters, digits and hyphens.</span></div>
+      <div class="field"><label class="fl" for="l-kind">Kind of lab</label>
+        <select id="l-kind" name="kind">{{range .Data.Form.Kinds}}<option value="{{.ID}}"{{if not .Ready}} disabled{{end}}>{{.Title}}{{if not .Ready}} (coming soon){{end}}</option>{{end}}</select></div>
+      <div class="field wide"><span class="fl">Attacker machine</span>
+        <span class="help">The computer you work from. Pick one; Kali is the usual choice for a beginner.</span>
+        {{range $i, $a := .Data.Form.Attackers}}
+        <label class="choice"><input type="radio" name="attacker" value="{{$a.ID}}"{{if eq $i 0}} checked{{end}}> <b>{{$a.Title}}</b> <span class="faint">needs {{$a.RAM}} of memory</span><br><span class="help">{{$a.Note}}</span></label>
+        {{end}}</div>
+      <div class="field wide"><span class="fl">Practice targets <span class="faint">(optional)</span></span>
+        <span class="help">Things that are deliberately weak so you can learn on them legally. Skip them all if you only want the attacker machine. Two easy ones are ticked.</span>
+        {{range .Data.Form.Targets}}
+        <label class="choice"><input type="checkbox" name="target" value="{{.ID}}"{{if .Checked}} checked{{end}}> <b>{{.Title}}</b> <span class="tag">{{.Level}}</span><br><span class="help">{{.Note}}{{if .Warn}} <b>{{.Warn}}</b>{{end}}</span></label>
+        {{end}}</div>
+      <div class="field wide"><span class="fl">Network</span>
+        <label class="choice"><input type="radio" name="network" value="private" checked> <b>Private network</b> <span class="faint">recommended</span><br><span class="help">The lab gets its own virtual network, like a real one: the attacker scans and attacks targets that each have their own address. Targets run in one extra machine (about 2 to 3 GB). Other machines and your home network cannot see them.</span></label>
+        <label class="choice"><input type="radio" name="network" value="simple"> <b>Simple</b> <span class="faint">lighter</span><br><span class="help">Targets run on this computer and the attacker reaches them through it. Uses less memory, but it is not a realistic network.</span></label></div>
+      <div class="field"><label class="fl" for="l-ram">Attacker memory</label><input id="l-ram" name="ram" placeholder="default"><span class="help">Leave empty for the default. This computer has limited memory: the targets use about 0.5 to 1 GB each.</span></div>
+    </div></div>
+    <div class="dfoot"><button class="btn" type="button" data-close>Cancel</button><button class="btn pri" type="submit">Create lab</button></div>
+  </form>
+</dialog>
+{{end}}
+
+{{define "rows"}}
+<div id="rows" hx-get="/labs/rows" hx-trigger="every 5s" hx-swap="outerHTML">
+{{range .Cards}}
+<section class="card">
+  <div class="cardhead">
+    <h3>{{icon "shield"}}{{.Name}} {{if .Busy}}{{template "pill" "working"}}{{else}}{{template "pill" .Status}}{{end}}</h3>
+    <div class="btnrow more">
+      {{if eq .Status "stopped"}}<button class="btn sm pri" hx-post="/labs/{{.Name}}/start" hx-target="#rows" hx-swap="outerHTML"{{if .Busy}} disabled{{end}}>{{icon "play"}}Start</button>
+      {{else}}<button class="btn sm" hx-post="/labs/{{.Name}}/stop" hx-target="#rows" hx-swap="outerHTML"{{if .Busy}} disabled{{end}}>{{icon "stop"}}Stop</button>{{end}}
+      <button class="btn sm icon dng" hx-post="/labs/{{.Name}}/rm" hx-target="#rows" hx-swap="outerHTML" hx-confirm="Delete the lab {{.Name}}, its attacker machine and all of its targets?" title="Delete" aria-label="Delete {{.Name}}"{{if .Busy}} disabled{{end}}>{{icon "trash"}}</button>
+    </div>
+  </div>
+  <div class="cardbody">
+    <dl class="kv">
+      <dt>Network</dt><dd>{{.Network}}</dd>
+      <dt>Attacker</dt><dd><a class="name" href="/machines/{{.AttackerVM}}">{{.AttackerVM}}</a> · {{.Attacker}} {{template "pill" .AttackerState}} {{if eq .AttackerState "running"}}{{template "termbtnl" (printf "/terminal/vm/%s" .AttackerVM)}}{{end}}</dd>
+    </dl>
+    {{if .Installer}}<p class="help">First time only: open the attacker's page under Machines, use the Console to run the installer, then detach the installer disk there.</p>{{end}}
+    {{if .Private}}<p class="help">The attacker's address on the lab network is <b>{{.AttackerIP}}</b>.{{if .Installer}} After installing it, run this inside it once to give it that address:</p>{{template "copy" .NetCmd}}{{else}} It is set up automatically.</p>{{end}}{{end}}
+    <p class="help">From the attacker machine, use the address in the "from the attacker" column. Only attack machines in your own lab.</p>
+    {{range .Targets}}
+    <div class="subcard">
+      <b>{{.Title}}</b> <span class="tag">{{.Level}}</span> {{template "pill" .State}}
+      <p class="help">{{.Note}}</p>
+      <p class="help"><b>Start here:</b> {{.Start}}</p>
+      <table class="tbl"><tbody>
+      {{range .Links}}<tr><td>{{.Label}}</td><td>{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener">{{.Host}}</a>{{else if .Host}}<span class="mono">{{.Host}}</span>{{else}}<span class="faint">attacker only</span>{{end}}</td><td class="mut">from the attacker: <span class="mono">{{.FromAttacker}}</span></td></tr>{{end}}
+      </tbody></table>
+    </div>
+    {{else}}<p class="help">No targets in this lab. Make another lab with some ticked when you want them.</p>{{end}}
+  </div>
+</section>
+{{else}}
+<section class="card">{{template "empty" (dict "Icon" "shield" "Title" "No labs yet" "Hint" "Create a cybersecurity lab: pick Kali, Parrot or Fedora Security Lab, and optionally some practice targets.")}}</section>
+{{end}}
+</div>
+{{end}}

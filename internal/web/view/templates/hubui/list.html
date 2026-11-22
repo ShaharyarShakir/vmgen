@@ -1,0 +1,93 @@
+{{define "topbar"}}{{end}}
+{{define "content"}}
+<div class="pagehead">
+  <div><h2>Hubs &amp; nodes</h2><p class="lede">A hub is a VM that hosts many light Linux machines. Create one once, then add machines to it in seconds.</p></div>
+  <div class="actions">{{if .Data.Hubs}}<button class="btn" type="button" data-open="#new-machine">{{icon "plus"}}New machine</button>{{end}}<button class="btn pri" type="button" data-open="#new-hub">{{icon "plus"}}New hub</button></div>
+</div>
+<div class="stats">
+  <div class="stat"><div class="n">{{.Data.TotalHubs}}</div><div class="l">Hubs</div></div>
+  <div class="stat live"><div class="n">{{.Data.RunningHubs}}</div><div class="l">Running</div></div>
+  <div class="stat"><div class="n">{{.Data.TotalMachines}}</div><div class="l">Machines inside</div></div>
+</div>
+{{template "rows" .Data}}
+
+<dialog id="new-hub">
+  {{template "dlghead" "New hub"}}
+  <form hx-post="/hub/new" hx-target="#rows" hx-swap="outerHTML" autocomplete="off">
+    <div class="dbody"><div class="fields">
+      <div class="field"><label class="fl" for="hb-name">Name</label><input id="hb-name" name="name" required maxlength="40" placeholder="hub"></div>
+      <div class="field"><label class="fl" for="hb-distro">Distribution</label>
+        <select id="hb-distro" name="distro" required>
+          {{range .Data.HubDistros}}<option value="{{.}}"{{if eq . "fedora"}} selected{{end}}>{{.}}</option>{{end}}
+        </select>
+      </div>
+      <div class="field"><label class="fl" for="hb-ram">Memory</label><input id="hb-ram" name="ram" placeholder="8G"></div>
+      <div class="field"><label class="fl" for="hb-cpus">CPUs</label><input id="hb-cpus" name="cpus" placeholder="4" inputmode="numeric"></div>
+      <div class="field"><label class="fl" for="hb-size">Disk</label><input id="hb-size" name="size" placeholder="20G"></div>
+      <div class="field"><label class="fl" for="hb-data">Machine storage</label><input id="hb-data" name="data" placeholder="60G"><span class="help">Space for the machines inside.</span></div>
+      <div class="field wide"><label class="check"><input type="checkbox" name="shared" value="1" checked>Share my home folder with the hub</label></div>
+    </div></div>
+    <div class="dfoot"><button class="btn" type="button" data-close>Cancel</button><button class="btn pri" type="submit">Create hub</button></div>
+  </form>
+</dialog>
+
+<dialog id="new-machine">
+  {{template "dlghead" "New machine"}}
+  <form hx-post="/hub/_/machines/new" hx-target="#rows" hx-swap="outerHTML" autocomplete="off">
+    <div class="dbody"><div class="fields">
+      <div class="field wide"><label class="fl" for="m-hub">Hub</label><select id="m-hub" name="hub" required>{{range .Data.Hubs}}<option>{{.Name}}</option>{{end}}</select><span class="help">The hub must be running.</span></div>
+      <div class="field"><label class="fl" for="m-name">Name</label><input id="m-name" name="name" required maxlength="31" placeholder="web1"><span class="help">Lowercase letters, digits, hyphens.</span></div>
+      <div class="field"><label class="fl" for="m-distro">Distribution</label>
+        <select id="m-distro" name="distro" required>
+          {{range .Data.Distros}}<option value="{{.}}"{{if eq . "debian:12"}} selected{{end}}>{{.}}</option>{{end}}
+        </select>
+      </div>
+      <div class="field wide"><label class="fl" for="m-pk">Packages</label><input id="m-pk" name="packages" placeholder="git curl"></div>
+    </div></div>
+    <div class="dfoot"><button class="btn" type="button" data-close>Cancel</button><button class="btn pri" type="submit">Create machine</button></div>
+  </form>
+</dialog>
+{{end}}
+
+{{define "rows"}}
+<div id="rows" hx-get="/hub/rows" hx-trigger="every 5s" hx-swap="outerHTML">
+{{range .Hubs}}
+<section class="card">
+  <div class="cardhead">
+    <h3>{{icon "layers"}}{{.Name}} {{if .Busy}}{{template "pill" "working"}}{{else}}{{template "pill" .State}}{{end}}</h3>
+    <div class="btnrow more">
+      {{if eq .State "running"}}
+        <button class="btn sm pri" type="button" data-open="#new-machine" data-fill="hub={{.Name}}">{{icon "plus"}}Machine</button>
+        <button class="btn sm" hx-post="/hub/{{.Name}}/stop" hx-target="#rows" hx-swap="outerHTML"{{if .Busy}} disabled{{end}}>{{icon "stop"}}Stop</button>
+      {{else}}
+        <button class="btn sm pri" hx-post="/hub/{{.Name}}/start" hx-target="#rows" hx-swap="outerHTML"{{if .Busy}} disabled{{end}}>{{icon "play"}}Start</button>
+      {{end}}
+    </div>
+  </div>
+  <div class="cardbody"><dl class="kv">
+    <dt>Image</dt><dd>{{.Image}}</dd>
+    <dt>Resources</dt><dd>{{.CPUs}} CPU · {{.RAM}}{{if .DataDisk}} · {{.DataDisk}} for machines{{end}}</dd>
+    <dt>Home folder</dt><dd>{{if .HostMounted}}shared{{else}}<span class="faint">not shared</span>{{end}}</dd>
+  </dl></div>
+  <div class="tblwrap"><table class="tbl">
+    <thead><tr><th>Machine</th><th>State</th><th>Image</th><th class="r">Actions</th></tr></thead>
+    <tbody>
+    {{range .Machines}}
+      <tr><td class="name">{{.Name}}</td><td>{{template "pill" .State}}</td><td><span class="tag">{{.Distro}}</span></td>
+      <td class="r"><div class="btnrow">
+        {{if eq .State "running"}}{{template "termbtn" (printf "/terminal/machine/%s/%s" .Hub .Name)}}{{end}}
+        {{if eq .State "running"}}<button class="btn sm icon" hx-post="/hub/{{.Hub}}/machine/{{.Name}}/stop" hx-target="#rows" hx-swap="outerHTML" title="Stop" aria-label="Stop {{.Name}}">{{icon "stop"}}</button>
+        {{else}}<button class="btn sm icon pri" hx-post="/hub/{{.Hub}}/machine/{{.Name}}/start" hx-target="#rows" hx-swap="outerHTML" title="Start" aria-label="Start {{.Name}}">{{icon "play"}}</button>{{end}}
+        <button class="btn sm icon dng" hx-post="/hub/{{.Hub}}/machine/{{.Name}}/rm" hx-target="#rows" hx-swap="outerHTML" hx-confirm="Delete the machine {{.Name}}?" title="Delete" aria-label="Delete {{.Name}}">{{icon "trash"}}</button>
+      </div></td></tr>
+    {{else}}
+      <tr class="nodata"><td colspan="4">{{template "empty" (dict "Icon" "layers" "Title" (printf "No machines in %s" .Name) "Hint" (or (and (eq .State "running") "Add one with “Machine”.") "Start the hub to add or see machines."))}}</td></tr>
+    {{end}}
+    </tbody>
+  </table></div>
+</section>
+{{else}}
+<section class="card">{{template "empty" (dict "Icon" "layers" "Title" "No hubs yet" "Hint" "Create a hub to host workspaces and light Linux machines.")}}</section>
+{{end}}
+</div>
+{{end}}

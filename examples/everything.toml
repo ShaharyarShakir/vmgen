@@ -1,0 +1,31 @@
+# A whole setup in one file:  vmgen plan -f examples/everything.toml   then   vmgen apply -f examples/everything.toml
+# Boxes, containers and machines are matched by name; changing a container's image replaces it (needs --replace).
+
+[vm.web]                       # a VM (cloud-init)
+distro = "ubuntu"
+cpus = 2
+ram = "4G"
+disk = "20G"
+forwards = ["8080:80"]
+
+[box.dev]                      # distrobox: shares your home, display and ssh agent
+image = "ubuntu:24.04"
+init = true                    # systemd inside
+packages = ["git", "curl"]
+
+[container.db]                 # podman/docker container, ports published on 127.0.0.1 only
+image = "docker.io/library/postgres:16"
+ports = ["5432:5432"]
+env = { POSTGRES_PASSWORD = "dev" }
+volumes = ["~/data/pg:/var/lib/postgresql/data"]
+restart = true
+
+[machine.api]                  # a machine inside the hub (needs a running hub VM)
+distro = "debian:12"
+
+[mvm.api]                      # a native Firecracker microVM
+image = "alpine"
+cpus = 2
+ram = "512M"
+disk = "2G"
+running = true

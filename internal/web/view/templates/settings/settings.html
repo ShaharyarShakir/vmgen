@@ -1,0 +1,14 @@
+{{define "topbar"}}{{end}}
+{{define "content"}}
+<div class="pagehead"><div><h2>Settings</h2><p class="lede">Defaults used when you create things. The same values as <code>vmgen config</code>.</p></div></div>
+<section class="card">
+  <form hx-post="/settings" hx-swap="none" autocomplete="off">
+    <div class="dbody"><div class="fields">
+    {{range .Data}}
+      <div class="field"><label class="fl" for="{{.Key}}">{{.Key}}</label><input id="{{.Key}}" name="{{.Key}}" value="{{.Value}}" placeholder="{{.Default}}"><span class="help">{{.Help}}</span></div>
+    {{end}}
+    </div></div>
+    <div class="dfoot"><button class="btn pri" type="submit">Save settings</button></div>
+  </form>
+</section>
+{{end}}

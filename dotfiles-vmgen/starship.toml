@@ -1,0 +1,72 @@
+"$schema" = "https://starship.rs/config-schema.json"
+
+format = """
+[$username](bold cyan)[@](bold white)[$hostname](bold purple)[$directory](bold blue)
+$character"""
+
+add_newline = false
+command_timeout = 500
+
+[character]
+success_symbol = "[➜](bold green) "
+error_symbol = "[➜](bold red) "
+vimcmd_symbol = "[⬅](bold yellow) "
+
+[username]
+show_always = true
+style_user = "bold cyan"
+style_root = "bold red"
+format = "[$user]($style)"
+
+[hostname]
+ssh_only = false
+style = "bold purple"
+format = "[$hostname]($style)"
+
+[directory]
+truncation_length = 0
+truncate_to_repo = false
+style = "bold blue"
+format = "[$path]($style)"
+
+[git_branch]
+disabled = true
+
+[git_status]
+disabled = true
+
+[python]
+disabled = true
+
+[nodejs]
+disabled = true
+
+[rust]
+disabled = true
+
+[golang]
+disabled = true
+
+[cmd_duration]
+disabled = true
+
+[time]
+disabled = true
+
+[package]
+disabled = true
+
+[docker_context]
+disabled = true
+
+[kubernetes]
+disabled = true
+
+[aws]
+disabled = true
+
+[gcloud]
+disabled = true
+
+[azure]
+disabled = true

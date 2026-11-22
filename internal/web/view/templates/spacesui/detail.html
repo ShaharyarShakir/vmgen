@@ -1,0 +1,206 @@
+{{define "topbar"}}<a class="btn sm" href="/spaces">{{icon "back"}}All workspaces</a>{{end}}
+{{define "content"}}{{template "panel" .Data}}{{end}}
+
+{{define "panel"}}
+<div id="panel">
+{{template "live" .}}
+
+<div class="grid2">
+  <section class="card">
+    <div class="cardhead"><h3>{{icon "monitor"}}Desktop in the browser</h3></div>
+    <div class="cardbody">
+      {{if .Display}}
+        <p class="mut">A Linux desktop (Xvfb, openbox, noVNC). GUI programs started in the workspace's terminal appear there.</p>
+        <div class="btnrow"><a class="btn pri" href="{{.DisplayURL}}" target="_blank" rel="noopener">{{icon "external"}}Open desktop</a>
+          <button class="btn dng" hx-post="/spaces/{{.Row.Name}}/do/display-off" hx-target="#panel" hx-swap="outerHTML"{{if .Row.Busy}} disabled{{end}}>Turn off</button></div>
+      {{else}}
+        <p class="mut">Not installed. Turning it on installs a small desktop in the workspace so you can run graphical apps and see them in a browser tab.</p>
+        <button class="btn pri" hx-post="/spaces/{{.Row.Name}}/do/display-on" hx-target="#panel" hx-swap="outerHTML"{{if or .Row.Busy (not .Running)}} disabled{{end}}>Turn on the desktop</button>
+        {{if not .Running}}<span class="help">Start the workspace first.</span>{{end}}
+      {{end}}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="cardhead"><h3>{{icon "git"}}Git</h3></div>
+    <div class="cardbody">
+      <p class="mut">Your ssh-agent is forwarded into the workspace while it runs, so <code>git push</code> works without copying keys. Your git name and email are copied once.</p>
+      <div class="btnrow"><button class="btn" hx-post="/spaces/{{.Row.Name}}/do/git-identity" hx-target="#panel" hx-swap="outerHTML"{{if or .Row.Busy (not .Running)}} disabled{{end}}>Copy my git identity again</button></div>
+      <p class="help">For https remotes, store a token from a terminal: <code>vmgen space git {{.Row.Name}} token</code> (kept hidden, stored only inside the workspace).</p>
+    </div>
+  </section>
+</div>
+
+<div class="grid2">
+  <section class="card">
+    <div class="cardhead"><h3>{{icon "cube"}}Kubernetes</h3></div>
+    <div class="cardbody">
+      {{if .Kube}}
+        <p>Linked to <b>{{.Kube}}</b>. Run <code>kubectl get nodes</code> in the workspace's terminal.</p>
+        <button class="btn dng" hx-post="/spaces/{{.Row.Name}}/do/kube-unlink" hx-target="#panel" hx-swap="outerHTML"{{if or .Row.Busy (not .Running)}} disabled{{end}}>Unlink</button>
+      {{else if .Clusters}}
+        <form class="inlineform" hx-post="/spaces/{{.Row.Name}}/do/kube-link" hx-target="#panel" hx-swap="outerHTML">
+          <select name="cluster" aria-label="Cluster">{{range .Clusters}}<option>{{.}}</option>{{end}}</select>
+          <button class="btn pri" type="submit"{{if or .Row.Busy (not .Running)}} disabled{{end}}>Link cluster</button>
+        </form>
+        <p class="help">Puts the cluster's kubeconfig into the workspace as <code>~/.kube/config</code>.</p>
+      {{else}}
+        {{template "empty" (dict "Icon" "cube" "Title" "No cluster yet" "Hint" "Create one on the Kubernetes page, then link it here.")}}
+      {{end}}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="cardhead"><h3>{{icon "terminal"}}Environment variables</h3></div>
+    <div class="cardbody">
+      {{if .Env}}<pre class="cmd">{{range .Env}}{{.}}
+{{end}}</pre><p class="help">Set in the workspace and in its editor's terminals. They change when you add or remove services or the desktop.</p>
+      {{else}}<p class="mut">None yet. Services and the desktop add connection settings (like <code>DATABASE_URL</code>) here.</p>{{end}}
+    </div>
+  </section>
+</div>
+
+<div class="grid2">
+  <section class="card">
+    <div class="cardhead"><h3>{{icon "box"}}Packages</h3></div>
+    <div class="cardbody">
+      <div class="tags">{{range .Packages}}<span class="tag">{{.}}</span>{{else}}<span class="faint">none added</span>{{end}}</div>
+      <form class="inlineform" hx-post="/spaces/{{.Row.Name}}/do/pkg-add" hx-target="#panel" hx-swap="outerHTML" autocomplete="off">
+        <input name="packages" placeholder="git ripgrep htop" required aria-label="Packages">
+        <button class="btn pri" type="submit"{{if or .Row.Busy (not .Running)}} disabled{{end}}>Install</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="cardhead"><h3>{{icon "code"}}Editor extensions</h3></div>
+    <div class="cardbody">
+      <div class="tags">{{range .Extensions}}<span class="tag">{{.}}</span>{{else}}<span class="faint">none added</span>{{end}}</div>
+      <form class="inlineform" hx-post="/spaces/{{.Row.Name}}/do/ext-add" hx-target="#panel" hx-swap="outerHTML" autocomplete="off">
+        <input name="ext" placeholder="ms-python.python" required aria-label="Extension id">
+        <button class="btn pri" type="submit"{{if or .Row.Busy (not .Running)}} disabled{{end}}>Install</button>
+      </form>
+    </div>
+  </section>
+</div>
+
+<section class="card">
+  <div class="cardhead"><h3>{{icon "wrench"}}Maintenance</h3></div>
+  <div class="cardbody">
+    <div class="btnrow">
+      <button class="btn" hx-post="/spaces/{{.Row.Name}}/do/repair" hx-target="#panel" hx-swap="outerHTML"{{if .Row.Busy}} disabled{{end}}>Repair</button>
+      <button class="btn" hx-post="/spaces/{{.Row.Name}}/do/backup" hx-target="#panel" hx-swap="outerHTML"{{if .Row.Busy}} disabled{{end}}>{{icon "archive"}}Back up</button>
+      <button class="btn dng" hx-post="/spaces/{{.Row.Name}}/do/rebuild" hx-target="#panel" hx-swap="outerHTML" hx-confirm="Rebuild {{.Row.Name}} from its settings? Packages added inside it that are not listed here are lost. Your project folder is not touched."{{if .Row.Busy}} disabled{{end}}>Rebuild</button>
+      <button class="btn dng" hx-post="/spaces/{{.Row.Name}}/do/rm" hx-target="#panel" hx-swap="outerHTML" hx-confirm="Remove the workspace {{.Row.Name}}? Your project folder is kept; its machine is deleted."{{if .Row.Busy}} disabled{{end}}>{{icon "trash"}}Remove</button>
+    </div>
+    <p class="help"><b>Repair</b> re-applies the network, agent folder, services, variables and port forwards. <b>Rebuild</b> makes the machine again from the settings; the project folder and service data stay. Backups are listed on the <a href="/backups">Snapshots &amp; backups</a> page.</p>
+  </div>
+</section>
+</div>
+{{end}}
+
+{{define "live"}}
+<div id="live" hx-get="/spaces/{{.Row.Name}}/live" hx-trigger="every 6s" hx-swap="outerHTML">
+<div class="pagehead">
+  <div>
+    <h2>{{.Row.Name}} {{if .Row.Busy}}{{template "pill" "working"}}{{else}}{{template "pill" .Row.Status}}{{end}}</h2>
+    <p class="lede mono">{{.Row.Folder}}</p>
+  </div>
+  <div class="actions">
+    {{if .Running}}
+      <button class="btn" hx-post="/spaces/{{.Row.Name}}/do/ide-zed" hx-target="#panel" hx-swap="outerHTML" title="Launch Zed connected over SSH">{{icon "code"}}Open in Zed</button>
+      <button class="btn" hx-post="/spaces/{{.Row.Name}}/do/ide-vscode" hx-target="#panel" hx-swap="outerHTML" title="Launch VS Code connected over SSH">{{icon "code"}}Open in VS Code</button>
+      <button class="btn" type="button" data-open="#dlg-space-ide-folder" title="Choose specific folder to open in editor">{{icon "folder"}}Folder…</button>
+      <a class="btn" href="/spaces/{{.Row.Name}}/files">{{icon "folder"}}Files</a>
+    {{end}}
+    {{if .Row.EditorURL}}<a class="btn pri" href="{{.Row.EditorURL}}" target="_blank" rel="noopener">{{icon "code"}}Web editor</a>{{end}}
+    {{if .Running}}{{template "termbtnl" (printf "/terminal/space/%s" .Row.Name)}}{{end}}
+    {{if .Running}}<button class="btn" hx-post="/spaces/{{.Row.Name}}/do/stop" hx-target="#panel" hx-swap="outerHTML"{{if .Row.Busy}} disabled{{end}}>{{icon "stop"}}Stop</button>
+    {{else}}<button class="btn pri" hx-post="/spaces/{{.Row.Name}}/do/start" hx-target="#panel" hx-swap="outerHTML"{{if .Row.Busy}} disabled{{end}}>{{icon "play"}}Start</button>{{end}}
+  </div>
+</div>
+
+{{if not .HubUp}}<div class="note info">{{icon "info"}}<span>The hub <b>{{.Hub}}</b> is stopped. Starting this workspace starts it first.</span></div>{{end}}
+
+<div class="grid2">
+  <section class="card">
+    <div class="cardhead"><h3>{{icon "folder-open"}}About</h3></div>
+    <div class="cardbody"><dl class="kv">
+      <dt>Image</dt><dd>{{.Row.Distro}}</dd>
+      <dt>Hub</dt><dd>{{.Hub}} <span class="faint">· machine {{.Machine}}</span></dd>
+      <dt>Editor port</dt><dd class="mono">{{.Row.Port}}</dd>
+      <dt>Tools</dt><dd><div class="tags">{{range .Row.Tools}}<span class="tag">{{.}}</span>{{else}}<span class="faint">none</span>{{end}}</div></dd>
+      <dt>Remote IDEs</dt><dd class="tags">
+        <button class="btn sm" hx-post="/spaces/{{.Row.Name}}/do/ide-zed" hx-target="#panel" hx-swap="outerHTML" title="Launch local Zed"{{if not .Running}} disabled{{end}}>{{icon "code"}}Open in Zed</button>
+        {{if .ZedURL}}<a class="btn sm ghost" href="{{.ZedURL}}" title="Direct zed:// link">{{icon "external"}}zed://</a>{{end}}
+        <button class="btn sm" hx-post="/spaces/{{.Row.Name}}/do/ide-vscode" hx-target="#panel" hx-swap="outerHTML" title="Launch local VS Code"{{if not .Running}} disabled{{end}}>{{icon "code"}}Open in VS Code</button>
+        {{if .CodeURL}}<a class="btn sm ghost" href="{{.CodeURL}}" title="Direct vscode:// link">{{icon "external"}}vscode://</a>{{end}}
+      </dd>
+      <dt>File Manager</dt><dd><a class="btn sm" href="/spaces/{{.Row.Name}}/files">{{icon "folder-open"}}Open Files</a></dd>
+      <dt>Start automatically</dt><dd><form hx-post="/spaces/{{.Row.Name}}/do/autostart" hx-target="#panel" hx-swap="outerHTML">
+        <label class="check"><input type="checkbox" name="on" value="1" {{if .Autostart}}checked{{end}} data-submit-on-change>{{if .Autostart}}on{{else}}off{{end}}</label></form></dd>
+    </dl></div>
+  </section>
+
+  <section class="card">
+    <div class="cardhead"><h3>{{icon "plug"}}Forwarded ports</h3></div>
+    <div class="tblwrap"><table class="tbl"><tbody>
+    {{range .Ports}}
+      <tr><td class="mono">{{if .Up}}<a href="{{.URL}}" target="_blank" rel="noopener">{{.URL}}</a>{{else}}{{.URL}}{{end}}</td><td>{{if .Up}}{{template "pill" "up"}}{{else}}<span class="faint">not open on this computer</span>{{end}}</td>
+      <td class="r"><form hx-post="/spaces/{{$.Row.Name}}/do/port-rm" hx-target="#panel" hx-swap="outerHTML"><input type="hidden" name="port" value="{{.Port}}"><button class="btn sm icon dng" type="submit" title="Stop keeping this port" aria-label="Remove port {{.Port}}">{{icon "trash"}}</button></form></td></tr>
+    {{else}}
+      <tr class="nodata"><td colspan="3">{{template "empty" (dict "Icon" "plug" "Title" "No extra ports" "Hint" "Servers you start in the workspace can be opened here once you forward their port.")}}</td></tr>
+    {{end}}
+    </tbody></table></div>
+  </section>
+</div>
+
+<section class="card">
+  <div class="cardhead"><h3>{{icon "database"}}Services</h3>
+    <div class="btnrow more">
+      <button class="btn sm" hx-post="/spaces/{{.Row.Name}}/do/svc-start" hx-target="#panel" hx-swap="outerHTML"{{if or .Row.Busy (not .Services)}} disabled{{end}}>{{icon "play"}}Start all</button>
+      <button class="btn sm" hx-post="/spaces/{{.Row.Name}}/do/svc-stop" hx-target="#panel" hx-swap="outerHTML"{{if or .Row.Busy (not .Services)}} disabled{{end}}>{{icon "stop"}}Stop all</button>
+    </div>
+  </div>
+  <div class="tblwrap"><table class="tbl">
+    <thead><tr><th>Service</th><th>Address</th><th>State</th><th class="r">Actions</th></tr></thead>
+    <tbody>
+    {{range .Services}}
+      <tr><td class="name">{{.Name}}</td><td class="mono">{{template "copy" (printf "127.0.0.1:%s" .Port)}}</td><td>{{template "pill" .State}}</td>
+      <td class="r"><form hx-post="/spaces/{{$.Row.Name}}/do/svc-rm" hx-target="#panel" hx-swap="outerHTML" hx-confirm="Remove {{.Name}} from {{$.Row.Name}} and delete its data?"><input type="hidden" name="svc" value="{{.Name}}"><button class="btn sm icon dng" type="submit" title="Remove" aria-label="Remove {{.Name}}"{{if $.Row.Busy}} disabled{{end}}>{{icon "trash"}}</button></form></td></tr>
+    {{else}}
+      <tr class="nodata"><td colspan="4">{{template "empty" (dict "Icon" "database" "Title" "No services" "Hint" "Add postgres, redis and friends: they run as containers in the hub and are reachable on this computer.")}}</td></tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  {{if .CanAddSvc}}
+  <form class="inlineform" hx-post="/spaces/{{.Row.Name}}/do/svc-add" hx-target="#panel" hx-swap="outerHTML">
+    <select name="svc" aria-label="Service">{{range .CanAddSvc}}<option>{{.}}</option>{{end}}</select>
+    <button class="btn pri" type="submit"{{if or .Row.Busy (not .Running)}} disabled{{end}}>{{icon "plus"}}Add service</button>
+    {{if not .Running}}<span class="help">Start the workspace first.</span>{{end}}
+  </form>
+  {{end}}
+</section>
+</div>
+
+<dialog id="dlg-space-ide-folder">
+  {{template "dlghead" "Open in Editor"}}
+  <div class="dbody">
+    <div class="fields">
+      <div class="field wide">
+        <label class="fl" for="sp-ide-folder-input">Workspace Subfolder</label>
+        <div class="field-with-btn">
+          <input id="sp-ide-folder-input" name="path" value="{{.Row.Folder}}" placeholder="{{.Row.Folder}}/backend">
+          <button type="button" class="btn" data-pick-dir="#sp-ide-folder-input">{{icon "folder"}}Browse...</button>
+        </div>
+        <span class="help">Folder inside this workspace to open in your editor.</span>
+      </div>
+    </div>
+  </div>
+  <div class="dfoot">
+    <button class="btn" type="button" data-close>Cancel</button>
+    <button class="btn pri" type="button" onclick="var p = document.getElementById('sp-ide-folder-input').value; htmx.ajax('POST', '/spaces/{{.Row.Name}}/do/ide-zed?path=' + encodeURIComponent(p), '#toast'); document.getElementById('dlg-space-ide-folder').close();">{{icon "code"}}Open in Zed</button>
+    <button class="btn pri" type="button" onclick="var p = document.getElementById('sp-ide-folder-input').value; htmx.ajax('POST', '/spaces/{{.Row.Name}}/do/ide-vscode?path=' + encodeURIComponent(p), '#toast'); document.getElementById('dlg-space-ide-folder').close();">{{icon "code"}}Open in VS Code</button>
+  </div>
+</dialog>
+{{end}}

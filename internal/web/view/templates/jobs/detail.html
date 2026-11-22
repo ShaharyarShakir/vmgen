@@ -1,0 +1,14 @@
+{{define "topbar"}}<a class="btn sm" href="/jobs">{{icon "back"}}All jobs</a>{{end}}
+{{define "content"}}
+{{template "head" .Data}}
+<section class="card">{{template "log" .Data}}</section>
+{{end}}
+{{define "head"}}
+<div id="jobhead" class="pagehead"{{if eq .Status "running"}} hx-get="/jobs/{{.ID}}/head" hx-trigger="every 2s" hx-swap="outerHTML"{{end}}>
+  <div><h2>{{.Label}} {{template "pill" .Status}}</h2>
+  <p class="lede">Started {{stamp .Started}} · {{dur .Elapsed}}{{if isvm .VM}} · <a href="/machines/{{.VM}}">{{.VM}}</a>{{end}}</p></div>
+  {{if eq .Status "running"}}<div class="actions"><button class="btn dng" hx-post="/jobs/{{.ID}}/cancel" hx-target="#jobhead" hx-swap="outerHTML" hx-confirm="Stop this job?">{{icon "stop"}}Cancel</button></div>{{end}}
+</div>
+{{end}}
+{{define "log"}}<pre id="log" class="log"{{if eq .Status "running"}} hx-get="/jobs/{{.ID}}/log" hx-trigger="every 1s" hx-swap="outerHTML"{{end}}>{{range .Lines}}{{.}}
+{{else}}(no output yet){{end}}</pre>{{end}}

@@ -1,0 +1,45 @@
+{{define "page"}}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Title}} · Terminal</title><link rel="stylesheet" href="/static/app.css"><script src="/static/early.js"></script><script src="/static/htmx.min.js"></script></head>
+<body class="termpage">
+<div class="tbar" style="display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--line);">
+  <div style="display: flex; align-items: center; gap: 12px;">
+    <b>{{.Title}}</b>
+    {{if .HasTmux}}
+      <span class="pill sm mono" style="color:var(--ok);">tmux: {{.SessionName}}</span>
+    {{else}}
+      <span style="font-size: 12px; color: var(--mut);">single-use session</span>
+    {{end}}
+  </div>
+
+  {{if .HasTmux}}
+    <div style="display: flex; gap: 6px; align-items: center;">
+      <form hx-post="/terminal/tmux/{{.SessionName}}/split-h" style="display:inline;">
+        <button class="btn sm" type="submit" title="Split Horizontal (top/bottom)">Split H</button>
+      </form>
+      <form hx-post="/terminal/tmux/{{.SessionName}}/split-v" style="display:inline;">
+        <button class="btn sm" type="submit" title="Split Vertical (side-by-side)">Split V</button>
+      </form>
+      <form hx-post="/terminal/tmux/{{.SessionName}}/new-win" style="display:inline;">
+        <button class="btn sm" type="submit" title="New Window Tab">{{icon "plus"}} Tab</button>
+      </form>
+      <form hx-post="/terminal/tmux/{{.SessionName}}/zoom" style="display:inline;">
+        <button class="btn sm" type="submit" title="Toggle Pane Zoom">{{icon "panel"}} Zoom</button>
+      </form>
+      <form hx-post="/terminal/tmux/{{.SessionName}}/kill-pane" style="display:inline;">
+        <button class="btn sm dng" type="submit" title="Close Focused Pane">{{icon "x"}} Close</button>
+      </form>
+    </div>
+  {{end}}
+
+  <div>
+    {{if .Err}}{{else}}<a class="btn sm" href="{{.Back}}">{{icon "back"}} Back</a>{{end}}
+  </div>
+</div>
+
+{{if .Err}}
+  <div class="termerr"><div class="note warn">{{icon "alert"}}<span>{{.Err}}</span></div><p><a class="btn" href="{{.Back}}">{{icon "back"}} Back</a></p></div>
+{{else}}
+  <iframe src="http://127.0.0.1:{{.Port}}/" style="width: 100%; height: calc(100vh - 46px); border: 0;" title="terminal"></iframe>
+{{end}}
+</body></html>{{end}}

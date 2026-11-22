@@ -1,0 +1,94 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · vmgen</title>
+<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false}'>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/early.js"></script>
+<script src="/static/htmx.min.js" defer></script>
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side">
+    <a class="brand" href="/">
+      <img src="/static/favicon.svg" alt="" width="28" height="28">
+      <span class="brand-text">vmgen</span>
+    </a>
+    <nav class="side-nav" aria-label="Main">
+      {{$g := "-"}}{{range .Nav}}{{if ne .Group $g}}{{$g = .Group}}{{if .Group}}<div class="navhead">{{.Group}}</div>{{end}}{{end}}
+      <a href="{{.Path}}" class="navitem{{if eq .Path $.Active}} on{{end}}" title="{{.Title}}"{{if eq .Path $.Active}} aria-current="page"{{end}}>
+        {{icon .Icon}}<span class="nav-text">{{.Title}}</span>
+      </a>
+      {{end}}
+    </nav>
+    <div class="sidefoot">
+      <div class="sidefoot-info"><b>{{.Addr}}</b>v{{.Version}}</div>
+      <button class="iconbtn-side" type="button" id="theme" title="Switch light / dark" aria-label="Switch light or dark theme"><span class="theme-moon">{{icon "moon"}}</span><span class="theme-sun">{{icon "sun"}}</span></button>
+      <button class="iconbtn-side" type="button" id="rail" title="Collapse the sidebar" aria-label="Collapse the sidebar">{{icon "panel"}}</button>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="top">
+      <button class="burger" id="burger" type="button" aria-label="Open the menu">{{icon "menu"}}</button>
+      <h1 class="page-title">{{.Title}}</h1>
+      <div class="top-actions">
+        {{template "topbar" .}}
+        <a class="jobchip" id="jobchip" href="/jobs" hx-get="/jobs/badge" hx-trigger="load, every 3s" hx-swap="outerHTML">{{icon "jobs"}}<span>Jobs</span></a>
+      </div>
+    </header>
+    <main class="page">{{template "content" .}}</main>
+  </div>
+</div>
+<dialog id="palette" class="palette" aria-label="Go to">
+  <input id="pal-q" type="search" placeholder="Go to a page, machine, workspace or hub…" autocomplete="off" aria-label="Search">
+  <ul id="pal-list" role="listbox"></ul>
+</dialog>
+<div id="toast" aria-live="polite"></div>
+
+<dialog id="confirm" class="confirm">
+  <div class="dhead"><h3 id="confirm-title">Are you sure?</h3></div>
+  <div class="dbody" id="confirm-body"></div>
+  <div class="dfoot">
+    <button class="btn" type="button" id="confirm-no">Cancel</button>
+    <button class="btn dng solid" type="button" id="confirm-yes">Confirm</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-picker" class="dlg-picker" aria-label="Browse Folders">
+  <div class="dhead">
+    <div class="picker-top">
+      <div class="picker-nav">
+        <button type="button" class="btn sm icon" id="picker-btn-up" title="Up one folder">{{icon "back"}}</button>
+        <div class="picker-crumbs" id="picker-crumbs"></div>
+      </div>
+      <div class="picker-actions">
+        <button type="button" class="btn sm" id="picker-btn-mkdir">{{icon "folder"}}New Folder</button>
+      </div>
+    </div>
+    <div id="picker-mkdir-box" class="picker-mkdir-box" hidden>
+      <input type="text" id="picker-mkdir-input" placeholder="New folder name..." autocomplete="off">
+      <button type="button" class="btn sm pri" id="picker-mkdir-confirm">Create</button>
+      <button type="button" class="btn sm" id="picker-mkdir-cancel">Cancel</button>
+    </div>
+  </div>
+  <div class="dbody picker-body">
+    <div class="picker-filter">
+      <input type="search" id="picker-search" placeholder="Filter folders..." autocomplete="off">
+    </div>
+    <div class="picker-list" id="picker-list" role="listbox"></div>
+  </div>
+  <div class="dfoot">
+    <div class="picker-selection" id="picker-selection-display"></div>
+    <div class="btnrow">
+      <button type="button" class="btn" id="picker-btn-cancel">Cancel</button>
+      <button type="button" class="btn pri" id="picker-btn-select">Select this folder</button>
+    </div>
+  </div>
+</dialog>
+</body>
+</html>{{end}}
+{{define "topbar"}}{{end}}

@@ -1,0 +1,58 @@
+{{define "topbar"}}{{end}}
+{{define "content"}}
+<div class="pagehead">
+  <div><h2>MicroVMs</h2><p class="lede">Tiny Firecracker machines that start in about a second. Good for throwaway work and agents.</p></div>
+  <div class="actions"><button class="btn pri" type="button" data-open="#new-mvm">{{icon "plus"}}New microVM</button></div>
+</div>
+{{if not .Data.NetworkUp}}<div class="note">{{icon "info"}}<span>The microVM network is not set up yet. Run <code>vmgen mvm setup</code> once; it prints the commands that need root.</span></div>{{end}}
+<div class="stats">
+  <div class="stat"><div class="n">{{len .Data.Rows}}</div><div class="l">MicroVMs</div></div>
+  <div class="stat live"><div class="n">{{.Data.Running}}</div><div class="l">Running</div></div>
+</div>
+{{template "rows" .Data}}
+
+<dialog id="new-mvm">
+  {{template "dlghead" "New microVM"}}
+  <form hx-post="/mvm/new" hx-target="#rows" hx-swap="outerHTML" autocomplete="off">
+    <div class="dbody"><div class="fields">
+      <div class="field"><label class="fl" for="m-name">Name</label><input id="m-name" name="name" required maxlength="31" placeholder="scratch"></div>
+      <div class="field"><label class="fl" for="m-image">Image</label><input id="m-image" name="image" list="m-images" placeholder="alpine"><datalist id="m-images">{{range .Data.Images}}<option value="{{.}}">{{end}}</datalist><span class="help">Any container image works as the root disk.</span></div>
+      <div class="field"><label class="fl" for="m-cpus">CPUs</label><input id="m-cpus" name="cpus" placeholder="1" inputmode="numeric"></div>
+      <div class="field"><label class="fl" for="m-ram">Memory</label><input id="m-ram" name="ram" placeholder="512M"></div>
+      <div class="field"><label class="fl" for="m-size">Disk</label><input id="m-size" name="size" placeholder="2G"></div>
+    </div></div>
+    <div class="dfoot"><button class="btn" type="button" data-close>Cancel</button><button class="btn pri" type="submit">Create and start</button></div>
+  </form>
+</dialog>
+<dialog id="mvm-log"><div id="mvm-log-body"></div></dialog>
+{{end}}
+
+{{define "rows"}}
+<div id="rows" hx-get="/mvm/rows" hx-trigger="every 5s" hx-swap="outerHTML">
+{{range .Rows}}
+<section class="card">
+  <div class="cardhead">
+    <h3>{{icon "cpu"}}{{.Name}} {{if .Busy}}{{template "pill" "working"}}{{else}}{{template "pill" .State}}{{end}}</h3>
+    <div class="btnrow more">
+      <button class="btn sm" type="button" hx-get="/mvm/{{.Name}}/log" hx-target="#mvm-log-body" data-open="#mvm-log">{{icon "terminal"}}Log</button>
+      {{if eq .State "running"}}<button class="btn sm" hx-post="/mvm/{{.Name}}/stop" hx-target="#rows" hx-swap="outerHTML"{{if .Busy}} disabled{{end}}>{{icon "stop"}}Stop</button>
+      {{else}}<button class="btn sm pri" hx-post="/mvm/{{.Name}}/start" hx-target="#rows" hx-swap="outerHTML"{{if .Busy}} disabled{{end}}>{{icon "play"}}Start</button>{{end}}
+      <button class="btn sm icon dng" hx-post="/mvm/{{.Name}}/rm" hx-target="#rows" hx-swap="outerHTML" hx-confirm="Delete the microVM {{.Name}} and its disk?" title="Delete" aria-label="Delete {{.Name}}"{{if .Busy}} disabled{{end}}>{{icon "trash"}}</button>
+    </div>
+  </div>
+  <div class="cardbody"><dl class="kv">
+    <dt>Image</dt><dd>{{.Image}}</dd>
+    <dt>Size</dt><dd>{{.CPUs}} CPU · {{.RAM}} memory · {{.Size}} disk</dd>
+    <dt>Address</dt><dd>{{if .IP}}{{template "copy" .IP}}{{end}} <span class="faint">connect with <code>vmgen mvm ssh {{.Name}}</code></span></dd>
+  </dl></div>
+</section>
+{{else}}
+<section class="card">{{template "empty" (dict "Icon" "cpu" "Title" "No microVMs yet" "Hint" "Create one to get a Linux machine in about a second.")}}</section>
+{{end}}
+</div>
+{{end}}
+
+{{define "log"}}
+{{template "dlghead" (printf "Console of %s" .Name)}}
+<div class="dbody"><pre style="max-height:60vh;overflow:auto;font-size:12px;white-space:pre-wrap">{{.Text}}</pre></div>
+{{end}}

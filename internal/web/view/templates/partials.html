@@ -1,0 +1,9 @@
+{{define "pill"}}<span class="pill {{if or (eq . "running") (eq . "up") (eq . "done")}}ok{{else if or (eq . "failed") (eq . "error")}}bad{{else if or (eq . "working") (eq . "starting") (eq . "warn") (eq . "stopping")}}warn{{end}}"><span class="dot"></span>{{.}}</span>{{end}}
+{{define "toast"}}<div hx-swap-oob="beforeend:#toast"><div class="toastmsg{{if .Bad}} bad{{end}}"><span>{{.Msg}}</span>{{if .Href}}<a href="{{.Href}}">View output</a>{{end}}</div></div>{{end}}
+{{define "jobbadge"}}<a class="jobchip{{if .}} busy{{end}}" id="jobchip" href="/jobs" hx-get="/jobs/badge" hx-trigger="every 3s" hx-swap="outerHTML">{{if .}}{{icon "spinner"}}<span>{{.}} running</span>{{else}}{{icon "jobs"}}<span>Jobs</span>{{end}}</a>{{end}}
+{{define "empty"}}<div class="empty">{{icon .Icon}}<b>{{.Title}}</b><span>{{.Hint}}</span></div>{{end}}
+{{define "copy"}}<button type="button" class="copy" data-copy="{{.}}" title="Copy"><span>{{.}}</span>{{icon "copy"}}</button>{{end}}
+{{define "dlghead"}}<div class="dhead"><h3>{{.}}</h3><button class="btn ghost icon" type="button" data-close aria-label="Close">{{icon "x"}}</button></div>{{end}}
+
+{{define "termbtn"}}<a class="btn sm icon" href="{{.}}" target="_blank" rel="noopener" title="Open a terminal" aria-label="Open a terminal">{{icon "terminal"}}</a>{{end}}
+{{define "termbtnl"}}<a class="btn" href="{{.}}" target="_blank" rel="noopener" title="Open a terminal">{{icon "terminal"}}Terminal</a>{{end}}
