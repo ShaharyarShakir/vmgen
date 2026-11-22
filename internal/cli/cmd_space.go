@@ -662,9 +662,8 @@ func cmdSpacePkg(args []string) error {
 		return ui.Die("usage: vmgen space pkg add %s PKG...", spName)
 	}
 
-	pkgRe := regexp.MustCompile(`^[A-Za-z0-9+._-]+$`)
 	for _, p := range pkgs {
-		if !pkgRe.MatchString(p) {
+		if !sh.PkgWord(p) {
 			return ui.Die("bad package name: '%s'", p)
 		}
 	}
@@ -739,9 +738,8 @@ func cmdSpaceExt(args []string) error {
 		return ui.Die("usage: vmgen space ext add %s EXTENSION-ID...", spName)
 	}
 
-	extRe := regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 	for _, x := range exts {
-		if !extRe.MatchString(x) {
+		if !sh.ExtID(x) {
 			return ui.Die("bad extension id '%s'", x)
 		}
 	}

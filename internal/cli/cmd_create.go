@@ -214,7 +214,7 @@ func cmdCreate(args []string) (err error) {
 			}
 		}
 	}
-	if extra != "" && !regexp.MustCompile(`^[A-Za-z0-9+._\\ -]+$`).MatchString(extra) {
+	if extra != "" && !sh.PkgList(extra) {
 		return ui.Die("bad package list '%s'", extra)
 	}
 	if cpusInt > runtime.NumCPU() {

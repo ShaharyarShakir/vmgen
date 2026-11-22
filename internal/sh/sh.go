@@ -22,3 +22,29 @@ func EnvUser() string {
 	}
 	return ""
 }
+
+var (
+	pkgWordRe = regexp.MustCompile(`^[A-Za-z0-9+._][A-Za-z0-9+._-]*$`)
+	pkgListRe = regexp.MustCompile(`^[A-Za-z0-9+._ -]+$`)
+	extWordRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]*\.[A-Za-z0-9._-]+$`)
+)
+
+// PkgWord reports whether s is one package name. It cannot start with "-", so a name can never be taken
+// for an option by apt, dnf or pacman.
+func PkgWord(s string) bool { return pkgWordRe.MatchString(s) }
+
+// PkgList reports whether s is a space-separated list of package names (letters, digits and + . _ - only).
+func PkgList(s string) bool {
+	if !pkgListRe.MatchString(s) {
+		return false
+	}
+	for _, w := range strings.Fields(s) {
+		if !PkgWord(w) {
+			return false
+		}
+	}
+	return len(strings.Fields(s)) > 0
+}
+
+// ExtID reports whether s is an editor extension id like ms-python.python (not starting with "-").
+func ExtID(s string) bool { return extWordRe.MatchString(s) }

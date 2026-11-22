@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"fmt"
 	"net/http"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
+	"vmgen/internal/sh"
 
 	"vmgen/internal/ide"
 	"vmgen/internal/k8s"
@@ -174,8 +176,6 @@ func (h *handler) open(w http.ResponseWriter, r *http.Request) {
 
 var (
 	portRE = regexp.MustCompile(`^[0-9]{2,5}$`)
-	pkgRE  = regexp.MustCompile(`^[A-Za-z0-9+._-]+$`)
-	extRE  = regexp.MustCompile(`^[A-Za-z0-9_-]+\.[A-Za-z0-9._-]+$`)
 )
 
 func inList(list []string, s string) bool {
@@ -260,7 +260,7 @@ func (h *handler) do(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, p := range pk {
-			if !pkgRE.MatchString(p) {
+			if !sh.PkgWord(p) {
 				h.a.Fail(w, "Package name not allowed: "+p)
 				return
 			}
@@ -268,7 +268,7 @@ func (h *handler) do(w http.ResponseWriter, r *http.Request) {
 		label, args = "install packages in "+name, append([]string{"space", "pkg", "add", name}, pk...)
 	case "ext-add":
 		x := strings.TrimSpace(f("ext"))
-		if !extRE.MatchString(x) {
+		if !sh.ExtID(x) {
 			h.a.Fail(w, "Extension: publisher.name, like ms-python.python.")
 			return
 		}
@@ -296,11 +296,10 @@ func (h *handler) do(w http.ResponseWriter, r *http.Request) {
 			h.a.Fail(w, name+" is stopped. Start it first.")
 			return
 		}
-		subpath := "/workspace"
-		if p := r.URL.Query().Get("path"); p != "" {
-			subpath = p
-		} else if p := f("path"); p != "" {
-			subpath = p
+		subpath, okPath := workspacePath(r.URL.Query().Get("path"), f("path"))
+		if !okPath {
+			h.a.Fail(w, "Path: a folder inside /workspace.")
+			return
 		}
 		p, _ := strconv.Atoi(sp.SSHPort)
 		uri := ide.ZedSpaceURI(name, "dev", p, subpath)
@@ -317,11 +316,10 @@ func (h *handler) do(w http.ResponseWriter, r *http.Request) {
 			h.a.Fail(w, name+" is stopped. Start it first.")
 			return
 		}
-		subpath := "/workspace"
-		if p := r.URL.Query().Get("path"); p != "" {
-			subpath = p
-		} else if p := f("path"); p != "" {
-			subpath = p
+		subpath, okPath := workspacePath(r.URL.Query().Get("path"), f("path"))
+		if !okPath {
+			h.a.Fail(w, "Path: a folder inside /workspace.")
+			return
 		}
 		if err := ide.LaunchCode("ssh-remote+space-"+name, subpath); err != nil {
 			h.a.Fail(w, "failed to launch VS Code: "+err.Error())
@@ -354,4 +352,28 @@ func (h *handler) do(w http.ResponseWriter, r *http.Request) {
 	d, _ := h.detail(name)
 	h.a.View.Fragment(w, "spacesui/detail.html", "panel", d)
 	h.a.Started(w, j, msg, bad)
+}
+
+// workspacePath picks the folder to open in an editor: the first non-empty of the candidates, default
+// /workspace. It must be a clean absolute path inside /workspace with no control characters, because
+// it ends up as an argument of the editor program on this computer (a value like "--user-data-dir=..." must not).
+func workspacePath(candidates ...string) (string, bool) {
+	p := "/workspace"
+	for _, c := range candidates {
+		if c != "" {
+			p = c
+			break
+		}
+	}
+	if strings.ContainsFunc(p, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return "", false
+	}
+	if path.Clean(p) != strings.TrimSuffix(p, "/") && p != "/workspace/" {
+		return "", false
+	}
+	p = path.Clean(p)
+	if p != "/workspace" && !strings.HasPrefix(p, "/workspace/") {
+		return "", false
+	}
+	return p, true
 }

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"vmgen/internal/sh"
 
 	"vmgen/internal/box"
 	"vmgen/internal/prompt"
@@ -153,7 +154,7 @@ func cmdBoxCreate(args []string) error {
 		return ui.Die("%v", err)
 	}
 
-	if pkgs != "" && !regexp.MustCompile(`^[A-Za-z0-9+._\ -]+$`).MatchString(pkgs) {
+	if pkgs != "" && !sh.PkgList(pkgs) {
 		return ui.Die("bad package list '%s'", pkgs)
 	}
 

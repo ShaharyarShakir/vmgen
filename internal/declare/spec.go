@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"vmgen/internal/sh"
 
 	"github.com/pelletier/go-toml/v2"
 	"vmgen/internal/catalog"
@@ -538,7 +539,7 @@ func normalizeVM(name string, raw map[string]any, defaults map[string]any, base 
 
 	var packages []string
 	for _, p := range asList(m["packages"]) {
-		if !PkgRegex.MatchString(p) {
+		if !sh.PkgWord(p) {
 			errs = append(errs, fmt.Sprintf("%s: bad package name '%s'", where, p))
 			continue
 		}

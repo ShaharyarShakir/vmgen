@@ -19,7 +19,6 @@ import (
 
 var machineNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,30}$`)
 var envVarRegex = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*=`)
-var pkgListRe = regexp.MustCompile(`^[A-Za-z0-9+._\ -]+$`)
 
 // checkPath rejects paths that could break out of a one-line .nspawn entry or a shell word.
 func checkPath(p string) bool {
@@ -239,11 +238,11 @@ func Create(base, name string, opts CreateOpts) error {
 
 	pkgs := strings.TrimSpace(opts.Packages)
 	if pkgs != "" {
-		if !pkgListRe.MatchString(pkgs) {
+		if !sh.PkgList(pkgs) {
 			return ui.Die("bad package list '%s'", pkgs)
 		}
 	}
-	if bp := strings.TrimSpace(opts.BasePackages); bp != "" && !pkgListRe.MatchString(bp) {
+	if bp := strings.TrimSpace(opts.BasePackages); bp != "" && !sh.PkgList(bp) {
 		return ui.Die("bad base package list '%s'", bp)
 	}
 	for _, e := range opts.Envs {
