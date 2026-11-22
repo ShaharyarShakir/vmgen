@@ -47,6 +47,7 @@ type CreateOpts struct {
 	Fast         bool
 	BasePackages string
 	Timing       bool
+	BaseOnly     bool // build (or find) the shared base and stop: "space warm"
 }
 
 // DistroSuite resolves distro names to family, package manager commands, and base images.
@@ -448,9 +449,22 @@ printf 'distro=%%s\nuser=%%s\npackages=%%s\n' '%s' '%s' '%s' > /var/lib/machines
 			suite: suite, mFamily: mFamily, mBuild: mBuild, mPk: mPk, user: user, uid: uid, gid: gid,
 			pkgs: pkgs, basePkgs: opts.BasePackages, dots: dots, gitConfigB64: gitConfigB64,
 			mkdirBinds: mkdirBinds.String(), nspawnConf: nspawnConf.String(), dropinScript: dropinScript,
+			baseOnly: opts.BaseOnly,
 		}, mark)
 	}
 
+	if opts.BaseOnly {
+		if !fastDone {
+			return ui.Die("the base could not be built (see above); nothing was changed")
+		}
+		if opts.Timing {
+			for _, m := range marks {
+				fmt.Println(m)
+			}
+		}
+		ui.OK("the shared base for %s is ready: the next 'space new' with this distro copies it", suite.Distro)
+		return nil
+	}
 	if !fastDone {
 		cmd, err := space.HubSSH(base, targetHub, false, "sudo bash -s")
 		if err != nil {

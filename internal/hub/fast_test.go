@@ -275,3 +275,17 @@ func TestNspawnCallsGetTheSharedCache(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateFastBaseOnlyStopsBeforeTheClone(t *testing.T) {
+	calls, restore := fakeHub(t, "echo VMGEN:BASE=BUILT")
+	defer restore()
+	p := fastParamsFor()
+	p.baseOnly = true
+	done, baked := createFast("/b", "hub", "sp-warm", p, func(string) {})
+	if !done || !baked || len(*calls) != 1 {
+		t.Fatalf("done=%v baked=%v calls=%d (a warm run must make the base and nothing else)", done, baked, len(*calls))
+	}
+	if strings.Contains((*calls)[0], "sp-warm") {
+		t.Error("no machine may be named in a base-only run")
+	}
+}

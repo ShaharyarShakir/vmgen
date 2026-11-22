@@ -40,6 +40,9 @@ func cmdSpace(args []string) error {
 	switch sub {
 	case "ls", "list":
 		return cmdSpaceLs(subArgs)
+	case "warm":
+		// Build the shared base now, so the first real space is as fast as the later ones.
+		return cmdSpaceCreate(append([]string{"--base-only", "-y", "-n", "warm"}, subArgs...))
 	case "profiles":
 		for _, p := range space.Profiles() {
 			fmt.Printf("%-8s %s\n", p.Name, p.Desc)
@@ -1261,6 +1264,7 @@ func cmdSpaceCreate(args []string) error {
 	var lsp string
 	var timing, noBase, yes, openAfter bool
 	var kind, arch, profile string
+	baseOnly := false
 	skipDetect := false
 	started := time.Now()
 
@@ -1288,6 +1292,8 @@ func cmdSpaceCreate(args []string) error {
 			}
 			arch = args[i+1]
 			i++
+		case "--base-only": // used by "space warm": build the shared base and stop
+			baseOnly = true
 		case "--profile":
 			if i+1 >= len(args) {
 				return ui.Die("--profile requires a name (see: vmgen space profiles)")
@@ -1429,10 +1435,10 @@ func cmdSpaceCreate(args []string) error {
 	}
 
 	base := registry.Base()
-	if existing := space.ByFolder(base, mountFolder); existing != nil {
+	if existing := space.ByFolder(base, mountFolder); existing != nil && !baseOnly {
 		return ui.Die("space '%s' already exists for folder %s (enter: vmgen space enter %s, open: vmgen space open %s)", existing.Name, existing.Folder, existing.Name, existing.Name)
 	}
-	if folder != mountFolder {
+	if folder != mountFolder && !baseOnly {
 		if existing := space.ByFolder(base, folder); existing != nil {
 			return ui.Die("space '%s' already exists for folder %s (enter: vmgen space enter %s, open: vmgen space open %s)", existing.Name, existing.Folder, existing.Name, existing.Name)
 		}
@@ -1549,7 +1555,7 @@ func cmdSpaceCreate(args []string) error {
 		return ui.Die("%v", err)
 	}
 
-	if space.Exists(base, name) {
+	if !baseOnly && space.Exists(base, name) {
 		return ui.Die("space '%s' already exists (vmgen space open %s)", name, name)
 	}
 
@@ -1646,25 +1652,27 @@ func cmdSpaceCreate(args []string) error {
 		Dotfiles:   dots,
 	}
 
-	if err := sp.SaveNew(base); err != nil {
-		if errors.Is(err, space.ErrExists) {
-			return ui.Die("space '%s' already exists (another 'space new' may be running)", name)
-		}
-		return err
-	}
-	// If this run is interrupted before the machine exists, forget the record (it is ours: SaveNew).
 	var made atomic.Bool
-	sigc := make(chan os.Signal, 1)
-	signal.Notify(sigc, os.Interrupt, syscall.SIGTERM)
-	defer signal.Stop(sigc)
-	go func() {
-		<-sigc
-		if !made.Load() {
-			_ = sp.Remove(base)
-			ui.Warn("interrupted: space %s was not created", name)
+	if !baseOnly {
+		if err := sp.SaveNew(base); err != nil {
+			if errors.Is(err, space.ErrExists) {
+				return ui.Die("space '%s' already exists (another 'space new' may be running)", name)
+			}
+			return err
 		}
-		os.Exit(130)
-	}()
+		// If this run is interrupted before the machine exists, forget the record (it is ours: SaveNew).
+		sigc := make(chan os.Signal, 1)
+		signal.Notify(sigc, os.Interrupt, syscall.SIGTERM)
+		defer signal.Stop(sigc)
+		go func() {
+			<-sigc
+			if !made.Load() {
+				_ = sp.Remove(base)
+				ui.Warn("interrupted: space %s was not created", name)
+			}
+			os.Exit(130)
+		}()
+	}
 
 	createOpts := hub.CreateOpts{
 		Hub:        resolvedHub,
@@ -1692,9 +1700,18 @@ func cmdSpaceCreate(args []string) error {
 	}
 
 	ui.Info("creating space %s: %s machine in %s, your folder at /workspace, tools: %s", name, distro, resolvedHub, tools)
+	if baseOnly {
+		createOpts.BaseOnly, createOpts.Scripts = true, nil
+		name = "warm"
+	}
 	if err := hub.Create(base, "sp-"+name, createOpts); err != nil {
-		_ = sp.Remove(base)
+		if !baseOnly {
+			_ = sp.Remove(base)
+		}
 		return err
+	}
+	if baseOnly {
+		return nil
 	}
 	made.Store(true)
 

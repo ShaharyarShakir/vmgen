@@ -248,6 +248,7 @@ type fastParams struct {
 	uid, gid                             int
 	pkgs, basePkgs, dots, gitConfigB64   string
 	mkdirBinds, nspawnConf, dropinScript string
+	baseOnly                             bool
 }
 
 // createFast makes the machine from a base. done is false when the caller must build from scratch
@@ -291,6 +292,9 @@ func createFast(base, hubName, name string, p fastParams, mark func(string)) (do
 		mark("find base")
 	}
 
+	if p.baseOnly {
+		return true, true
+	}
 	out, err = run(cloneScript(CloneInput{
 		Name: name, Key: key, User: p.user, UID: p.uid, GID: p.gid, GitConfigB64: p.gitConfigB64,
 		MkdirBinds: p.mkdirBinds, NspawnConf: p.nspawnConf, DropinScript: p.dropinScript,
