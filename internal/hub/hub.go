@@ -2,6 +2,7 @@ package hub
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"os"
 	"sort"
@@ -378,20 +379,19 @@ func RemoveMachine(base, hubName, name string) error {
 	if !machineNameRe.MatchString(name) {
 		return fmt.Errorf("bad machine name %q", name)
 	}
-	if c, err := hubSudoFunc(base, hubName, false, "machinectl", "terminate", name); err == nil {
-		_ = c.Run() // fine when it is not running
-	}
-	c, err := hubSudoFunc(base, hubName, false, "rm", "-rf",
-		"/var/lib/machines/"+name,
-		"/var/lib/machines/.vmgen/"+name+".env",
-		"/etc/systemd/nspawn/"+name+".nspawn",
-		"/etc/systemd/system/systemd-nspawn@"+name+".service.d",
-	)
+	// terminate is asynchronous: wait (up to 20 s) until the machine is gone, or rm hits busy files.
+	// --one-file-system keeps rm out of anything mounted inside the machine (such as your project folder).
+	script := `machinectl terminate "$1" 2>/dev/null || true
+for i in $(seq 1 40); do machinectl show "$1" >/dev/null 2>&1 || break; sleep 0.5; done
+rm -rf --one-file-system "/var/lib/machines/$1" "/var/lib/machines/.vmgen/$1.env" "/etc/systemd/nspawn/$1.nspawn" "/etc/systemd/system/systemd-nspawn@$1.service.d"`
+	c, err := hubSudoFunc(base, hubName, false, "bash", "-c", script, "rm-machine", name)
 	if err != nil {
 		return err
 	}
+	var errOut bytes.Buffer
+	c.Stderr = &errOut
 	if err := c.Run(); err != nil {
-		return fmt.Errorf("could not remove %s in %s: %w", name, hubName, err)
+		return fmt.Errorf("could not remove %s in %s: %w: %s", name, hubName, err, strings.TrimSpace(errOut.String()))
 	}
 	return nil
 }

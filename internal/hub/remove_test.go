@@ -12,7 +12,7 @@ func fakeSudo(t *testing.T, failRm bool) (*[]string, func()) {
 	old := hubSudoFunc
 	hubSudoFunc = func(base, hub string, tty bool, remote ...string) (*exec.Cmd, error) {
 		calls = append(calls, strings.Join(remote, " "))
-		if failRm && remote[0] == "rm" {
+		if failRm && remote[0] == "bash" {
 			return exec.Command("false"), nil
 		}
 		return exec.Command("true"), nil
@@ -26,8 +26,10 @@ func TestRemoveMachine(t *testing.T) {
 	if err := RemoveMachine("/b", "hub", "sp-web"); err != nil {
 		t.Fatal(err)
 	}
-	if len(*calls) != 2 || !strings.HasPrefix((*calls)[0], "machinectl terminate sp-web") ||
-		!strings.Contains((*calls)[1], "rm -rf /var/lib/machines/sp-web /var/lib/machines/.vmgen/sp-web.env /etc/systemd/nspawn/sp-web.nspawn") {
+	// One script: terminate, wait until the machine is gone, then rm -rf that stays on one file system.
+	// The name is passed as an argument ($1), never pasted into the script.
+	if len(*calls) != 1 || !strings.Contains((*calls)[0], "rm -rf --one-file-system") ||
+		!strings.Contains((*calls)[0], "machinectl terminate") || !strings.HasSuffix((*calls)[0], "rm-machine sp-web") {
 		t.Fatalf("%v", *calls)
 	}
 }
