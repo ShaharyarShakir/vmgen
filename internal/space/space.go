@@ -425,6 +425,7 @@ func HubSSH(base, hubName string, tty bool, remoteCmd ...string) (*exec.Cmd, err
 	}
 	args = append(args, "-p", m.Port, "-i", m.KeyPath())
 	args = append(args, vmrun.SSHOpts...)
+	args = append(args, muxArgs(m)...)
 	args = append(args, "-o", "BatchMode=yes", m.VMUser+"@localhost")
 	args = append(args, remoteCmd...)
 	return exec.Command("ssh", args...), nil

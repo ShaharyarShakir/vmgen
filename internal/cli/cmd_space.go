@@ -200,19 +200,11 @@ func startSpace(sp *space.Space) (string, error) {
 		_ = cmd.Run()
 	}
 
-	// Wait up to 90s for editor port inside hub
-	portStr := ":" + sp.Port + " "
+	// Wait up to 90 s for the editor port inside the hub. One remote loop that looks twice a second:
+	// no ssh connection per check, and the editor is noticed within half a second of coming up.
 	ready := false
-	for i := 0; i < 90; i++ {
-		checkCmd, err := space.HubSSH(base, sp.Hub, false, "ss -ltn")
-		if err == nil {
-			out, _ := checkCmd.Output()
-			if strings.Contains(string(out), portStr) {
-				ready = true
-				break
-			}
-		}
-		time.Sleep(1 * time.Second)
+	if checkCmd, err := space.HubSSH(base, sp.Hub, false, waitPortScript(sp.Port, 180)); err == nil {
+		ready = checkCmd.Run() == nil
 	}
 
 	if !ready {
@@ -2054,3 +2046,12 @@ func kindPackages(kind, arch, family string) (string, error) {
 // CruxInstallScript runs crux's own installer (checksum-verified release,
 // ~/.local/bin/crux). It is skipped when crux is already there.
 const CruxInstallScript = `command -v crux >/dev/null 2>&1 || [ -x "$HOME/.local/bin/crux" ] || curl -fsSL https://raw.githubusercontent.com/ShaharyarShakir/crux/main/install/install.sh | bash`
+
+// waitPortScript is a remote loop that succeeds as soon as something listens on the port, and fails after
+// tries checks (0.5 s apart). The port is a number: it is validated, never pasted as free text.
+func waitPortScript(port string, tries int) string {
+	if !spacePortRe.MatchString(port) {
+		return "exit 1"
+	}
+	return fmt.Sprintf("for i in $(seq 1 %d); do ss -ltn | grep -q ':%s ' && exit 0; sleep 0.5; done; exit 1", tries, port)
+}
