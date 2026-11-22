@@ -8,6 +8,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"vmgen/internal/datadisk"
 	"vmgen/internal/dotfiles"
 	"vmgen/internal/sh"
 	"vmgen/internal/space"
@@ -306,3 +307,6 @@ var (
 	hubSSHFunc          = space.HubSSH
 	dotfilesGuestScript = dotfiles.GuestScript
 )
+
+// HubDataDiskScript is the cloud-init script that makes the hub's data disk btrfs (see package datadisk).
+func HubDataDiskScript(mp string) string { return datadisk.Script(mp) }

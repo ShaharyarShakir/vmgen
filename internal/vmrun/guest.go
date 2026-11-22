@@ -10,8 +10,10 @@ import (
 	"syscall"
 	"time"
 
+	"vmgen/internal/datadisk"
 	"vmgen/internal/nixenv"
 	"vmgen/internal/registry"
+	"vmgen/internal/sh"
 	"vmgen/internal/ui"
 )
 
@@ -171,5 +173,5 @@ func DataFsGrow(m *registry.Meta) {
 	if m.DataDisk == "" {
 		return
 	}
-	_ = exec.Command("ssh", append(SSHArgs(m, "-o", "BatchMode=yes"), "sudo resize2fs /dev/disk/by-id/virtio-vmgendata >/dev/null 2>&1 || true")...).Run()
+	_ = exec.Command("ssh", append(SSHArgs(m, "-o", "BatchMode=yes"), "sudo sh -c "+sh.Quote(datadisk.GrowScript()))...).Run()
 }

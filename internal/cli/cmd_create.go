@@ -16,6 +16,7 @@ import (
 	"vmgen/internal/sh"
 
 	"vmgen/internal/catalog"
+	ddisk "vmgen/internal/datadisk"
 	"vmgen/internal/hub"
 	"vmgen/internal/nixenv"
 	"vmgen/internal/prompt"
@@ -478,6 +479,10 @@ func cmdCreate(args []string) (err error) {
 		pkgs += ", " + p
 	}
 	pkgs += ", zsh" // dotfiles_packages
+	hubDisk := hub != "" && datadisk != ""
+	if hubDisk {
+		pkgs += ", btrfs-progs" // the data disk is formatted by a runcmd step, after the packages are in
+	}
 	// the shell setup runs after the user's scripts, as one more script
 	if dotScript != "" {
 		dd, e := os.MkdirTemp("", "vmgen-dotfiles.")
@@ -500,15 +505,15 @@ func cmdCreate(args []string) (err error) {
 	fmt.Fprintf(&b, "#cloud-config\nhostname: %s\nusers:\n  - name: %s\n    groups: [wheel, sudo]\n    shell: /bin/zsh\n    sudo: ALL=(ALL) NOPASSWD:ALL\n    lock_passwd: false\n", name, vmuser)
 	fmt.Fprintf(&b, "    plain_text_passwd: '%s'\n    ssh_authorized_keys:\n      - %s\nssh_pwauth: false\npackage_update: true\npackages: [%s]\n",
 		strings.ReplaceAll(vmpass, "'", "''"), strings.TrimRight(string(keyData), "\n"), pkgs)
-	if datadisk != "" {
+	if datadisk != "" && hub == "" { // a hub's data disk is prepared by hubdisk.sh (btrfs), see runcmd
 		mountPoint := "/data"
-		if hub != "" {
-			mountPoint = "/var/lib/machines"
-		}
 		fmt.Fprintf(&b, "fs_setup:\n  - label: vmgen-data\n    filesystem: ext4\n    device: /dev/disk/by-id/virtio-vmgendata\n    partition: none\n    overwrite: false\nmounts:\n  - [ \"LABEL=vmgen-data\", %s, ext4, \"defaults,nofail\", \"0\", \"2\" ]\n", mountPoint)
 	}
-	if len(scripts) > 0 {
+	if len(scripts) > 0 || hubDisk {
 		b.WriteString("write_files:\n")
+		if hubDisk {
+			fmt.Fprintf(&b, "  - path: /var/lib/vmgen/hubdisk.sh\n    permissions: '0755'\n    encoding: b64\n    content: %s\n", base64.StdEncoding.EncodeToString([]byte(ddisk.Script("/var/lib/machines"))))
+		}
 		for idx, sp := range scripts {
 			content, err := os.ReadFile(sp)
 			if err != nil {
@@ -519,7 +524,7 @@ func cmdCreate(args []string) (err error) {
 			}
 			fmt.Fprintf(&b, "  - path: /var/lib/vmgen/scripts/%s.sh\n    permissions: '0755'\n    encoding: b64\n    content: %s\n", scriptSlug(idx+1, sp), base64.StdEncoding.EncodeToString(content))
 		}
-		if len(envs) > 0 {
+		if len(envs) > 0 && len(scripts) > 0 {
 			var envBody strings.Builder
 			for _, e := range envs {
 				k, v, _ := strings.Cut(e, "=")
@@ -533,8 +538,12 @@ func cmdCreate(args []string) (err error) {
 		if datadisk != "" && hub == "" {
 			fmt.Fprintf(&b, "  - [sh, -c, \"mkdir -p /data; chown %s: /data\"]\n", vmuser)
 		}
-		if hub != "" {
+		if hubDisk {
+			b.WriteString("  - [bash, /var/lib/vmgen/hubdisk.sh]\n") // mounts the data disk, then creates .vmgen on it
+		} else if hub != "" {
 			b.WriteString("  - [sh, -c, \"mkdir -p /var/lib/machines/.vmgen\"]\n")
+		}
+		if hub != "" {
 			g := os.Getgid()
 			fmt.Fprintf(&b, "  - [sh, -c, \"getent group %d >/dev/null || groupadd -g %d hostgrp; usermod -g %d %s\"]\n", g, g, g, vmuser)
 			if gcb := hostGitconfigB64(); gcb != "" {
