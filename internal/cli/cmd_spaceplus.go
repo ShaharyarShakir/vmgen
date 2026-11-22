@@ -73,6 +73,9 @@ func spaceBackup(base, name string) error {
 		for i := 0; i < 40 && space.MachineState(base, h, m) == "running"; i++ {
 			time.Sleep(time.Second)
 		}
+		if space.MachineState(base, h, m) == "running" {
+			ui.Warn("%s is still running after 40 s; the copy may not be consistent", m)
+		}
 	}
 	fail := func(msg string) error {
 		_ = os.RemoveAll(d)
@@ -110,6 +113,10 @@ func spaceBackup(base, name string) error {
 		}
 	}
 	if err := exp.Start(); err != nil {
+		if zc != nil && zc.Process != nil {
+			_ = zc.Process.Kill() // it waits for input that will never come
+			_ = zc.Wait()
+		}
 		out.Close()
 		return fail("the backup failed")
 	}
@@ -189,6 +196,9 @@ func spaceRestore(base string, args []string) error {
 	if mach == "" || n == "" || h == "" {
 		return ui.Die("%s is not a complete backup (space.env lacks hub or machine)", d)
 	}
+	if err := checkBackupIdentity(h, mach); err != nil {
+		return ui.Die("%s is not a usable backup: %v", d, err)
+	}
 	if space.Exists(base, n) {
 		return ui.Die("space '%s' exists: remove it first (vmgen space rm %s)", n, n)
 	}
@@ -241,8 +251,13 @@ func spaceRestore(base string, args []string) error {
 	if err := os.MkdirAll(space.Dir(base), 0o755); err != nil {
 		return ui.Die("%v", err)
 	}
-	if err := os.WriteFile(filepath.Join(space.Dir(base), n+".env"), b, 0o644); err != nil {
-		return ui.Die("%v", err)
+	if f, err := os.OpenFile(filepath.Join(space.Dir(base), n+".env"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644); err != nil {
+		return ui.Die("%v", err) // also when another run restored or created it meanwhile: never overwrite
+	} else {
+		_, werr := f.Write(b)
+		if cerr := f.Close(); werr != nil || cerr != nil {
+			return ui.Die("could not write the space record")
+		}
 	}
 	ui.OK("space %s restored:  vmgen space open %s", n, n)
 	return nil
@@ -337,4 +352,21 @@ func firstArg(a []string) string {
 		return a[0]
 	}
 	return ""
+}
+
+var (
+	backupMachineRe = regexp.MustCompile(`^sp-[a-z0-9][a-z0-9-]{0,24}$`)
+	backupHubRe     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*$`)
+)
+
+// checkBackupIdentity validates the hub and machine names read from a backup folder before they are
+// used in paths and shell commands on the hub (a backup folder can come from anywhere).
+func checkBackupIdentity(hub, machine string) error {
+	if !backupHubRe.MatchString(hub) {
+		return fmt.Errorf("bad hub name %q", hub)
+	}
+	if !backupMachineRe.MatchString(machine) {
+		return fmt.Errorf("bad machine name %q", machine)
+	}
+	return nil
 }
