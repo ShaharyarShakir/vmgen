@@ -1271,7 +1271,7 @@ func cmdSpaceCreate(args []string) error {
 	var lsp string
 	var timing, noBase, yes, openAfter bool
 	var kind, arch, profile string
-	baseOnly := false
+	baseOnly, noSSH := false, false
 	skipDetect := false
 	started := time.Now()
 
@@ -1299,6 +1299,8 @@ func cmdSpaceCreate(args []string) error {
 			}
 			arch = args[i+1]
 			i++
+		case "--no-ssh":
+			noSSH = true
 		case "--base-only": // used by "space warm": build the shared base and stop
 			baseOnly = true
 		case "--profile":
@@ -1386,7 +1388,7 @@ func cmdSpaceCreate(args []string) error {
 		case "--no-spec":
 			noSpec = true
 		case "-h", "--help":
-			fmt.Println("usage: vmgen space new [FOLDER] [-n NAME] [-d DISTRO] [-t tools] [--lsp gopls,pyright|auto] [--svc postgres,redis] [-p \"pkgs\"] [-x \"exts\"] [--hub H] [--profile web|go|rust|python|c|kernel]")
+			fmt.Println("usage: vmgen space new [FOLDER] [-n NAME] [-d DISTRO] [-t tools] [--lsp gopls,pyright|auto] [--svc postgres,redis] [-p \"pkgs\"] [-x \"exts\"] [--hub H] [--profile web|go|rust|python|c|kernel] [--no-ssh]")
 			fmt.Println("                       [-y] [--open] [--timing] [--no-base]")
 			fmt.Println()
 			fmt.Println("  FOLDER    the project folder (default: the current one)")
@@ -1591,9 +1593,9 @@ func cmdSpaceCreate(args []string) error {
 	var basePkgs string
 	switch suite.Family {
 	case "deb":
-		basePkgs = "git curl tar gzip ca-certificates openssh-client"
+		basePkgs = "git curl tar gzip ca-certificates openssh-client openssh-server"
 	case "rpm":
-		basePkgs = "git curl tar gzip openssh-clients"
+		basePkgs = "git curl tar gzip openssh-clients openssh-server"
 	default:
 		basePkgs = "git curl tar gzip openssh"
 	}
@@ -1747,6 +1749,13 @@ func cmdSpaceCreate(args []string) error {
 		}
 	}
 
+	if !noSSH {
+		// SSH ready on create: sshd is in the base, so this only starts the space, adds the key, opens
+		// the tunnel and writes the "Host space-NAME" block that VS Code Remote-SSH and ssh read.
+		if err := prepareSpaceSSH(name, false); err != nil {
+			ui.Warn("ssh entry not ready: %v (retry: vmgen space vscode %s)", err, name)
+		}
+	}
 	_ = cmdSSHConfig([]string{"--write"})
 	if timing {
 		ui.Info("total: %.1fs", time.Since(started).Seconds())
@@ -1898,6 +1907,9 @@ func prepareSpaceSSH(name string, setup bool) error {
 		}
 
 		u := hub.MachineUser(base, sp.Hub, sp.Machine)
+		if u != "" && !usernameRegex.MatchString(u) {
+			return fmt.Errorf("the user name %q of %s is not a plain Linux user name", u, sp.Machine)
+		}
 		if u == "" {
 			u = sh.EnvUser()
 			if u == "" {
@@ -1923,7 +1935,7 @@ systemctl daemon-reload 2>/dev/null || true
 command -v sshd >/dev/null 2>&1 || { %s; }
 mkdir -p /home/%s/.ssh
 touch /home/%s/.ssh/authorized_keys
-grep -qxF '%s' /home/%s/.ssh/authorized_keys 2>/dev/null || echo '%s' >> /home/%s/.ssh/authorized_keys
+grep -qxF %s /home/%s/.ssh/authorized_keys 2>/dev/null || echo %s >> /home/%s/.ssh/authorized_keys
 chmod 700 /home/%s/.ssh; chmod 600 /home/%s/.ssh/authorized_keys; chown -R %s: /home/%s/.ssh
 cat > /etc/ssh/vmgen_sshd_config <<'CONF'
 Port %d
@@ -1963,7 +1975,7 @@ mkdir -p /etc/systemd/system/multi-user.target.wants
 ln -sf ../vmgen-sshd.service /etc/systemd/system/multi-user.target.wants/vmgen-sshd.service
 systemctl daemon-reload 2>/dev/null || true
 systemctl restart vmgen-sshd.service 2>/dev/null || true
-`, installCmd, u, u, pubKey, u, pubKey, u, u, u, u, u, spPort, u)
+`, installCmd, u, u, sh.Quote(pubKey), u, sh.Quote(pubKey), u, u, u, u, u, spPort, u)
 
 		runCmd := fmt.Sprintf("sudo systemd-run -M %s --pipe --wait bash -s", sp.Machine)
 		if space.MachineState(base, sp.Hub, sp.Machine) != "running" {
