@@ -399,10 +399,13 @@ func cmdSpaceWizard(args []string) error {
 		a.Profile = p
 	}
 
-	if a.Profile == "" || a.Profile == "web" || a.Profile == "go" || a.Profile == "rust" || a.Profile == "python" {
-		a.Tools = choiceNames(prompt.MultiChoose("More toolchains (Space to toggle, Enter to confirm; none is fine):", toolChoices, nil))
-		a.LSP = prompt.Input("Language servers (gopls, pyright, ... or auto; empty for none)", "")
+	// Always offered: a profile only sets a starting point, you can combine languages on top of it.
+	hdr := "Toolchains (Space to toggle, Enter to confirm; none is fine):"
+	if a.Profile != "" {
+		hdr = "More toolchains on top of the " + a.Profile + " profile (Space to toggle, Enter to confirm; none is fine):"
 	}
+	a.Tools = choiceNames(prompt.MultiChoose(hdr, toolChoices, nil))
+	a.LSP = prompt.Input("Language servers (gopls, pyright, ... or auto; empty for none)", "")
 	var svc []string
 	for _, s := range space.SvcList {
 		svc = append(svc, s)
