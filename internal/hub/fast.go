@@ -27,7 +27,7 @@ import (
 // and any packages that are not already in the base.
 
 // BaseVersion changes when the way a base is built changes, so old bases are not reused.
-const BaseVersion = "2" // 2: the profile also exports the crux cache variables
+const BaseVersion = "3" // 2: crux cache variables in the profile; 3: vmgen-clone in /usr/local/bin
 
 // CodeServerInstall is the official installer for code-server (standalone, into the user's home).
 const CodeServerInstall = `curl -fsSL https://code-server.dev/install.sh | sh -s -- --method standalone`
@@ -226,7 +226,10 @@ fi
 if [ -d /var/cache/vmgen ]; then
 __CACHE_ENV__fi
 ENVEOF
-chmod 644 /etc/profile.d/99-vmgen-env.sh`
+chmod 644 /etc/profile.d/99-vmgen-env.sh
+cat > /usr/local/bin/vmgen-clone <<'VMGEN_CLONE_EOF'
+` + GitCloneHelper + `VMGEN_CLONE_EOF
+chmod 755 /usr/local/bin/vmgen-clone`
 
 // innerSetup is run inside a new machine's root: its user, sudo and the shared tool environment.
 // pkgInstallCmd installs packages first (it may be empty); gitB64 is an optional base64 .gitconfig.
