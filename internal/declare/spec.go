@@ -20,16 +20,19 @@ import (
 )
 
 var (
-	NameRegex  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,62}$`)
-	BoxNameRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$`)
-	SizeRegex  = regexp.MustCompile(`^[0-9]+[MGT]$`)
-	RAMRegex   = regexp.MustCompile(`^[0-9]+[MG]$`)
-	FwdRegex   = regexp.MustCompile(`^([0-9]{1,5}):([0-9]{1,5})$`)
-	UserRegex  = regexp.MustCompile(`^[a-z_][a-z0-9_-]*$`)
-	PkgRegex   = regexp.MustCompile(`^[A-Za-z0-9+._-]+$`)
-	EnvKRegex  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-	GPathRegex = regexp.MustCompile(`^/[A-Za-z0-9._/-]{1,200}$`)
-	RefRegex   = regexp.MustCompile(`^[A-Za-z0-9._:/@-]{1,200}$`)
+	NameRegex    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,62}$`)
+	BoxNameRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$`)
+	SizeRegex    = regexp.MustCompile(`^[0-9]+[MGT]$`)
+	RAMRegex     = regexp.MustCompile(`^[0-9]+[MG]$`)
+	FwdRegex     = regexp.MustCompile(`^([0-9]{1,5}):([0-9]{1,5})$`)
+	UserRegex    = regexp.MustCompile(`^[a-z_][a-z0-9_-]*$`)
+	PkgRegex     = regexp.MustCompile(`^[A-Za-z0-9+._-]+$`)
+	EnvKRegex    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	GPathRegex   = regexp.MustCompile(`^/[A-Za-z0-9._/-]{1,200}$`)
+	ToolRegex    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+#._/-]{0,40}$`)
+	ServiceRegex = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,20}$`)
+	ImageRegex   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,200}$`)
+	RefRegex     = regexp.MustCompile(`^[A-Za-z0-9._:/@-]{1,200}$`)
 )
 
 const ScriptMax = 100 * 1024
@@ -714,6 +717,32 @@ func normalizeSpace(name string, raw map[string]any, base string) (*SpaceSpec, [
 
 	autostart, _ := raw["autostart"].(bool)
 
+	for _, t := range asList(raw["tools"]) {
+		if !ToolRegex.MatchString(t) {
+			errs = append(errs, fmt.Sprintf("%s: bad tool name %q", where, t))
+		}
+	}
+	for _, p := range asList(raw["packages"]) {
+		if !sh.PkgWord(p) {
+			errs = append(errs, fmt.Sprintf("%s: bad package name %q", where, p))
+		}
+	}
+	for _, x := range asList(raw["extensions"]) {
+		if !sh.ExtID(x) {
+			errs = append(errs, fmt.Sprintf("%s: bad extension id %q (publisher.name)", where, x))
+		}
+	}
+	for _, sv := range asList(raw["services"]) {
+		if !ServiceRegex.MatchString(sv) {
+			errs = append(errs, fmt.Sprintf("%s: bad service name %q", where, sv))
+		}
+	}
+	for _, p := range asList(raw["ports"]) {
+		if n, e := strconv.Atoi(p); e != nil || n < 1 || n > 65535 {
+			errs = append(errs, fmt.Sprintf("%s: bad port %q", where, p))
+		}
+	}
+
 	spec := &SpaceSpec{
 		Name:       name,
 		Folder:     folder,
@@ -748,6 +777,14 @@ func normalizeEnvs(raw map[string]any, doc *Doc, base string) []string {
 			if s, ok := bMap["image"].(string); ok && s != "" {
 				img = s
 			}
+			if !ImageRegex.MatchString(img) {
+				errs = append(errs, fmt.Sprintf("box.%s: bad image %q", name, img))
+			}
+			for _, p := range asList(bMap["packages"]) {
+				if !sh.PkgWord(p) {
+					errs = append(errs, fmt.Sprintf("box.%s: bad package name %q", name, p))
+				}
+			}
 			var runPtr *bool
 			if r, ok := bMap["running"].(bool); ok {
 				runPtr = &r
@@ -779,6 +816,8 @@ func normalizeEnvs(raw map[string]any, doc *Doc, base string) []string {
 			img, _ := cMap["image"].(string)
 			if img == "" {
 				errs = append(errs, fmt.Sprintf("container.%s: image is required", name))
+			} else if !ImageRegex.MatchString(img) {
+				errs = append(errs, fmt.Sprintf("container.%s: bad image %q", name, img))
 			}
 			var runPtr *bool
 			if r, ok := cMap["running"].(bool); ok {
@@ -827,6 +866,23 @@ func normalizeEnvs(raw map[string]any, doc *Doc, base string) []string {
 			if r, ok := mMap["running"].(bool); ok {
 				runPtr = &r
 			}
+			if !regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,30}$`).MatchString(name) {
+				errs = append(errs, fmt.Sprintf("machine.%s: name must be lowercase letters, digits and hyphens", name))
+			}
+			if !UserRegex.MatchString(user) {
+				errs = append(errs, fmt.Sprintf("machine.%s: bad user %q", name, user))
+			}
+			if !regexp.MustCompile(`^[a-z0-9][a-z0-9._:-]{0,50}$`).MatchString(distro) {
+				errs = append(errs, fmt.Sprintf("machine.%s: bad distro %q", name, distro))
+			}
+			if !regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*$`).MatchString(hub) {
+				errs = append(errs, fmt.Sprintf("machine.%s: bad hub %q", name, hub))
+			}
+			for _, p := range asList(mMap["packages"]) {
+				if !sh.PkgWord(p) {
+					errs = append(errs, fmt.Sprintf("machine.%s: bad package name %q", name, p))
+				}
+			}
 			doc.Machine[name] = MachineSpec{
 				Name:     name,
 				Distro:   distro,
@@ -865,6 +921,18 @@ func normalizeEnvs(raw map[string]any, doc *Doc, base string) []string {
 			var runPtr *bool
 			if r, ok := vMap["running"].(bool); ok {
 				runPtr = &r
+			}
+			if !ImageRegex.MatchString(img) {
+				errs = append(errs, fmt.Sprintf("mvm.%s: bad image %q", name, img))
+			}
+			if !RAMRegex.MatchString(ram) {
+				errs = append(errs, fmt.Sprintf("mvm.%s: ram must look like 512M or 2G", name))
+			}
+			if !SizeRegex.MatchString(disk) {
+				errs = append(errs, fmt.Sprintf("mvm.%s: disk must look like 2G", name))
+			}
+			if !BoxNameRe.MatchString(name) {
+				errs = append(errs, fmt.Sprintf("mvm.%s: bad name", name))
 			}
 			doc.MVM[name] = MVMSpec{
 				Name:    name,
