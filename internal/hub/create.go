@@ -294,46 +294,12 @@ func Create(base, name string, opts CreateOpts) error {
 	}
 
 	hostHome, _ := os.UserHomeDir()
+	bindConf, mkdirBindLines, perr := planBinds(hostHome, opts, hubHasHost, registry.Shares(base, targetHub))
+	if perr != nil {
+		return ui.Die("%v", perr)
+	}
 	var bindsList strings.Builder
-	var bindsDst []string
-	if hubHasHost && !opts.NoHost {
-		bindsList.WriteString("Bind=/mnt/host\n")
-	}
-
-	for _, b := range opts.Binds {
-		parts := strings.SplitN(b, ":", 2)
-		if len(parts) != 2 || !strings.HasPrefix(parts[1], "/") {
-			return ui.Die("bad bind '%s' (use HOSTDIR:/path/in/machine)", b)
-		}
-		bsrc := parts[0]
-		bdst := parts[1]
-		if !strings.HasPrefix(bsrc, hostHome) {
-			return ui.Die("%s is outside your home folder, which is all the hub can see", bsrc)
-		}
-		if st, err := os.Stat(bsrc); err != nil || !st.IsDir() {
-			return ui.Die("no such folder: %s", bsrc)
-		}
-		rel := strings.TrimPrefix(bsrc, hostHome)
-		bindsList.WriteString(fmt.Sprintf("Bind=/mnt/host%s:%s\n", nspawnPath(rel), nspawnPath(bdst)))
-		bindsDst = append(bindsDst, bdst)
-	}
-
-	for _, hb := range opts.HubBinds {
-		parts := strings.SplitN(hb, ":", 2)
-		if len(parts) != 2 || !strings.HasPrefix(parts[0], "/") || !strings.HasPrefix(parts[1], "/") {
-			return ui.Die("bad hub bind '%s'", hb)
-		}
-		bindsList.WriteString(fmt.Sprintf("Bind=%s\n", hb))
-	}
-
-	// Attach shared tools store (ro) and shared package cache (rw) if available on the hub
-	for _, s := range registry.Shares(base, targetHub) {
-		if s.Tag == "vmgen-tools" {
-			bindsList.WriteString("BindReadOnly=/opt/vmgen-tools\n")
-		} else if s.Tag == "vmgen-cache" {
-			bindsList.WriteString("Bind=/var/cache/vmgen\n")
-		}
-	}
+	bindsList.WriteString(bindConf)
 
 	sysVer := HubSystemdVersion(base, targetHub)
 	netMode := "dropin"
@@ -440,12 +406,7 @@ systemctl daemon-reload
 	}
 
 	var mkdirBinds strings.Builder
-	if hubHasHost && !opts.NoHost {
-		mkdirBinds.WriteString(`mkdir -p "$M/mnt/host"` + "\n")
-	}
-	for _, dst := range bindsDst {
-		mkdirBinds.WriteString(`mkdir -p "$M"` + sh.Quote(dst) + "\n")
-	}
+	mkdirBinds.WriteString(mkdirBindLines)
 
 	scriptText := fmt.Sprintf(`set -euo pipefail
 M=/var/lib/machines/%s
@@ -550,4 +511,67 @@ printf 'distro=%%s\nuser=%%s\npackages=%%s\n' '%s' '%s' '%s' > /var/lib/machines
 	}
 	ui.OK("machine %s is ready in %s:  vmgen machine enter %s", name, targetHub, name)
 	return nil
+}
+
+// underDir reports whether p is dir or inside it ("/home/ab" is not inside "/home/a").
+func underDir(p, dir string) bool {
+	dir = strings.TrimSuffix(dir, "/")
+	return p == dir || strings.HasPrefix(p, dir+"/")
+}
+
+// planBinds turns the requested binds into the [Files] lines of the .nspawn file and the mkdir lines that
+// prepare the mount points inside the machine. Every path is cleaned and checked: a bind must stay inside
+// the home folder (the only part of the host the hub can see) even through "..", a sibling prefix such as
+// /home/user2, or a symlink; no control characters, so a path cannot add lines to the .nspawn file.
+func planBinds(hostHome string, opts CreateOpts, hubHasHost bool, shares []registry.Share) (conf, mkdirs string, err error) {
+	var c, m strings.Builder
+	if hubHasHost && !opts.NoHost {
+		c.WriteString("Bind=/mnt/host\n")
+		m.WriteString(`mkdir -p "$M/mnt/host"` + "\n")
+	}
+	if hostHome == "" || !filepath.IsAbs(hostHome) {
+		return "", "", fmt.Errorf("cannot tell where your home folder is")
+	}
+	home := filepath.Clean(hostHome)
+	realHome, e := filepath.EvalSymlinks(home)
+	if e != nil {
+		realHome = home
+	}
+	for _, b := range opts.Binds {
+		parts := strings.SplitN(b, ":", 2)
+		if len(parts) != 2 || !strings.HasPrefix(parts[1], "/") {
+			return "", "", fmt.Errorf("bad bind '%s' (use HOSTDIR:/path/in/machine)", b)
+		}
+		if !checkPath(parts[0]) || !checkPath(parts[1]) {
+			return "", "", fmt.Errorf("bad bind %q (no control characters in paths)", b)
+		}
+		src, dst := filepath.Clean(parts[0]), filepath.Clean(parts[1])
+		if !underDir(src, home) {
+			return "", "", fmt.Errorf("%s is outside your home folder, which is all the hub can see", src)
+		}
+		if st, e := os.Stat(src); e != nil || !st.IsDir() {
+			return "", "", fmt.Errorf("no such folder: %s", src)
+		}
+		if real, e := filepath.EvalSymlinks(src); e != nil || !underDir(real, realHome) {
+			return "", "", fmt.Errorf("%s leads outside your home folder (symlink)", src)
+		}
+		c.WriteString(fmt.Sprintf("Bind=/mnt/host%s:%s\n", nspawnPath(strings.TrimPrefix(src, home)), nspawnPath(dst)))
+		m.WriteString(`mkdir -p "$M"` + sh.Quote(dst) + "\n")
+	}
+	for _, hb := range opts.HubBinds {
+		parts := strings.SplitN(hb, ":", 2)
+		if len(parts) != 2 || !strings.HasPrefix(parts[0], "/") || !strings.HasPrefix(parts[1], "/") || !checkPath(hb) {
+			return "", "", fmt.Errorf("bad hub bind '%s'", hb)
+		}
+		c.WriteString(fmt.Sprintf("Bind=%s:%s\n", nspawnPath(filepath.Clean(parts[0])), nspawnPath(filepath.Clean(parts[1]))))
+	}
+	// the shared tools store (read-only) and the shared package cache, when the hub has them
+	for _, s := range shares {
+		if s.Tag == "vmgen-tools" {
+			c.WriteString("BindReadOnly=/opt/vmgen-tools\n")
+		} else if s.Tag == "vmgen-cache" {
+			c.WriteString("Bind=/var/cache/vmgen\n")
+		}
+	}
+	return c.String(), m.String(), nil
 }
