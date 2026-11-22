@@ -959,8 +959,8 @@ func spaceRebuild(base string, sp *space.Space, yes bool) error {
 	}
 	keep := *sp
 	// the machine goes away, the settings (ports, services, desktop, ...) are put back after the build
-	if err := cmdMachineRm([]string{sp.Machine, "--hub", sp.Hub, "-y"}); err != nil {
-		ui.Warn("%v", err)
+	if err := hub.RemoveMachine(base, sp.Hub, sp.Machine); err != nil {
+		return ui.Die("rebuild stopped: the old machine could not be removed (%v); nothing was changed", err)
 	}
 	_ = sp.Remove(base)
 	args := []string{keep.Folder, "-n", keep.Name, "-d", keep.Distro, "--hub", keep.Hub, "--port", keep.Port, "--no-spec"}

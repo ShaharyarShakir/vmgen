@@ -450,7 +450,7 @@ vmgen space new [FOLDER] -t golang,node --lsp auto --svc postgres --open --timin
 - `vmgen cache prune` never removes anything a VM needs (including a running VM's base image), anything changed in the last 30 minutes, or the toolchain store while a space exists; it scans again right before it deletes.
 - `vmgen space rm` keeps the space record when the machine could not be removed (hub unreachable), so nothing is left on the hub with no record pointing at it.
 - `--profile web|go|rust|python|c|kernel` starts from a ready-made set (see `vmgen space profiles`). Your own `-t`, `-p`, `--svc`, `--lsp` and `-d` are added to it or win over it; nothing is removed. The `kernel` profile picks Ubuntu 24.04 unless you pass `-d`.
-- Every space shares one cache folder (`/var/cache/vmgen`): pnpm, cargo, Go modules, uv, zig and crux (`CRUX_CACHE_DIR`, `CRUX_REGISTRIES_DIR`). Spaces made before this change need `vmgen space repair` or a rebuild to get the crux variables.
+- Every space shares one cache folder (`/var/cache/vmgen`): pnpm, cargo, Go modules, uv, zig and crux (`CRUX_CACHE_DIR`, `CRUX_REGISTRIES_DIR`). Spaces made before this change need `vmgen space rebuild NAME -y` to get the crux variables (`repair` does not rewrite the profile).
 - Tools and language servers are installed once into the shared store (`$BASE/.tools`) and reused by every space.
 - `--timing` prints how long each step took, so slow steps show up on your own machine.
 - Not measured on a real hub yet: the 2 to 3 second goal is a target, not a result.
