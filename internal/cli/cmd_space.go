@@ -3,14 +3,18 @@ package cli
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"time"
 	"vmgen/internal/sh"
 
@@ -527,8 +531,16 @@ func cmdSpaceRm(args []string) error {
 			ui.Warn("could not load space %s: %v", spName, err)
 			continue
 		}
-		// Stop machine and remove in hub
-		_ = cmdMachine([]string{"rm", sp.Machine, "--hub", sp.Hub, "-y"})
+		// Stop the machine and remove it in the hub. When that fails the record stays, so the machine is
+		// not left behind on the hub disk with nothing pointing at it; retry once the hub is reachable.
+		if err := hub.RemoveMachine(base, sp.Hub, sp.Machine); err != nil {
+			ui.Warn("space %s kept: %v (retry: vmgen space rm %s)", spName, err, spName)
+			continue
+		}
+		if c, e := space.HubSudo(base, sp.Hub, false, "rm", "-rf", "/run/vmgen/"+sp.Name); e == nil && spaceNameOK(sp.Name) {
+			_ = c.Run()
+		}
+		space.StopTunnels(sp.PortInt(), sp.Ports)
 		folder := sp.Folder
 		if err := sp.Remove(base); err != nil {
 			ui.Warn("failed to remove space %s: %v", spName, err)
@@ -1627,9 +1639,25 @@ func cmdSpaceCreate(args []string) error {
 		Dotfiles:   dots,
 	}
 
-	if err := sp.Save(base); err != nil {
+	if err := sp.SaveNew(base); err != nil {
+		if errors.Is(err, space.ErrExists) {
+			return ui.Die("space '%s' already exists (another 'space new' may be running)", name)
+		}
 		return err
 	}
+	// If this run is interrupted before the machine exists, forget the record (it is ours: SaveNew).
+	var made atomic.Bool
+	sigc := make(chan os.Signal, 1)
+	signal.Notify(sigc, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sigc)
+	go func() {
+		<-sigc
+		if !made.Load() {
+			_ = sp.Remove(base)
+			ui.Warn("interrupted: space %s was not created", name)
+		}
+		os.Exit(130)
+	}()
 
 	createOpts := hub.CreateOpts{
 		Hub:        resolvedHub,
@@ -1661,6 +1689,7 @@ func cmdSpaceCreate(args []string) error {
 		_ = sp.Remove(base)
 		return err
 	}
+	made.Store(true)
 
 	_ = noSpec // reserved for future spec writing
 

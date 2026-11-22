@@ -22,3 +22,21 @@ func TestSaveRejectsLineBreaks(t *testing.T) {
 		}
 	}
 }
+
+func TestSaveNewIsExclusive(t *testing.T) {
+	base := t.TempDir()
+	a := &Space{Name: "x", Folder: "/first"}
+	if err := a.SaveNew(base); err != nil {
+		t.Fatal(err)
+	}
+	b := &Space{Name: "x", Folder: "/second"}
+	if err := b.SaveNew(base); err != ErrExists {
+		t.Fatalf("second SaveNew: %v, want ErrExists", err)
+	}
+	if got, _ := Load(base, "x"); got.Folder != "/first" {
+		t.Fatalf("the loser overwrote the winner: %s", got.Folder)
+	}
+	if err := (&Space{Name: "bad\nname"}).SaveNew(base); err == nil {
+		t.Fatal("line break in the name accepted")
+	}
+}

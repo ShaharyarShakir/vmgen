@@ -2,6 +2,7 @@ package space
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -65,7 +66,17 @@ func (s *Space) DistroFamily() string {
 	}
 }
 
-func (s *Space) Save(base string) error {
+// ErrExists is returned by SaveNew when the space is already registered.
+var ErrExists = errors.New("space already exists")
+
+// Save writes the space record, replacing any earlier one.
+func (s *Space) Save(base string) error { return s.save(base, false) }
+
+// SaveNew writes the record only if none exists (O_EXCL): of two "space new" runs for one name, exactly one wins,
+// and the loser cannot delete the winner's record when it cleans up.
+func (s *Space) SaveNew(base string) error { return s.save(base, true) }
+
+func (s *Space) save(base string, exclusive bool) error {
 	dir := Dir(base)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
@@ -80,7 +91,23 @@ func (s *Space) Save(base string) error {
 	}
 	content := fmt.Sprintf("folder=%s\nhub=%s\nmachine=%s\ndistro=%s\nport=%s\ntools=%s\npackages=%s\nextensions=%s\nservices=%s\nsvcports=%s\nports=%s\ndisplay=%s\ndport=%s\nautostart=%s\ndotfiles=%s\nsshport=%s\nkube=%s\n",
 		s.Folder, s.Hub, s.Machine, s.Distro, s.Port, s.Tools, s.Packages, s.Extensions, s.Services, s.SvcPorts, s.Ports, s.Display, s.DPort, s.Autostart, s.Dotfiles, s.SSHPort, s.Kube)
-	return os.WriteFile(filepath.Join(dir, s.Name+".env"), []byte(content), 0644)
+	path := filepath.Join(dir, s.Name+".env")
+	if !exclusive {
+		return os.WriteFile(path, []byte(content), 0644)
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+	if errors.Is(err, os.ErrExist) {
+		return ErrExists
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteString(content); err != nil {
+		f.Close()
+		os.Remove(path)
+		return err
+	}
+	return f.Close()
 }
 
 func (s *Space) Remove(base string) error {
@@ -652,4 +679,20 @@ func ToolPackages(family, tool string) string {
 		}
 	}
 	return ""
+}
+
+// StopTunnels ends the ssh port forwards (EnsureTunnel) of a space: its editor port and the extra ports.
+// Without it they keep running after the space is gone and hold the ports.
+func StopTunnels(port int, extra string) {
+	ports := []int{port}
+	for _, f := range strings.Fields(extra) {
+		if n, err := strconv.Atoi(f); err == nil {
+			ports = append(ports, n)
+		}
+	}
+	for _, p := range ports {
+		if p > 0 && p < 65536 {
+			_ = exec.Command("pkill", "-f", fmt.Sprintf("ssh .*-L 127\\.0\\.0\\.1:%d:127\\.0\\.0\\.1:%d ", p, p)).Run()
+		}
+	}
 }

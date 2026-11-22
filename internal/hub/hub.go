@@ -367,3 +367,31 @@ var MachineChoices = []struct {
 	{"debian:12", "Debian 12 (bookworm)"},
 	{"debian:11", "Debian 11 (bullseye)"},
 }
+
+// hubSudoFunc is a seam for tests.
+var hubSudoFunc = space.HubSudo
+
+// RemoveMachine stops a machine and deletes its files and settings in the hub. It reports failure, so a
+// caller that also forgets the machine (a space) can keep its record when the files are still there.
+// Starting a stopped hub is part of it (HubSudo does that).
+func RemoveMachine(base, hubName, name string) error {
+	if !machineNameRe.MatchString(name) {
+		return fmt.Errorf("bad machine name %q", name)
+	}
+	if c, err := hubSudoFunc(base, hubName, false, "machinectl", "terminate", name); err == nil {
+		_ = c.Run() // fine when it is not running
+	}
+	c, err := hubSudoFunc(base, hubName, false, "rm", "-rf",
+		"/var/lib/machines/"+name,
+		"/var/lib/machines/.vmgen/"+name+".env",
+		"/etc/systemd/nspawn/"+name+".nspawn",
+		"/etc/systemd/system/systemd-nspawn@"+name+".service.d",
+	)
+	if err != nil {
+		return err
+	}
+	if err := c.Run(); err != nil {
+		return fmt.Errorf("could not remove %s in %s: %w", name, hubName, err)
+	}
+	return nil
+}

@@ -62,3 +62,7 @@ func validateSpaceNew(port, tools, exts, svcs, ports, disp, user string) error {
 }
 
 func currentUser() string { return os.Getenv("USER") } // raw on purpose: validateSpaceNew reports a bad one
+
+var spaceNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,24}$`)
+
+func spaceNameOK(n string) bool { return spaceNameRe.MatchString(n) }

@@ -303,22 +303,17 @@ func cmdMachineRm(args []string) error {
 		}
 	}
 
+	failed := 0
 	for _, m := range targets {
-		termCmd, _ := space.HubSudo(base, targetHub, false, "machinectl", "terminate", m)
-		if termCmd != nil {
-			_ = termCmd.Run()
-		}
-		rmCmd, err := space.HubSudo(base, targetHub, false, "rm", "-rf",
-			fmt.Sprintf("/var/lib/machines/%s", m),
-			fmt.Sprintf("/var/lib/machines/.vmgen/%s.env", m),
-			fmt.Sprintf("/etc/systemd/nspawn/%s.nspawn", m),
-			fmt.Sprintf("/etc/systemd/system/systemd-nspawn@%s.service.d", m),
-		)
-		if err != nil || rmCmd.Run() != nil {
-			ui.Warn("failed to remove %s in %s", m, targetHub)
+		if err := hub.RemoveMachine(base, targetHub, m); err != nil {
+			ui.Warn("failed to remove %s in %s: %v", m, targetHub, err)
+			failed++
 			continue
 		}
 		ui.OK("removed %s", m)
+	}
+	if failed > 0 {
+		return ui.Die("%d machine(s) could not be removed", failed)
 	}
 	return nil
 }
