@@ -9,7 +9,7 @@ import (
 // Services, environment variables and the desktop of a space: the parts that need no ssh, shared by the CLI and the web UI.
 
 // SvcList is every service a space can have, in the order they are offered.
-var SvcList = []string{"postgres", "mysql", "redis", "mongo", "minio", "rabbitmq", "mailpit", "nats"}
+var SvcList = []string{"postgres", "postgres16", "postgres18", "pgvector", "pgvector16", "pgvector18", "mysql", "redis", "mongo", "minio", "rabbitmq", "mailpit", "nats"}
 
 type SvcDef struct {
 	Image string
@@ -19,16 +19,59 @@ type SvcDef struct {
 	Args  []string // arguments for the image
 	XPort int      // a second port (a web console) published when free
 	Exp   func(db string, p int) []string
+	// Ready is a command run inside the container that succeeds when the service accepts connections;
+	// Post lists commands (run after Ready, %DB% replaced) that finish the setup: create the database,
+	// enable an extension. Both are idempotent, so they are safe on every start.
+	Ready []string
+	Post  [][]string
+	// Template names a data folder that can be prepared once per image (initdb is the slow part of a
+	// first start) and copied for every space: "" for none.
+	Template string
+}
+
+// SvcFamily groups services that provide the same thing and the same environment variables: a space
+// has at most one of postgres, postgres16, postgres18, pgvector...
+func SvcFamily(name string) string {
+	if strings.HasPrefix(name, "postgres") || strings.HasPrefix(name, "pgvector") {
+		return "postgres"
+	}
+	return name
+}
+
+// pgDef describes a PostgreSQL container: image repository and tag, with pgvector optional. PostgreSQL 18
+// images keep their data below /var/lib/postgresql (a versioned folder), older ones in .../data.
+func pgDef(repo, tag, ver string, vector bool) SvcDef {
+	vol := "/var/lib/postgresql/data"
+	if ver == "18" {
+		vol = "/var/lib/postgresql"
+	}
+	post := [][]string{{"sh", "-c", `psql -U dev -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='%DB%'" | grep -q 1 || createdb -U dev %DB%`}}
+	if vector {
+		post = append(post, []string{"psql", "-U", "dev", "-d", "%DB%", "-c", "CREATE EXTENSION IF NOT EXISTS vector"})
+	}
+	return SvcDef{Image: repo + ":" + tag, CPort: 5432, Vol: vol,
+		Run:   []string{"-e", "POSTGRES_USER=dev", "-e", "POSTGRES_PASSWORD=dev", "-e", "POSTGRES_DB=%DB%"},
+		Ready: []string{"pg_isready", "-U", "dev", "-d", "postgres"}, Post: post,
+		Template: "postgres" + ver + map[bool]string{true: "-vector", false: ""}[vector],
+		Exp: func(db string, p int) []string {
+			return []string{fmt.Sprintf("DATABASE_URL=postgresql://dev:dev@127.0.0.1:%d/%s", p, db), "PGHOST=127.0.0.1", fmt.Sprintf("PGPORT=%d", p), "PGUSER=dev", "PGPASSWORD=dev", "PGDATABASE=" + db}
+		}}
 }
 
 func SvcLookup(name string) (SvcDef, bool) {
 	switch name {
-	case "postgres":
-		return SvcDef{Image: "docker.io/library/postgres:17", CPort: 5432, Vol: "/var/lib/postgresql/data",
-			Run: []string{"-e", "POSTGRES_USER=dev", "-e", "POSTGRES_PASSWORD=dev", "-e", "POSTGRES_DB=%DB%"},
-			Exp: func(db string, p int) []string {
-				return []string{fmt.Sprintf("DATABASE_URL=postgresql://dev:dev@127.0.0.1:%d/%s", p, db), "PGHOST=127.0.0.1", fmt.Sprintf("PGPORT=%d", p), "PGUSER=dev", "PGPASSWORD=dev", "PGDATABASE=" + db}
-			}}, true
+	case "postgres", "postgres17":
+		return pgDef("docker.io/library/postgres", "17", "17", false), true
+	case "postgres16":
+		return pgDef("docker.io/library/postgres", "16", "16", false), true
+	case "postgres18":
+		return pgDef("docker.io/library/postgres", "18", "18", false), true
+	case "pgvector", "pgvector17":
+		return pgDef("docker.io/pgvector/pgvector", "pg17", "17", true), true
+	case "pgvector16":
+		return pgDef("docker.io/pgvector/pgvector", "pg16", "16", true), true
+	case "pgvector18":
+		return pgDef("docker.io/pgvector/pgvector", "pg18", "18", true), true
 	case "mysql":
 		return SvcDef{Image: "docker.io/library/mariadb:11", CPort: 3306, Vol: "/var/lib/mysql",
 			Run: []string{"-e", "MARIADB_USER=dev", "-e", "MARIADB_PASSWORD=dev", "-e", "MARIADB_DATABASE=%DB%", "-e", "MARIADB_ROOT_PASSWORD=dev"},

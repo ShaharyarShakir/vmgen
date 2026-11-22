@@ -263,13 +263,94 @@ func svcUp(base string, sp *space.Space, svc string) error {
 	}
 	args = append(args, d.Image)
 	args = append(args, d.Args...)
+	if d.Template != "" {
+		if err := svcSeed(base, sp, svc, d); err != nil {
+			ui.Warn("%v (the service starts from an empty folder)", err)
+		}
+	}
 	if out, err := hubSudoRun(base, sp.Hub, "mkdir", "-p", dir); err != nil {
 		return ui.Die("could not prepare %s: %s", dir, out)
 	}
 	if out, err := hubSudoRun(base, sp.Hub, args...); err != nil {
 		return ui.Die("%s", firstNonEmptyLine(out, "could not start "+svc))
 	}
+	if err := svcPostStart(base, sp, svc, d); err != nil {
+		ui.Warn("%s started, but its setup did not finish: %v", svc, err)
+	}
 	return nil
+}
+
+// hubScript runs a script as root in the hub and returns what it printed.
+func hubScript(base, hubName, script string) (string, error) {
+	cmd, err := space.HubSSH(base, hubName, false, "sudo bash -s")
+	if err != nil {
+		return "", err
+	}
+	var out bytes.Buffer
+	cmd.Stdin = strings.NewReader(script)
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err = cmd.Run()
+	return strings.TrimSpace(out.String()), err
+}
+
+// svcTemplate makes sure the ready-made data folder for the service image exists (built once per hub).
+func svcTemplate(base, hubName string, d space.SvcDef) error {
+	run := make([]string, 0, len(d.Run))
+	for _, a := range d.Run {
+		run = append(run, strings.ReplaceAll(a, "%DB%", "postgres"))
+	}
+	sc, err := space.TemplateScript(svcEngine(), d.Template, d.Image, d.Vol, run, d.Ready)
+	if err != nil {
+		return err
+	}
+	if out, err := hubScript(base, hubName, sc); err != nil {
+		return fmt.Errorf("could not prepare the %s template: %s", d.Template, firstNonEmptyLine(out, err.Error()))
+	}
+	return nil
+}
+
+// svcSeed copies the ready-made data folder into the space's (empty) data folder: no initdb on first start.
+func svcSeed(base string, sp *space.Space, svc string, d space.SvcDef) error {
+	if err := svcTemplate(base, sp.Hub, d); err != nil {
+		return err
+	}
+	sc, err := space.TemplateSeedScript(sp.Name, svc, d.Template)
+	if err != nil {
+		return err
+	}
+	_, err = hubScript(base, sp.Hub, sc)
+	return err
+}
+
+// svcPostStart waits until the service accepts connections, then runs its idempotent setup commands
+// (create the database, enable an extension).
+func svcPostStart(base string, sp *space.Space, svc string, d space.SvcDef) error {
+	if len(d.Ready) == 0 {
+		return nil
+	}
+	e, c := svcEngine(), svcContainer(sp.Name, svc)
+	var b strings.Builder
+	fmt.Fprintf(&b, "set -e\nE=%s\nC=%s\n", sh.Quote(e), sh.Quote(c))
+	fmt.Fprintf(&b, "for i in $(seq 1 90); do $E exec \"$C\"%s >/dev/null 2>&1 && break; sleep 1; [ \"$i\" = 90 ] && { echo 'not ready after 90 s' >&2; exit 1; }; done\n", quoteArgs(d.Ready))
+	for _, cmd := range d.Post {
+		repl := make([]string, len(cmd))
+		for i, a := range cmd {
+			repl[i] = strings.ReplaceAll(a, "%DB%", space.DBName(sp.Name))
+		}
+		fmt.Fprintf(&b, "$E exec \"$C\"%s >/dev/null\n", quoteArgs(repl))
+	}
+	if out, err := hubScript(base, sp.Hub, b.String()); err != nil {
+		return fmt.Errorf("%s", firstNonEmptyLine(out, err.Error()))
+	}
+	return nil
+}
+
+func quoteArgs(args []string) string {
+	s := ""
+	for _, a := range args {
+		s += " " + sh.Quote(a)
+	}
+	return s
 }
 
 func firstNonEmptyLine(s, def string) string {
@@ -291,6 +372,9 @@ func SpaceSvcAdd(base string, sp *space.Space, svc string) error {
 		if w == svc {
 			ui.Info("%s is already part of %s", svc, sp.Name)
 			return nil
+		}
+		if space.SvcFamily(w) == space.SvcFamily(svc) {
+			return ui.Die("%s already has %s, which sets the same variables as %s; remove it first: vmgen space svc %s rm %s", sp.Name, w, svc, sp.Name, w)
 		}
 	}
 	if err := svcEnsureEngine(base, sp.Hub); err != nil {
@@ -416,6 +500,14 @@ func spaceSvc(base string, sp *space.Space, args []string) error {
 		}
 		ui.OK("services of %s stopped", sp.Name)
 		return nil
+	case "snapshot", "snap":
+		return svcSnapshotCmd(base, sp, args)
+	case "snapshots", "snaps":
+		return svcSnapshotsCmd(base, sp, args)
+	case "restore":
+		return svcRestoreCmd(base, sp, args)
+	case "snapshot-rm", "snap-rm":
+		return svcSnapshotRmCmd(base, sp, args)
 	case "logs":
 		if len(args) == 0 {
 			return ui.Die("usage: vmgen space svc %s logs SERVICE", sp.Name)
@@ -424,7 +516,7 @@ func spaceSvc(base string, sp *space.Space, args []string) error {
 		fmt.Println(out)
 		return err
 	}
-	return ui.Die("usage: vmgen space svc NAME add|rm|ls|start|stop|logs")
+	return ui.Die("usage: vmgen space svc NAME add|rm|ls|start|stop|logs|snapshot|snapshots|restore|snapshot-rm")
 }
 
 func containsWord(list, w string) bool {

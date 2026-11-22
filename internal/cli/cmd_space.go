@@ -537,6 +537,11 @@ func cmdSpaceRm(args []string) error {
 			ui.Warn("space %s kept: %v (retry: vmgen space rm %s)", spName, err, spName)
 			continue
 		}
+		// the service containers restart by themselves and would keep their ports; their data (and snapshots)
+		// stay in the hub, so a space created again under this name finds its database
+		for _, p := range space.SvcPairs(sp) {
+			_, _ = hubSudoRun(base, sp.Hub, svcEngine(), "rm", "-f", svcContainer(sp.Name, p[0]))
+		}
 		if c, e := space.HubSudo(base, sp.Hub, false, "rm", "-rf", "/run/vmgen/"+sp.Name); e == nil && spaceNameOK(sp.Name) {
 			_ = c.Run()
 		}
@@ -1711,7 +1716,7 @@ func cmdSpaceCreate(args []string) error {
 		return err
 	}
 	if baseOnly {
-		return nil
+		return warmServices(base, resolvedHub, svcs)
 	}
 	made.Store(true)
 
