@@ -199,7 +199,7 @@ this version get it after `vmgen stop` + `vmgen start` once (the conf is rewritt
 ## Data disk, idle stop, auto port forwarding, hub (inspired by nsl)
 
 **Data disk.** `vmgen create ... --data-disk 50G` adds a second disk (`NAME/data.qcow2`), formatted ext4 and mounted at `/data`
-by cloud-init. `vmgen resize NAME --data 100G` grows it (the filesystem grows on the next start). `vmgen rm NAME --keep-data`
+by cloud-init. (A **hub's** data disk is different: it is btrfs with zstd on `/var/lib/machines`, set up by a script that never formats a disk that already carries the `vmgen-data` label, so space copies are reflinks. Not yet run on a real hub.) `vmgen resize NAME --data 100G` grows it (the filesystem grows on the next start). `vmgen rm NAME --keep-data`
 moves the data disk to `~/.local/share/.../.data/` and `vmgen create ... --reuse-data` picks it up again, so you can rebuild a VM and keep its data.
 Declarative: `data_disk = "50G"`. Cloud-init VMs only.
 
@@ -447,6 +447,8 @@ vmgen space new [FOLDER] -t golang,node --lsp auto --svc postgres --open --timin
 
 - Everything is optional and on demand: tools (`-t`, detected from the folder when left out), language servers (`--lsp gopls,pyright,...` or `auto`), services (`--svc`, or later with `vmgen space svc NAME add ...`). `-y` asks nothing.
 - The first space of a distro builds a **base** inside the hub (OS, your user, dotfiles, code-server): a few minutes, once. Every later space is a copy of it plus its own name, folder, ports and extra packages. The copy is instant on btrfs and xfs and a plain copy on ext4. `--no-base` skips this and builds from scratch.
+- `vmgen cache prune` never removes anything a VM needs (including a running VM's base image), anything changed in the last 30 minutes, or the toolchain store while a space exists; it scans again right before it deletes.
+- `vmgen space rm` keeps the space record when the machine could not be removed (hub unreachable), so nothing is left on the hub with no record pointing at it.
 - Tools and language servers are installed once into the shared store (`$BASE/.tools`) and reused by every space.
 - `--timing` prints how long each step took, so slow steps show up on your own machine.
 - Not measured on a real hub yet: the 2 to 3 second goal is a target, not a result.
