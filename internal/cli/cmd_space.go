@@ -40,6 +40,11 @@ func cmdSpace(args []string) error {
 	switch sub {
 	case "ls", "list":
 		return cmdSpaceLs(subArgs)
+	case "profiles":
+		for _, p := range space.Profiles() {
+			fmt.Printf("%-8s %s\n", p.Name, p.Desc)
+		}
+		return nil
 	case "start":
 		return cmdSpaceStart(subArgs)
 	case "url":
@@ -1263,7 +1268,8 @@ func cmdSpaceCreate(args []string) error {
 	var auto, noDots, noSpec bool
 	var lsp string
 	var timing, noBase, yes, openAfter bool
-	var kind, arch string
+	var kind, arch, profile string
+	skipDetect := false
 	started := time.Now()
 
 	i := 0
@@ -1289,6 +1295,12 @@ func cmdSpaceCreate(args []string) error {
 				return ui.Die("--arch requires an argument (%s)", strings.Join(kernel.Names(), ", "))
 			}
 			arch = args[i+1]
+			i++
+		case "--profile":
+			if i+1 >= len(args) {
+				return ui.Die("--profile requires a name (see: vmgen space profiles)")
+			}
+			profile = args[i+1]
 			i++
 		case "--lsp":
 			if i+1 >= len(args) {
@@ -1369,7 +1381,7 @@ func cmdSpaceCreate(args []string) error {
 		case "--no-spec":
 			noSpec = true
 		case "-h", "--help":
-			fmt.Println("usage: vmgen space new [FOLDER] [-n NAME] [-d DISTRO] [-t tools] [--lsp gopls,pyright|auto] [--svc postgres,redis] [-p \"pkgs\"] [-x \"exts\"] [--hub H]")
+			fmt.Println("usage: vmgen space new [FOLDER] [-n NAME] [-d DISTRO] [-t tools] [--lsp gopls,pyright|auto] [--svc postgres,redis] [-p \"pkgs\"] [-x \"exts\"] [--hub H] [--profile web|go|rust|python|c|kernel]")
 			fmt.Println("                       [-y] [--open] [--timing] [--no-base]")
 			fmt.Println()
 			fmt.Println("  FOLDER    the project folder (default: the current one)")
@@ -1434,11 +1446,24 @@ func cmdSpaceCreate(args []string) error {
 		}
 	}
 
+	if profile != "" {
+		p, err := space.GetProfile(profile)
+		if err != nil {
+			return ui.Die("%v", err)
+		}
+		sel := space.Selection{Tools: tools, Packages: pkgs, Services: svcs, LSP: lsp, Kind: kind, Distro: distro}
+		if err := p.Apply(&sel); err != nil {
+			return ui.Die("%v", err)
+		}
+		tools, pkgs, svcs, lsp, kind, distro, skipDetect = sel.Tools, sel.Packages, sel.Services, sel.LSP, sel.Kind, sel.Distro, sel.NoDetect
+		ui.Info("profile %s: %s", p.Name, p.Desc)
+	}
+
 	if distro == "" {
 		distro = "fedora"
 	}
 
-	if tools == "" {
+	if tools == "" && !skipDetect {
 		detected := space.DetectTools(mountFolder)
 		available := []string{
 			"node\tNode.js (node, npm, npx)",
