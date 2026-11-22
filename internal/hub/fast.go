@@ -27,7 +27,7 @@ import (
 // and any packages that are not already in the base.
 
 // BaseVersion changes when the way a base is built changes, so old bases are not reused.
-const BaseVersion = "3" // 2: crux cache variables in the profile; 3: vmgen-clone in /usr/local/bin
+const BaseVersion = "4" // 4: PLATFORMIO_CORE_DIR in the profile; 2: crux cache variables in the profile; 3: vmgen-clone in /usr/local/bin
 
 // CodeServerInstall is the official installer for code-server (standalone, into the user's home).
 const CodeServerInstall = `curl -fsSL https://code-server.dev/install.sh | sh -s -- --method standalone`

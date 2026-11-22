@@ -70,6 +70,12 @@ never compiles firmware (needs `pio` on PATH), reads ghostboard.json next to pla
   (d) web: link to the forwarded UI + Storage entry for the PlatformIO cache, no embedding;
   (e) later: pinned release tarball.
 
+## Built since the handoff (all verified with fakes only)
+Feature order items 1 to 8 exist: shared crux cache, --profile, postgres 16/17/18 + pgvector with ready-made data
+folders and snapshots, vmgen-clone git mirror, ssh entry on create, machine snapshots, read-only spaces page,
+mcu/Ghostboard (internal/mcu, cmd_mcu.go). Speed: ssh multiplexing (internal/space/mux.go), shared package cache,
+`space warm`. Hub data disk is btrfs via internal/datadisk. Nothing has run on a real hub yet.
+
 ## Audit history (this repo)
 Hub scripts, shell quoting, web guard, cache pruning and kernel scripts were audited once
 (AUDIT-PROMPTS.md prompts 1 to 5, except 1b). Hardening lives in: internal/hub, internal/cli/spaceinput.go,

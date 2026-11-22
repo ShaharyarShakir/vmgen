@@ -18,7 +18,7 @@ func TestProfilesAreWellFormed(t *testing.T) {
 		if len(p.Tools) == 0 && p.Kind == "" {
 			t.Errorf("%s does nothing", p.Name)
 		}
-		if p.Kind != "" && p.Kind != "c" && p.Kind != "kernel" {
+		if p.Kind != "" && p.Kind != "c" && p.Kind != "kernel" && p.Kind != "mcu" {
 			t.Errorf("%s: unknown kind %q", p.Name, p.Kind)
 		}
 		// every language server a profile asks for must be known to the toolchain package

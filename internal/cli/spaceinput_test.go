@@ -68,3 +68,12 @@ func TestWaitPortScript(t *testing.T) {
 		t.Fatal("a bad port must never reach the script")
 	}
 }
+
+func TestMcuPortWaitIsValidBash(t *testing.T) {
+	if out, err := exec.Command("bash", "-n", "-c", mcuPortWait()).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	if !strings.Contains(mcuPortWait(), "systemctl start ghostboard.service") {
+		t.Error("the wait must start the service first")
+	}
+}

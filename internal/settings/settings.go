@@ -23,6 +23,7 @@ var Defs = []Def{
 	{"default_idle", "", `^([1-9][0-9]*)?$`, "idle-stop minutes pre-filled in the create form (empty = off)"},
 	{"services_engine", "podman", `^(podman|docker)$`, "container engine for space services (postgres, redis...) in the hub"},
 	{"web_spaces_readonly", "1", `^(0|1)$`, "1 = the web page for spaces only shows things (the CLI changes them); 0 = also start, stop, remove and install from the page"},
+	{"ghostboard_dir", "", `^(/[A-Za-z0-9._/@+-]+)?$`, "a built Ghostboard checkout (pnpm build done); used by 'vmgen space new --kind mcu' and 'vmgen mcu'. GHOSTBOARD_DIR overrides it"},
 	{"sudo", "auto", `^[A-Za-z0-9_./-]+$`, "tool for the few host steps that need root: auto (sudo, doas, run0), none, or a program name"},
 }
 

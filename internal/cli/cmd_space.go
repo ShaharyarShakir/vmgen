@@ -20,6 +20,7 @@ import (
 
 	"vmgen/internal/hub"
 	"vmgen/internal/kernel"
+	"vmgen/internal/mcu"
 	"vmgen/internal/prompt"
 	"vmgen/internal/registry"
 	"vmgen/internal/space"
@@ -1466,6 +1467,12 @@ func cmdSpaceCreate(args []string) error {
 		ui.Info("profile %s: %s", p.Name, p.Desc)
 	}
 
+	if kind == "mcu" {
+		if err := mcu.CheckTree(mcu.Dir()); err != nil { // fail before anything is built
+			return ui.Die("%v", err)
+		}
+	}
+
 	if distro == "" {
 		distro = "fedora"
 	}
@@ -1759,6 +1766,11 @@ func cmdSpaceCreate(args []string) error {
 	_ = cmdSSHConfig([]string{"--write"})
 	if timing {
 		ui.Info("total: %.1fs", time.Since(started).Seconds())
+	}
+	if kind == "mcu" {
+		if err := mcuSetup(base, mustLoadSpace(base, name)); err != nil {
+			ui.Warn("%v (retry later: vmgen mcu setup %s)", err, name)
+		}
 	}
 	if kind == "c" || kind == "cpp" {
 		// crux ships a checksummed x86_64 Linux release; other hosts keep the plain toolchain.
@@ -2063,6 +2075,14 @@ func kindPackages(kind, arch, family string) (string, error) {
 			return "gcc gcc-c++ make cmake ninja-build clang-tools-extra curl", nil
 		}
 		return "", fmt.Errorf("--kind c needs a Debian, Ubuntu or Fedora-family space")
+	case "mcu":
+		switch family {
+		case "deb":
+			return "python3 python3-venv git curl udev", nil
+		case "rpm":
+			return "python3 git curl", nil
+		}
+		return "python git curl", nil
 	case "kernel":
 		if arch == "" {
 			arch = "aarch64"
@@ -2076,7 +2096,7 @@ func kindPackages(kind, arch, family string) (string, error) {
 		}
 		return strings.Join(kernel.Packages(b), " "), nil
 	}
-	return "", fmt.Errorf("unknown --kind %q (have: c, kernel)", kind)
+	return "", fmt.Errorf("unknown --kind %q (have: c, kernel, mcu)", kind)
 }
 
 // CruxInstallScript runs crux's own installer (checksum-verified release,
@@ -2090,4 +2110,12 @@ func waitPortScript(port string, tries int) string {
 		return "exit 1"
 	}
 	return fmt.Sprintf("for i in $(seq 1 %d); do ss -ltn | grep -q ':%s ' && exit 0; sleep 0.5; done; exit 1", tries, port)
+}
+
+func mustLoadSpace(base, name string) *space.Space {
+	sp, err := space.Load(base, name)
+	if err != nil {
+		return &space.Space{Name: name}
+	}
+	return sp
 }

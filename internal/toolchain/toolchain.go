@@ -207,6 +207,7 @@ var CacheEnv = []struct{ Key, Dir, Path string }{
 	{"ZIG_GLOBAL_CACHE_DIR", "zig", CacheMount + "/zig"},
 	{"CRUX_CACHE_DIR", "crux/cache", CacheMount + "/crux/cache"},
 	{"CRUX_REGISTRIES_DIR", "crux/registries", CacheMount + "/crux/registries"},
+	{"PLATFORMIO_CORE_DIR", "platformio", CacheMount + "/platformio"},
 }
 
 // CacheExports returns one `export KEY="PATH"` line per cache variable, each starting with indent.

@@ -16,7 +16,7 @@ type Profile struct {
 	LSP      string // "auto" asks for the language servers of the tools
 	Packages []string
 	Services []string
-	Kind     string // "" or "c" or "kernel"
+	Kind     string // "" or "c", "kernel" or "mcu"
 	Distro   string // used only when the user gave none ("" keeps the normal default)
 }
 
@@ -26,6 +26,7 @@ var profiles = []Profile{
 	{Name: "rust", Desc: "Rust and Cargo with rust-analyzer", Tools: []string{"rust"}, LSP: "auto"},
 	{Name: "python", Desc: "Python via uv with pyright", Tools: []string{"python"}, LSP: "auto"},
 	{Name: "c", Desc: "C/C++: compiler, CMake, Ninja, clangd, then the crux installer", Kind: "c"},
+	{Name: "mcu", Desc: "microcontrollers: Node, PlatformIO and Ghostboard (needs GHOSTBOARD_DIR)", Tools: []string{"node"}, Kind: "mcu"},
 	{Name: "kernel", Desc: "kernel and driver work: cross compiler, QEMU, gdb (Ubuntu 24.04; pick --arch)", Kind: "kernel", Distro: "ubuntu:24.04"},
 }
 
