@@ -10,7 +10,7 @@ import (
 )
 
 var (
-	spaceToolRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+#._/-]{0,40}$`)
+	spaceToolRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+#._/@-]{0,40}$`)
 	spaceExtRe  = regexp.MustCompile(`^[A-Za-z0-9_-]+\.[A-Za-z0-9._-]+$`)
 	spacePortRe = regexp.MustCompile(`^[0-9]{1,5}$`)
 	spaceDispRe = regexp.MustCompile(`^[a-z0-9]+$`)

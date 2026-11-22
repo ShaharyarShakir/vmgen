@@ -29,7 +29,7 @@ var (
 	PkgRegex     = regexp.MustCompile(`^[A-Za-z0-9+._-]+$`)
 	EnvKRegex    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	GPathRegex   = regexp.MustCompile(`^/[A-Za-z0-9._/-]{1,200}$`)
-	ToolRegex    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+#._/-]{0,40}$`)
+	ToolRegex    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+#._/@-]{0,40}$`)
 	ServiceRegex = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,20}$`)
 	ImageRegex   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,200}$`)
 	RefRegex     = regexp.MustCompile(`^[A-Za-z0-9._:/@-]{1,200}$`)

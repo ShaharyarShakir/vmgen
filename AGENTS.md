@@ -76,6 +76,12 @@ folders and snapshots, vmgen-clone git mirror, ssh entry on create, machine snap
 mcu/Ghostboard (internal/mcu, cmd_mcu.go). Speed: ssh multiplexing (internal/space/mux.go), shared package cache,
 `space warm`. Hub data disk is btrfs via internal/datadisk. Nothing has run on a real hub yet.
 
+## Owner preference: everything is opt-in
+Nothing goes into a space unless asked for: no database, no browser editor (code-server), no gcc/neovim/ripgrep/fzf
+(`--extras`), no ssh (`--ssh`). The owner uses VS Code and Zed over ssh. Everything must also be addable later
+(`vmgen space add`, `space editor on|off`). Interactive creation: `space wizard` (Bubble Tea pickers via internal/prompt);
+every question also has a flag.
+
 ## Audit history (this repo)
 Hub scripts, shell quoting, web guard, cache pruning and kernel scripts were audited once
 (AUDIT-PROMPTS.md prompts 1 to 5, except 1b). Hardening lives in: internal/hub, internal/cli/spaceinput.go,

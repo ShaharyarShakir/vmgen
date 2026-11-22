@@ -80,7 +80,14 @@ func cmdSpace(args []string) error {
 	case "open":
 		return cmdSpaceOpen(subArgs)
 	case "create", "new":
+		if len(subArgs) == 0 && ui.IsTerminal() { // no folder, no options: ask
+			return cmdSpaceWizard(nil)
+		}
 		return cmdSpaceCreate(subArgs)
+	case "wizard":
+		return cmdSpaceWizard(subArgs)
+	case "add":
+		return cmdSpaceAdd(subArgs)
 	default:
 		if ok, err := cmdSpacePlus(sub, subArgs); ok {
 			return err
@@ -88,7 +95,7 @@ func cmdSpace(args []string) error {
 		if ok, err := cmdSpaceMore(sub, subArgs); ok {
 			return err
 		}
-		return ui.Die("usage: vmgen space ls|start|stop|shell|ssh|enter|rm|snapshot|snapshots|rollback|warm|profiles|tools|upgrade|editor|pkg|ext|ports|zed|vscode|open|create|git|svc|env|display|kube|gui|backup|backups|restore|resume|rebuild|repair|autostart [NAME]")
+		return ui.Die("usage: vmgen space ls|start|stop|shell|ssh|enter|rm|snapshot|snapshots|rollback|warm|profiles|wizard|add|tools|upgrade|editor|pkg|ext|ports|zed|vscode|open|create|git|svc|env|display|kube|gui|backup|backups|restore|resume|rebuild|repair|autostart [NAME]")
 	}
 }
 
