@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"vmgen/internal/hub"
 
 	"vmgen/internal/registry"
 	"vmgen/internal/space"
@@ -138,6 +139,78 @@ func warmServices(base, hubName, svcs string) error {
 			}
 		}
 		ui.OK("%s is ready", name)
+	}
+	return nil
+}
+
+// cmdSpaceSnap handles: space snapshot|snapshots|rollback|snapshot-rm NAME [TAG].
+func cmdSpaceSnap(sub string, args []string) error {
+	base := registry.Base()
+	name, rest := "", args
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		name, rest = args[0], args[1:]
+	}
+	spName, err := resolveSpaceName(base, name, sub)
+	if err != nil {
+		return err
+	}
+	sp, err := space.Load(base, spName)
+	if err != nil {
+		return ui.Die("%v", err)
+	}
+	tag := ""
+	if len(rest) > 0 {
+		tag = rest[0]
+	}
+	var sc string
+	switch sub {
+	case "snapshot", "snap":
+		if tag == "" {
+			tag = time.Now().Format("20060102-150405")
+		}
+		sc, err = hub.SnapshotMachineScript(sp.Machine, tag)
+	case "snapshots", "snaps":
+		sc, err = hub.ListMachineSnapshotsScript(sp.Machine)
+	case "rollback":
+		if tag == "" {
+			return ui.Die("usage: vmgen space rollback NAME SNAPSHOT (see: vmgen space snapshots NAME)")
+		}
+		sc, err = hub.RollbackMachineScript(sp.Machine, tag)
+	case "snapshot-rm", "snap-rm":
+		if tag == "" {
+			return ui.Die("usage: vmgen space snapshot-rm NAME SNAPSHOT")
+		}
+		sc, err = hub.RemoveMachineSnapshotScript(sp.Machine, tag)
+	}
+	if err != nil {
+		return ui.Die("%v", err)
+	}
+	if sub == "snapshot" || sub == "snap" || sub == "rollback" {
+		ui.Info("%s %s: %s is stopped for a moment and started again if it was running", sub, spName, sp.Machine)
+	}
+	out, err := hubScript(base, sp.Hub, sc)
+	switch sub {
+	case "snapshots", "snaps":
+		if err != nil {
+			return ui.Die("%v", err)
+		}
+		if strings.TrimSpace(out) == "" {
+			ui.Info("no snapshots of %s yet (vmgen space snapshot %s)", spName, spName)
+			return nil
+		}
+		fmt.Println(out)
+		return nil
+	}
+	if err != nil {
+		return ui.Die("%s failed: %s", sub, firstNonEmptyLine(out, err.Error()))
+	}
+	switch sub {
+	case "snapshot", "snap":
+		ui.OK("snapshot %s of %s (go back: vmgen space rollback %s %s)", tag, spName, spName, tag)
+	case "rollback":
+		ui.OK("%s is back to snapshot %s (your project folder and service data are not part of it)", spName, tag)
+	default:
+		ui.OK("snapshot %s removed", tag)
 	}
 	return nil
 }

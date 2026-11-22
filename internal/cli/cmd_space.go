@@ -43,6 +43,8 @@ func cmdSpace(args []string) error {
 	case "warm":
 		// Build the shared base now, so the first real space is as fast as the later ones.
 		return cmdSpaceCreate(append([]string{"--base-only", "-y", "-n", "warm"}, subArgs...))
+	case "snapshot", "snap", "snapshots", "snaps", "rollback", "snapshot-rm", "snap-rm":
+		return cmdSpaceSnap(sub, subArgs)
 	case "profiles":
 		for _, p := range space.Profiles() {
 			fmt.Printf("%-8s %s\n", p.Name, p.Desc)
@@ -85,7 +87,7 @@ func cmdSpace(args []string) error {
 		if ok, err := cmdSpaceMore(sub, subArgs); ok {
 			return err
 		}
-		return ui.Die("usage: vmgen space ls|start|stop|shell|ssh|enter|rm|tools|upgrade|editor|pkg|ext|ports|zed|vscode|open|create|git|svc|env|display|kube|gui|backup|backups|restore|resume|rebuild|repair|autostart [NAME]")
+		return ui.Die("usage: vmgen space ls|start|stop|shell|ssh|enter|rm|snapshot|snapshots|rollback|warm|profiles|tools|upgrade|editor|pkg|ext|ports|zed|vscode|open|create|git|svc|env|display|kube|gui|backup|backups|restore|resume|rebuild|repair|autostart [NAME]")
 	}
 }
 
