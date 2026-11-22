@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDefaultDir(t *testing.T) {
@@ -54,5 +55,20 @@ func TestExtrasAreOptIn(t *testing.T) {
 		if !strings.Contains(none[:i], `"$VMGEN_EXTRAS" = 1`) {
 			t.Errorf("%s is not behind VMGEN_EXTRAS", w)
 		}
+	}
+}
+
+func TestPayloadIsDeterministic(t *testing.T) {
+	d := t.TempDir()
+	os.WriteFile(filepath.Join(d, ".zshrc"), []byte("x"), 0o644)
+	a, err := Payload(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1100 * time.Millisecond)
+	os.Chtimes(filepath.Join(d, ".zshrc"), time.Now(), time.Now())
+	b, _ := Payload(d)
+	if a != b {
+		t.Fatal("payload changes between runs, so the base key would too")
 	}
 }

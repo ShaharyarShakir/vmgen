@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"vmgen/internal/sh"
 )
 
@@ -137,6 +138,10 @@ func Payload(d string) (string, error) {
 			return err
 		}
 		hdr.Name = filepath.ToSlash(rel)
+		// Same files must give the same bytes: the payload is part of the shared base key.
+		hdr.ModTime, hdr.AccessTime, hdr.ChangeTime = time.Unix(0, 0), time.Time{}, time.Time{}
+		hdr.Uid, hdr.Gid, hdr.Uname, hdr.Gname = 0, 0, "", ""
+		hdr.Format = tar.FormatPAX
 		if err := tw.WriteHeader(hdr); err != nil {
 			return err
 		}
