@@ -243,3 +243,35 @@ func TestProfileEnvHasSharedCacheVars(t *testing.T) {
 		t.Error("BaseVersion must change when the profile changes, or old bases lack the variables")
 	}
 }
+
+func TestPkgInstallCmdUsesSharedCacheAndSkipsUpdate(t *testing.T) {
+	deb := PkgInstallCmd("deb", "DEBIAN_FRONTEND=noninteractive apt-get install -y -qq", "golang git")
+	bashSyntax(t, "deb", deb)
+	if !strings.Contains(deb, "Dir::Cache::archives=/var/cache/vmgen/apt") {
+		t.Error("apt does not use the shared cache")
+	}
+	first := strings.Index(deb, "apt-get install")
+	upd := strings.Index(deb, "apt-get update")
+	if first < 0 || upd < 0 || upd < first {
+		t.Errorf("install must be tried before apt-get update: %s", deb)
+	}
+	rpm := PkgInstallCmd("rpm", "dnf install -y -q", "golang")
+	bashSyntax(t, "rpm", rpm)
+	if !strings.Contains(rpm, "--setopt=cachedir=/var/cache/vmgen/dnf") || !strings.Contains(rpm, "keepcache=1") {
+		t.Error(rpm)
+	}
+	if PkgInstallCmd("deb", "x", "") != "" || PkgInstallCmd("arch", "pacman -S", "git") != "pacman -S git" {
+		t.Error("empty list or arch")
+	}
+}
+
+func TestNspawnCallsGetTheSharedCache(t *testing.T) {
+	base := baseScript("k", "true", "true", "", "dev")
+	clone := cloneScript(CloneInput{Name: "sp-a", Key: "k", User: "dev", UID: 1, GID: 1, DeltaInstallCmd: "true"})
+	for name, s := range map[string]string{"base": base, "clone": clone} {
+		bashSyntax(t, name, s)
+		if !strings.Contains(s, "BIND=--bind=/var/cache/vmgen") || !strings.Contains(s, `-D "$M" $BIND --pipe`) {
+			t.Errorf("%s: nspawn does not get the cache", name)
+		}
+	}
+}

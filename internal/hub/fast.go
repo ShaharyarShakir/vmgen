@@ -84,10 +84,12 @@ M="$B.tmp"
 rm -rf "$M" "$B"
 trap 'rm -rf "$M"' EXIT
 `, BasesDir, key)
+	b.WriteString(nspawnBind)
+	b.WriteString(nspawnBind)
 	b.WriteString(mBuild + "\n")
 	b.WriteString(`systemctl --root="$M" mask systemd-networkd.service systemd-resolved.service >/dev/null 2>&1 || true
 systemctl --root="$M" enable dbus.socket >/dev/null 2>&1 || true
-systemd-nspawn -q -D "$M" --pipe bash -s <<'VMGEN_INNER_EOF'
+systemd-nspawn -q -D "$M" $BIND --pipe bash -s <<'VMGEN_INNER_EOF'
 ` + innerSetup + `
 VMGEN_INNER_EOF
 `)
@@ -155,7 +157,7 @@ echo %[3]s > "$M/etc/hostname"
 	}
 	b.WriteString(c.MkdirBinds)
 	if c.DeltaInstallCmd != "" {
-		b.WriteString(`systemd-nspawn -q -D "$M" --pipe bash -s <<'VMGEN_PKG_EOF'
+		b.WriteString(nspawnBind + `systemd-nspawn -q -D "$M" $BIND --pipe bash -s <<'VMGEN_PKG_EOF'
 ` + c.DeltaInstallCmd + `
 VMGEN_PKG_EOF
 `)
@@ -170,6 +172,30 @@ trap - EXIT
 `, c.Name, c.NspawnConf, c.DropinScript, sh.Quote(c.Distro), sh.Quote(c.User), sh.Quote(c.Packages))
 	return b.String()
 }
+
+// SharedCache is where a machine sees the cache folder shared by all spaces.
+const SharedCache = "/var/cache/vmgen"
+
+// PkgInstallCmd installs list with the machine's package manager, reusing the shared download cache when the
+// machine has it (every space after the first finds the packages already downloaded), and for apt it first
+// tries without "apt-get update" (the base already has fresh lists) and updates only if that fails.
+func PkgInstallCmd(family, install, list string) string {
+	if list == "" {
+		return ""
+	}
+	switch family {
+	case "deb":
+		c := fmt.Sprintf(`C=; if [ -d %[1]s ]; then mkdir -p %[1]s/apt/partial; C="-o Dir::Cache::archives=%[1]s/apt"; fi; `, SharedCache)
+		return c + fmt.Sprintf("{ %[1]s $C %[2]s || { apt-get update -qq && %[1]s $C %[2]s; }; }", install, list)
+	case "rpm":
+		c := fmt.Sprintf(`C=; if [ -d %[1]s ]; then mkdir -p %[1]s/dnf; C="--setopt=cachedir=%[1]s/dnf --setopt=keepcache=1"; fi; `, SharedCache)
+		return c + fmt.Sprintf("%s $C %s", install, list)
+	}
+	return fmt.Sprintf("%s %s", install, list)
+}
+
+// nspawnBind is a shell fragment: the flag that gives a systemd-nspawn run the shared cache, if the hub has it.
+const nspawnBind = `BIND=; [ -d ` + SharedCache + ` ] && BIND=--bind=` + SharedCache + "\n"
 
 // parseMarks reads the VMGEN:KEY=VALUE lines a script printed.
 func parseMarks(out string) map[string]string {
@@ -228,15 +254,7 @@ type fastParams struct {
 // instead (nothing is left behind in that case); dotsBaked says the dotfiles are already in the machine.
 func createFast(base, hubName, name string, p fastParams, mark func(string)) (done, dotsBaked bool) {
 	baseHave := strings.TrimSpace(p.basePkgs + " zsh")
-	pkgCmd := func(list string) string {
-		if list == "" {
-			return ""
-		}
-		if p.mFamily == "deb" {
-			return fmt.Sprintf("apt-get update -qq && %s %s", p.mPk, list)
-		}
-		return fmt.Sprintf("%s %s", p.mPk, list)
-	}
+	pkgCmd := func(list string) string { return PkgInstallCmd(p.mFamily, p.mPk, list) }
 	dotsScript := ""
 	if p.dots != "" {
 		if s, err := dotfilesGuestScript(p.user, p.dots); err == nil {
