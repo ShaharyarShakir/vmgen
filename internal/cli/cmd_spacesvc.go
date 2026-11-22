@@ -1065,6 +1065,12 @@ func spaceRebuild(base string, sp *space.Space, yes bool) error {
 	if keep.Extensions != "" {
 		args = append(args, "-x", strings.ReplaceAll(keep.Extensions, " ", ","))
 	}
+	if keep.HasEditor() {
+		args = append(args, "--editor")
+	}
+	if strings.Contains(" "+keep.Packages+" ", " neovim ") {
+		args = append(args, "--extras") // its packages are in the record; this also lets the dotfiles set up Neovim
+	}
 	if keep.Dotfiles != "" {
 		args = append(args, "--dotfiles", keep.Dotfiles)
 	}

@@ -35,3 +35,24 @@ func TestGuestScript(t *testing.T) {
 		t.Errorf("GuestScript missing VMGEN_USER")
 	}
 }
+func TestExtrasAreOptIn(t *testing.T) {
+	dir := t.TempDir()
+	none, err := GuestScriptOpts("dev", dir, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, _ := GuestScript("dev", dir)
+	if !strings.Contains(none, "VMGEN_EXTRAS=0\n") || !strings.Contains(all, "VMGEN_EXTRAS=1\n") {
+		t.Fatal("the extras switch is missing")
+	}
+	// every ripgrep/fzf/neovim step is behind the switch
+	for _, w := range []string{"pkg ripgrep", "pkg fzf", "nvim-linux"} {
+		i := strings.Index(none, w)
+		if i < 0 {
+			t.Fatalf("%s step gone", w)
+		}
+		if !strings.Contains(none[:i], `"$VMGEN_EXTRAS" = 1`) {
+			t.Errorf("%s is not behind VMGEN_EXTRAS", w)
+		}
+	}
+}

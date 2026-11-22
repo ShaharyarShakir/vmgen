@@ -60,7 +60,7 @@ func bashSyntax(t *testing.T, name, script string) {
 
 func TestScriptsAreValidShell(t *testing.T) {
 	inner := innerSetup(100, "dev", "apt-get update -qq && apt-get install -y git zsh", 1000, "sudo", "")
-	base := baseScript("abc123", "mkdir -p \"$M\"; debootstrap noble \"$M\"", inner, "echo dots", "dev")
+	base := baseScript("abc123", "mkdir -p \"$M\"; debootstrap noble \"$M\"", inner, "echo dots", "dev", true)
 	bashSyntax(t, "base", base)
 	for _, want := range []string{"flock 9", "VMGEN:BASE=REUSED", ".vmgen-base-ok", `: > "$M/etc/machine-id"`, "code-server.dev/install.sh", "bases/abc123"} {
 		if !strings.Contains(base, want) {
@@ -179,7 +179,7 @@ func TestCloneScriptCopiesBesideAndRenames(t *testing.T) {
 }
 
 func TestBaseScriptFailsWhenDotfilesFail(t *testing.T) {
-	b := baseScript("k", "true", "true", "echo dots", "dev")
+	b := baseScript("k", "true", "true", "echo dots", "dev", true)
 	if !strings.Contains(b, "dotfiles failed in the base, not keeping it") {
 		t.Error("a base with broken dotfiles must not be kept and reused")
 	}
@@ -266,7 +266,7 @@ func TestPkgInstallCmdUsesSharedCacheAndSkipsUpdate(t *testing.T) {
 }
 
 func TestNspawnCallsGetTheSharedCache(t *testing.T) {
-	base := baseScript("k", "true", "true", "", "dev")
+	base := baseScript("k", "true", "true", "", "dev", true)
 	clone := cloneScript(CloneInput{Name: "sp-a", Key: "k", User: "dev", UID: 1, GID: 1, DeltaInstallCmd: "true"})
 	for name, s := range map[string]string{"base": base, "clone": clone} {
 		bashSyntax(t, name, s)
@@ -287,5 +287,24 @@ func TestCreateFastBaseOnlyStopsBeforeTheClone(t *testing.T) {
 	}
 	if strings.Contains((*calls)[0], "sp-warm") {
 		t.Error("no machine may be named in a base-only run")
+	}
+}
+
+func TestBaseWithoutEditorHasNoCodeServer(t *testing.T) {
+	with := baseScript("k", "true", "true", "", "dev", true)
+	without := baseScript("k", "true", "true", "", "dev", false)
+	bashSyntax(t, "with", with)
+	bashSyntax(t, "without", without)
+	if !strings.Contains(with, "code-server.dev/install.sh") {
+		t.Error("an editor base must install code-server")
+	}
+	if strings.Contains(without, "code-server") {
+		t.Error("code-server is in a base that did not ask for it")
+	}
+	in := BaseInput{Distro: "ubuntu:24.04", Suite: "noble", Family: "deb", User: "dev", UID: 1, GID: 1, Packages: "git"}
+	e := in
+	e.Editor = true
+	if BaseKey(in) == BaseKey(e) {
+		t.Error("a base with and without the editor must not share a key")
 	}
 }

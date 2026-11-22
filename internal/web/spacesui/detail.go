@@ -74,7 +74,7 @@ func (h *handler) detail(name string) (Detail, bool) {
 	d.Running = st == "running"
 	d.Row = SpaceRow{Name: name, Status: st, Busy: h.a.Jobs.Busy(key(name)), Folder: sp.Folder, Distro: sp.Distro, Hub: sp.Hub, Port: sp.Port,
 		Tools: strings.Fields(sp.Tools), Autostart: d.Autostart}
-	if d.Running {
+	if d.Running && sp.HasEditor() {
 		d.Row.EditorURL = fmt.Sprintf("http://127.0.0.1:%s/?folder=/workspace", sp.Port)
 	}
 	d.ZedURL = ide.ZedProtocolURL("space-"+name, "dev", sp.SSHPort, "/workspace")

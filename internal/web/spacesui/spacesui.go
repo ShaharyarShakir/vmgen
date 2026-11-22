@@ -65,7 +65,9 @@ func GetSpacesData(base string) SpacesData {
 			Tools: strings.Fields(sp.Tools), Autostart: sp.Autostart == "1"}
 		if st == "running" {
 			d.Running++
-			r.EditorURL = fmt.Sprintf("http://127.0.0.1:%s/?folder=/workspace", sp.Port)
+			if sp.HasEditor() {
+				r.EditorURL = fmt.Sprintf("http://127.0.0.1:%s/?folder=/workspace", sp.Port)
+			}
 		}
 		d.Rows = append(d.Rows, r)
 	}

@@ -37,6 +37,9 @@ type Space struct {
 	Dotfiles   string
 	SSHPort    string
 	Kube       string
+	// Editor is "code-server" when the space runs the browser editor, "" when it does not (VS Code and Zed
+	// connect over ssh instead). Records written before this field existed mean "code-server".
+	Editor string
 }
 
 func (s *Space) PortInt() int {
@@ -81,7 +84,7 @@ func (s *Space) save(base string, exclusive bool) error {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
-	for _, v := range []string{s.Name, s.Folder, s.Hub, s.Machine, s.Distro, s.Port, s.Tools, s.Packages, s.Extensions, s.Services, s.SvcPorts, s.Ports, s.Display, s.DPort, s.Autostart, s.Dotfiles, s.SSHPort, s.Kube} {
+	for _, v := range []string{s.Name, s.Folder, s.Hub, s.Machine, s.Distro, s.Port, s.Tools, s.Packages, s.Extensions, s.Services, s.SvcPorts, s.Ports, s.Display, s.DPort, s.Autostart, s.Dotfiles, s.SSHPort, s.Kube, s.Editor} {
 		if strings.ContainsAny(v, "\n\r\x00") {
 			return fmt.Errorf("space %q: a value contains a line break, which the .env file cannot hold", s.Name)
 		}
@@ -89,8 +92,8 @@ func (s *Space) save(base string, exclusive bool) error {
 	if strings.ContainsAny(s.Name, "/\\") || s.Name == "" || strings.HasPrefix(s.Name, ".") {
 		return fmt.Errorf("bad space name %q", s.Name)
 	}
-	content := fmt.Sprintf("folder=%s\nhub=%s\nmachine=%s\ndistro=%s\nport=%s\ntools=%s\npackages=%s\nextensions=%s\nservices=%s\nsvcports=%s\nports=%s\ndisplay=%s\ndport=%s\nautostart=%s\ndotfiles=%s\nsshport=%s\nkube=%s\n",
-		s.Folder, s.Hub, s.Machine, s.Distro, s.Port, s.Tools, s.Packages, s.Extensions, s.Services, s.SvcPorts, s.Ports, s.Display, s.DPort, s.Autostart, s.Dotfiles, s.SSHPort, s.Kube)
+	content := fmt.Sprintf("folder=%s\nhub=%s\nmachine=%s\ndistro=%s\nport=%s\ntools=%s\npackages=%s\nextensions=%s\nservices=%s\nsvcports=%s\nports=%s\ndisplay=%s\ndport=%s\nautostart=%s\ndotfiles=%s\nsshport=%s\nkube=%s\neditor=%s\n",
+		s.Folder, s.Hub, s.Machine, s.Distro, s.Port, s.Tools, s.Packages, s.Extensions, s.Services, s.SvcPorts, s.Ports, s.Display, s.DPort, s.Autostart, s.Dotfiles, s.SSHPort, s.Kube, s.Editor)
 	path := filepath.Join(dir, s.Name+".env")
 	if !exclusive {
 		return os.WriteFile(path, []byte(content), 0644)
@@ -166,7 +169,7 @@ func Load(base, name string) (*Space, error) {
 	}
 	defer f.Close()
 
-	sp := &Space{Name: name}
+	sp := &Space{Name: name, Editor: "code-server"}
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
@@ -214,6 +217,8 @@ func Load(base, name string) (*Space, error) {
 			sp.SSHPort = val
 		case "kube":
 			sp.Kube = val
+		case "editor":
+			sp.Editor = val
 		}
 	}
 	return sp, sc.Err()
@@ -697,3 +702,6 @@ func StopTunnels(port int, extra string) {
 		}
 	}
 }
+
+// HasEditor reports whether the space runs the browser editor (code-server).
+func (s *Space) HasEditor() bool { return s.Editor == "code-server" }

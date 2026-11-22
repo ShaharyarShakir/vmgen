@@ -170,7 +170,20 @@ func Payload(d string) (string, error) {
 
 // GuestScript generates the bash setup script that installs zsh,
 // Starship and the dotfiles-vmgen config in a guest.
+// Options says which optional extras the shell setup may install. The zero value installs none of them;
+// GuestScript (used by "vmgen dotfiles") installs everything, as it always did.
+type Options struct {
+	// Extras: ripgrep and fzf, and a recent Neovim when the dotfiles carry a Neovim config.
+	Extras bool
+}
+
+// GuestScript is the shell setup with every extra.
 func GuestScript(user, dir string) (string, error) {
+	return GuestScriptOpts(user, dir, Options{Extras: true})
+}
+
+// GuestScriptOpts builds the script that sets up zsh, Starship and the dotfiles in a machine.
+func GuestScriptOpts(user, dir string, o Options) (string, error) {
 	if dir == "" {
 		dir = DefaultDir()
 	}
@@ -190,6 +203,11 @@ func GuestScript(user, dir string) (string, error) {
 	sb.WriteString(fmt.Sprintf("# vmgen shell setup (zsh + Starship + dotfiles-vmgen) for %s\n", user))
 	sb.WriteString(fmt.Sprintf("VMGEN_USER=%s\n", sh.Quote(user)))
 	sb.WriteString(fmt.Sprintf("VMGEN_PAYLOAD=%s\n", sh.Quote(payload)))
+	extras := "0"
+	if o.Extras {
+		extras = "1"
+	}
+	sb.WriteString("VMGEN_EXTRAS=" + extras + "\n")
 	sb.WriteString(`set -u
 U=$VMGEN_USER
 H=$(getent passwd "$U" 2>/dev/null | cut -d: -f6)
@@ -219,8 +237,10 @@ esac
 
 command -v zsh >/dev/null 2>&1 || pkg zsh || echo "vmgen: warning: zsh could not be installed"
 
-command -v rg  >/dev/null 2>&1 || pkg ripgrep >/dev/null 2>&1 || true
-command -v fzf >/dev/null 2>&1 || pkg fzf >/dev/null 2>&1 || true
+if [ "$VMGEN_EXTRAS" = 1 ]; then
+  command -v rg  >/dev/null 2>&1 || pkg ripgrep >/dev/null 2>&1 || true
+  command -v fzf >/dev/null 2>&1 || pkg fzf >/dev/null 2>&1 || true
+fi
 pkg zsh-autosuggestions >/dev/null 2>&1 || true
 pkg zsh-syntax-highlighting >/dev/null 2>&1 || true
 for p in zoxide eza; do
@@ -257,7 +277,7 @@ if [ -n "$Z" ]; then
 fi
 
 # The Neovim config needs >= 0.10; install a recent release when the distro is older
-if [ -d "$H/.config/nvim" ]; then
+if [ "$VMGEN_EXTRAS" = 1 ] && [ -d "$H/.config/nvim" ]; then
   v=$(nvim --version 2>/dev/null | sed -n '1s/.*v0\.\([0-9]*\).*/\1/p')
   if [ "${v:-0}" -lt 10 ]; then
     a=$(uname -m); case $a in x86_64) a=x86_64 ;; aarch64) a=arm64 ;; esac

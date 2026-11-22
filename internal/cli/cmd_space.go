@@ -206,6 +206,17 @@ func startSpace(sp *space.Space) (string, error) {
 		_ = cmd.Run()
 	}
 
+	if !sp.HasEditor() {
+		// no browser editor in this space: nothing to wait for or to forward (VS Code and Zed use ssh)
+		for _, pStr := range strings.Fields(sp.Ports) {
+			if p, e := strconv.Atoi(pStr); e == nil {
+				_ = space.EnsureTunnel(base, sp.Hub, p)
+			}
+		}
+		spaceStartExtras(base, sp)
+		return "", nil
+	}
+
 	// Wait up to 90 s for the editor port inside the hub. One remote loop that looks twice a second:
 	// no ssh connection per check, and the editor is noticed within half a second of coming up.
 	ready := false
@@ -305,7 +316,11 @@ func cmdSpaceStart(args []string) error {
 			ui.Warn("could not start %s: %v", spName, err)
 			continue
 		}
-		ui.OK("%s is ready: %s", spName, url)
+		if url == "" {
+			ui.OK("%s is running (no browser editor: vmgen space vscode %s, vmgen space zed %s, or vmgen space shell %s)", spName, spName, spName, spName)
+		} else {
+			ui.OK("%s is ready: %s", spName, url)
+		}
 	}
 	return nil
 }
@@ -626,26 +641,54 @@ func cmdSpaceEditor(args []string) error {
 		return ui.Die("%v", err)
 	}
 
-	ui.Info("reinstalling code-server in %s...", spName)
-	u := sh.EnvUser()
-	if u == "" {
-		u = "user"
+	mode := "reinstall"
+	if len(args) > 1 {
+		mode = args[1]
 	}
-	script := fmt.Sprintf(`runuser -l %s -c 'curl -fsSL https://code-server.dev/install.sh | sh -s -- --method standalone'`, u)
-	cmd, err := space.HubSudo(base, sp.Hub, false, "machinectl", "shell", "root@"+sp.Machine, "/bin/bash", "-c", script)
-	if err != nil {
+	switch mode {
+	case "off":
+		_, _ = spaceRoot(base, sp, "systemctl disable --now code-server.service 2>/dev/null; true", false)
+		space.StopTunnels(sp.PortInt(), "")
+		sp.Editor = ""
+		if err := sp.Save(base); err != nil {
+			return ui.Die("%v", err)
+		}
+		ui.OK("the browser editor is off in %s (the program stays installed; turn it on again: vmgen space editor %s on)", spName, spName)
+		return nil
+	case "on", "reinstall":
+	default:
+		return ui.Die("usage: vmgen space editor NAME [on|off|reinstall]")
+	}
+	u := hub.MachineUser(base, sp.Hub, sp.Machine)
+	if u == "" {
+		u = spaceUser()
+	}
+	if !usernameRegex.MatchString(u) {
+		return ui.Die("the user name %q is not a plain Linux user name", u)
+	}
+	if _, err := startMachineOnly(sp); err != nil {
+		return err
+	}
+	ui.Info("installing the browser editor (code-server) in %s...", spName)
+	script := "set -e\n" + strings.NewReplacer("__USER__", u, "__PORT__", sp.Port, "__CSINSTALL__", hub.CodeServerInstall, "__CACHE_UNIT__", toolchain.CacheUnitLines(),
+		"__SETTINGS__", base64.StdEncoding.EncodeToString([]byte(editorSettingsJSON)), "__EXTS__", extensionInstalls(u, sp.Extensions)).Replace(editorInstallPart+editorUnitPart) +
+		"systemctl daemon-reload 2>/dev/null || true\nsystemctl enable --now code-server.service 2>/dev/null || systemctl restart code-server.service\n"
+	if _, err := spaceRoot(base, sp, script, true); err != nil {
+		return ui.Die("failed to install the editor: %v", err)
+	}
+	sp.Editor = "code-server"
+	if err := sp.Save(base); err != nil {
 		return ui.Die("%v", err)
 	}
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
-		return ui.Die("failed to reinstall editor: %v", err)
-	}
-	if c, err := space.HubSudo(base, sp.Hub, false, "machinectl", "shell", "root@"+sp.Machine, "systemctl", "restart", "code-server"); err == nil {
-		_ = c.Run()
-	}
-	ui.OK("editor (re)installed in %s", spName)
+	ui.OK("the browser editor is on in %s: vmgen space open %s", spName, spName)
 	return nil
+}
+
+// startMachineOnly makes sure the hub and the machine run, without waiting for or forwarding an editor.
+func startMachineOnly(sp *space.Space) (string, error) {
+	copy := *sp
+	copy.Editor = ""
+	return startSpace(&copy)
 }
 
 func cmdSpacePkg(args []string) error {
@@ -1113,6 +1156,9 @@ func cmdSpaceOpen(args []string) error {
 	if err != nil {
 		return err
 	}
+	if baseURL == "" {
+		return ui.Die("%s has no browser editor. Open it in your editor instead: vmgen space vscode %s  or  vmgen space zed %s  (or turn the browser editor on: vmgen space editor %s on)", sp.Name, sp.Name, sp.Name, sp.Name)
+	}
 
 	targetPath := space.TargetWorkspacePath(chosenSubpath)
 	// Format URL with folder query
@@ -1201,41 +1247,16 @@ fi
 	return sb.String()
 }
 
-func spaceEditorScript(user, port, extensions, tools string) string {
-	settings := base64.StdEncoding.EncodeToString([]byte(`{"workbench.colorTheme":"Default Dark Modern","telemetry.telemetryLevel":"off","security.workspace.trust.enabled":false,"update.mode":"none"}`))
-	var exts strings.Builder
-	for _, x := range strings.Fields(extensions) {
-		exts.WriteString(fmt.Sprintf("runuser -l %s -c '/home/%s/.local/bin/code-server --install-extension %s' || true\n", user, user, x))
-	}
+// spaceEditorScript is the script that finishes a new space: the tool shims, the profile and the ssh config
+// always, and code-server (install, settings, extensions, service) only when editor is true.
+func spaceEditorScript(user, port, extensions, tools string, editor bool) string {
+	settings := base64.StdEncoding.EncodeToString([]byte(editorSettingsJSON))
+	exts := extensionInstalls(user, extensions)
 
 	tmpl := `#!/bin/bash
 set -e
-[ -x /home/__USER__/.local/bin/code-server ] || runuser -l __USER__ -c '__CSINSTALL__'
-export PATH="/home/__USER__/.local/bin:$PATH"
-mkdir -p /home/__USER__/.local/share/code-server/User
-echo '__SETTINGS__' | base64 -d > /home/__USER__/.local/share/code-server/User/settings.json
-chown -R __USER__: /home/__USER__/.local /home/__USER__/.config 2>/dev/null || true
-__EXTS__
-__SHIMS__
-cat > /etc/systemd/system/code-server.service <<UNIT
-[Unit]
-Description=code-server (vmgen space)
-After=network.target
-[Service]
-User=__USER__
-Environment=HOME=/home/__USER__
-Environment=SSH_AUTH_SOCK=/run/vmgen/agent.sock
-Environment="PATH=/etc/vmgen/shims:/home/__USER__/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-__CACHE_UNIT__EnvironmentFile=-/etc/vmgen-space.env
-WorkingDirectory=/workspace
-ExecStart=/home/__USER__/.local/bin/code-server --bind-addr 127.0.0.1:__PORT__ --auth none --disable-telemetry --disable-update-check /workspace
-Restart=on-failure
-[Install]
-WantedBy=multi-user.target
-UNIT
-mkdir -p /etc/systemd/system/multi-user.target.wants
-ln -sf ../code-server.service /etc/systemd/system/multi-user.target.wants/code-server.service
-cat > /etc/profile.d/vmgen-space.sh <<'PROFILE'
+__EDITOR_INSTALL____SHIMS__
+__EDITOR_UNIT__cat > /etc/profile.d/vmgen-space.sh <<'PROFILE'
 set -a; [ -f /etc/vmgen-space.env ] && . /etc/vmgen-space.env; set +a
 [ -S /run/vmgen/agent.sock ] && export SSH_AUTH_SOCK=/run/vmgen/agent.sock
 if [ -d /etc/vmgen/shims ]; then
@@ -1255,13 +1276,19 @@ mkdir -p /home/__USER__/.ssh
 printf 'Host *\n  StrictHostKeyChecking accept-new\n' > /home/__USER__/.ssh/config
 chmod 700 /home/__USER__/.ssh; chmod 600 /home/__USER__/.ssh/config; chown -R __USER__: /home/__USER__/.ssh
 `
-	res := strings.ReplaceAll(tmpl, "__CSINSTALL__", hub.CodeServerInstall)
+	editorInstall, editorUnit := "", ""
+	if editor {
+		editorInstall, editorUnit = editorInstallPart, editorUnitPart
+	}
+	res := strings.ReplaceAll(tmpl, "__EDITOR_INSTALL__", editorInstall)
+	res = strings.ReplaceAll(res, "__EDITOR_UNIT__", editorUnit)
+	res = strings.ReplaceAll(res, "__CSINSTALL__", hub.CodeServerInstall)
 	res = strings.ReplaceAll(res, "__CACHE_UNIT__", toolchain.CacheUnitLines())
 	res = strings.ReplaceAll(res, "__CACHE_ENV__", toolchain.CacheExports("  "))
 	res = strings.ReplaceAll(res, "__USER__", user)
 	res = strings.ReplaceAll(res, "__PORT__", port)
 	res = strings.ReplaceAll(res, "__SETTINGS__", settings)
-	res = strings.ReplaceAll(res, "__EXTS__", exts.String())
+	res = strings.ReplaceAll(res, "__EXTS__", exts)
 	res = strings.ReplaceAll(res, "__SHIMS__", spaceToolShimsScript(tools))
 	return res
 }
@@ -1272,7 +1299,7 @@ func cmdSpaceCreate(args []string) error {
 	var lsp string
 	var timing, noBase, yes, openAfter bool
 	var kind, arch, profile string
-	baseOnly, wantSSH := false, false
+	baseOnly, wantSSH, wantEditor, extras := false, false, false, false
 	skipDetect := false
 	started := time.Now()
 
@@ -1302,6 +1329,10 @@ func cmdSpaceCreate(args []string) error {
 			i++
 		case "--ssh":
 			wantSSH = true
+		case "--editor":
+			wantEditor = true
+		case "--extras":
+			extras = true
 		case "--base-only": // used by "space warm": build the shared base and stop
 			baseOnly = true
 		case "--profile":
@@ -1389,7 +1420,7 @@ func cmdSpaceCreate(args []string) error {
 		case "--no-spec":
 			noSpec = true
 		case "-h", "--help":
-			fmt.Println("usage: vmgen space new [FOLDER] [-n NAME] [-d DISTRO] [-t tools] [--lsp gopls,pyright|auto] [--svc postgres,redis] [-p \"pkgs\"] [-x \"exts\"] [--hub H] [--profile web|go|rust|python|c|kernel] [--ssh]")
+			fmt.Println("usage: vmgen space new [FOLDER] [-n NAME] [-d DISTRO] [-t tools] [--lsp gopls,pyright|auto] [--svc postgres,redis] [-p \"pkgs\"] [-x \"exts\"] [--hub H] [--profile web|go|rust|python|c|kernel|mcu] [--ssh] [--editor] [--extras]")
 			fmt.Println("                       [-y] [--open] [--timing] [--no-base]")
 			fmt.Println()
 			fmt.Println("  FOLDER    the project folder (default: the current one)")
@@ -1399,6 +1430,9 @@ func cmdSpaceCreate(args []string) error {
 			fmt.Println("  -y        do not ask questions; use what was detected")
 			fmt.Println("  --open    open the editor when the space is ready")
 			fmt.Println("  --timing  show how long each step took")
+			fmt.Println("  --editor  also run the browser editor (code-server); without it use VS Code or Zed over ssh: vmgen space vscode|zed NAME")
+			fmt.Println("  --extras  also install ripgrep, fzf, neovim, gcc, make and unzip")
+			fmt.Println("  --ssh     set up ssh at creation (vmgen space vscode|zed does it later when needed)")
 			fmt.Println("  --no-base build the machine from scratch instead of from the shared base (slow)")
 			return nil
 		default:
@@ -1615,6 +1649,9 @@ func cmdSpaceCreate(args []string) error {
 		pkgs = strings.TrimSpace(pkgs + " " + kp)
 	}
 
+	if extras { // ripgrep, fzf, neovim, gcc, make, unzip: only when asked for; recorded in the space so a rebuild keeps them
+		pkgs = strings.TrimSpace(pkgs + " " + extrasPackages)
+	}
 	allPkgs := basePkgs
 	for _, t := range strings.Fields(tools) {
 		tp := space.ToolPackages(suite.Family, t)
@@ -1626,7 +1663,7 @@ func cmdSpaceCreate(args []string) error {
 		allPkgs += " " + pkgs
 	}
 	if !noDots {
-		allPkgs += " zsh ripgrep fzf neovim gcc make unzip"
+		allPkgs += " zsh"
 	}
 
 	u := sh.EnvUser()
@@ -1634,7 +1671,7 @@ func cmdSpaceCreate(args []string) error {
 		u = "dev"
 	}
 
-	editorScript := spaceEditorScript(u, port, exts, tools)
+	editorScript := spaceEditorScript(u, port, exts, tools, wantEditor)
 	tmpScript, err := os.CreateTemp("", "vmgen-space-*.sh")
 	if err != nil {
 		return err
@@ -1666,6 +1703,7 @@ func cmdSpaceCreate(args []string) error {
 		Display:    "",
 		Autostart:  boolToStr(auto),
 		Dotfiles:   dots,
+		Editor:     map[bool]string{true: "code-server", false: ""}[wantEditor],
 	}
 
 	var made atomic.Bool
@@ -1702,6 +1740,8 @@ func cmdSpaceCreate(args []string) error {
 		NoDotfiles: noDots,
 		Fast:       !noBase,
 		Timing:     timing,
+		Editor:     wantEditor,
+		Extras:     extras,
 	}
 	if !noBase {
 		xz := map[string]string{"deb": "xz-utils", "rpm": "xz"}[suite.Family]
@@ -1710,7 +1750,7 @@ func cmdSpaceCreate(args []string) error {
 		}
 		bp := basePkgs + " " + xz
 		if !noDots {
-			bp += " zsh ripgrep fzf neovim gcc make unzip"
+			bp += " zsh"
 		}
 		createOpts.BasePackages = bp
 	}
@@ -2118,4 +2158,50 @@ func mustLoadSpace(base, name string) *space.Space {
 		return &space.Space{Name: name}
 	}
 	return sp
+}
+
+// extrasPackages is what --extras adds: search, fuzzy finding, an editor in the terminal and a C toolchain.
+const extrasPackages = "ripgrep fzf neovim gcc make unzip"
+
+// The code-server parts of the space script, kept apart so a space without the editor never gets them.
+const editorInstallPart = `[ -x /home/__USER__/.local/bin/code-server ] || runuser -l __USER__ -c '__CSINSTALL__'
+export PATH="/home/__USER__/.local/bin:$PATH"
+mkdir -p /home/__USER__/.local/share/code-server/User
+echo '__SETTINGS__' | base64 -d > /home/__USER__/.local/share/code-server/User/settings.json
+chown -R __USER__: /home/__USER__/.local /home/__USER__/.config 2>/dev/null || true
+__EXTS__
+`
+
+const editorUnitPart = `cat > /etc/systemd/system/code-server.service <<UNIT
+[Unit]
+Description=code-server (vmgen space)
+After=network.target
+[Service]
+User=__USER__
+Environment=HOME=/home/__USER__
+Environment=SSH_AUTH_SOCK=/run/vmgen/agent.sock
+Environment="PATH=/etc/vmgen/shims:/home/__USER__/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+__CACHE_UNIT__EnvironmentFile=-/etc/vmgen-space.env
+WorkingDirectory=/workspace
+ExecStart=/home/__USER__/.local/bin/code-server --bind-addr 127.0.0.1:__PORT__ --auth none --disable-telemetry --disable-update-check /workspace
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
+UNIT
+mkdir -p /etc/systemd/system/multi-user.target.wants
+ln -sf ../code-server.service /etc/systemd/system/multi-user.target.wants/code-server.service
+`
+
+const editorSettingsJSON = `{"workbench.colorTheme":"Default Dark Modern","telemetry.telemetryLevel":"off","security.workspace.trust.enabled":false,"update.mode":"none"}`
+
+// extensionInstalls returns the commands that install the extensions for the user (ids are validated: sh.ExtID).
+func extensionInstalls(user, extensions string) string {
+	var b strings.Builder
+	for _, x := range strings.Fields(extensions) {
+		if !sh.ExtID(x) {
+			continue
+		}
+		b.WriteString(fmt.Sprintf("runuser -l %s -c '/home/%s/.local/bin/code-server --install-extension %s' || true\n", user, user, x))
+	}
+	return b.String()
 }

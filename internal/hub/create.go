@@ -48,6 +48,9 @@ type CreateOpts struct {
 	BasePackages string
 	Timing       bool
 	BaseOnly     bool // build (or find) the shared base and stop: "space warm"
+	// Editor puts code-server in the base; Extras lets the shell setup install ripgrep, fzf and a recent
+	// Neovim. Both are off unless asked for: not every project needs them.
+	Editor, Extras bool
 }
 
 // DistroSuite resolves distro names to family, package manager commands, and base images.
@@ -449,7 +452,7 @@ printf 'distro=%%s\nuser=%%s\npackages=%%s\n' '%s' '%s' '%s' > /var/lib/machines
 			suite: suite, mFamily: mFamily, mBuild: mBuild, mPk: mPk, user: user, uid: uid, gid: gid,
 			pkgs: pkgs, basePkgs: opts.BasePackages, dots: dots, gitConfigB64: gitConfigB64,
 			mkdirBinds: mkdirBinds.String(), nspawnConf: nspawnConf.String(), dropinScript: dropinScript,
-			baseOnly: opts.BaseOnly,
+			baseOnly: opts.BaseOnly, editor: opts.Editor, extras: opts.Extras,
 		}, mark)
 	}
 
@@ -486,7 +489,7 @@ printf 'distro=%%s\nuser=%%s\npackages=%%s\n' '%s' '%s' '%s' > /var/lib/machines
 	}
 	if dots != "" && !dotsBaked {
 		ui.Info("installing zsh, Starship and dotfiles in %s", name)
-		if script, err := dotfiles.GuestScript(user, dots); err == nil {
+		if script, err := dotfiles.GuestScriptOpts(user, dots, dotfiles.Options{Extras: opts.Extras}); err == nil {
 			if scriptCmd, err := space.HubSSH(base, targetHub, false, fmt.Sprintf("sudo systemd-nspawn -q -D /var/lib/machines/%s --pipe bash -s", name)); err == nil {
 				scriptCmd.Stdin = strings.NewReader(script)
 				_ = scriptCmd.Run()

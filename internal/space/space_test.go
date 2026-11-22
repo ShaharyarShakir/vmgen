@@ -1,6 +1,9 @@
 package space
 
-import "testing"
+import (
+	"os"
+	"testing"
+)
 
 func TestSaveRejectsLineBreaks(t *testing.T) {
 	base := t.TempDir()
@@ -38,5 +41,25 @@ func TestSaveNewIsExclusive(t *testing.T) {
 	}
 	if err := (&Space{Name: "bad\nname"}).SaveNew(base); err == nil {
 		t.Fatal("line break in the name accepted")
+	}
+}
+
+func TestEditorFieldAndOldRecords(t *testing.T) {
+	base := t.TempDir()
+	on := &Space{Name: "a", Editor: "code-server"}
+	off := &Space{Name: "b", Editor: ""}
+	on.Save(base)
+	off.Save(base)
+	if g, _ := Load(base, "a"); !g.HasEditor() {
+		t.Error("editor on was lost")
+	}
+	if g, _ := Load(base, "b"); g.HasEditor() {
+		t.Error("a space saved without the editor came back with it")
+	}
+	// a record from before the field existed keeps meaning "code-server"
+	os.MkdirAll(Dir(base), 0o755)
+	os.WriteFile(Dir(base)+"/old.env", []byte("folder=/x\nhub=hub\nmachine=sp-old\n"), 0o644)
+	if g, _ := Load(base, "old"); !g.HasEditor() {
+		t.Error("old records must keep their editor")
 	}
 }

@@ -39,6 +39,7 @@ type BaseInput struct {
 	UID, GID              int
 	Packages              string // installed in the base
 	DotfilesScript        string // run in the base, "" for none
+	Editor                bool   // code-server is installed in the base
 }
 
 // BaseKey names a base: the same inputs always give the same key, any change gives a new one.
@@ -46,7 +47,7 @@ func BaseKey(in BaseInput) string {
 	pk := strings.Fields(in.Packages)
 	sort.Strings(pk)
 	h := sha256.New()
-	fmt.Fprintf(h, "v%s\n%s\n%s\n%s\n%s\n%d\n%d\n%s\n%s\n", BaseVersion, in.Distro, in.Suite, in.Family, in.User, in.UID, in.GID, strings.Join(pk, " "), in.DotfilesScript)
+	fmt.Fprintf(h, "v%s\n%s\n%s\n%s\n%s\n%d\n%d\n%s\n%s\neditor=%t\n", BaseVersion, in.Distro, in.Suite, in.Family, in.User, in.UID, in.GID, strings.Join(pk, " "), in.DotfilesScript, in.Editor)
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
@@ -72,7 +73,7 @@ const BasesDir = "/var/lib/machines/.vmgen/bases"
 
 // baseScript builds (or finds) the base. It prints VMGEN:BASE=REUSED or VMGEN:BASE=BUILT.
 // mBuild leaves a root file system in $M; innerSetup is the user/sudo/profile part.
-func baseScript(key, mBuild, innerSetup, dotsScript, user string) string {
+func baseScript(key, mBuild, innerSetup, dotsScript, user string, codeServer bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `set -euo pipefail
 mkdir -p %[1]s
@@ -99,12 +100,14 @@ VMGEN_INNER_EOF
 VMGEN_DOTS_EOF
 `)
 	}
-	fmt.Fprintf(&b, `systemd-nspawn -q -D "$M" --pipe bash -s <<'VMGEN_CS_EOF' || echo "VMGEN:WARN=code-server install failed in the base (it is installed in each space instead)" >&2
+	if codeServer { // only when the space wants the browser editor: VS Code and Zed connect over ssh instead
+		fmt.Fprintf(&b, `systemd-nspawn -q -D "$M" --pipe bash -s <<'VMGEN_CS_EOF' || echo "VMGEN:WARN=code-server install failed in the base (it is installed in each space instead)" >&2
 set -e
 runuser -l %[1]s -c '%[2]s'
 chown -R %[1]s: /home/%[1]s/.local /home/%[1]s/.config 2>/dev/null || true
 VMGEN_CS_EOF
 `, user, CodeServerInstall)
+	}
 	b.WriteString(`rm -f "$M/etc/machine-id" "$M/var/lib/dbus/machine-id"
 : > "$M/etc/machine-id"
 touch "$M/.vmgen-base-ok"
@@ -252,6 +255,7 @@ type fastParams struct {
 	pkgs, basePkgs, dots, gitConfigB64   string
 	mkdirBinds, nspawnConf, dropinScript string
 	baseOnly                             bool
+	editor, extras                       bool // code-server in the base; ripgrep, fzf and a recent Neovim from the dotfiles
 }
 
 // createFast makes the machine from a base. done is false when the caller must build from scratch
@@ -261,11 +265,11 @@ func createFast(base, hubName, name string, p fastParams, mark func(string)) (do
 	pkgCmd := func(list string) string { return PkgInstallCmd(p.mFamily, p.mPk, list) }
 	dotsScript := ""
 	if p.dots != "" {
-		if s, err := dotfilesGuestScript(p.user, p.dots); err == nil {
+		if s, err := dotfilesGuestScript(p.user, p.dots, dotfiles.Options{Extras: p.extras}); err == nil {
 			dotsScript = s
 		}
 	}
-	key := BaseKey(BaseInput{Distro: p.suite.Distro, Suite: p.suite.Suite, Family: p.mFamily, User: p.user, UID: p.uid, GID: p.gid, Packages: baseHave, DotfilesScript: dotsScript})
+	key := BaseKey(BaseInput{Distro: p.suite.Distro, Suite: p.suite.Suite, Family: p.mFamily, User: p.user, UID: p.uid, GID: p.gid, Packages: baseHave, DotfilesScript: dotsScript, Editor: p.editor})
 
 	run := func(script string, stream bool) (string, error) {
 		cmd, err := hubSSHFunc(base, hubName, false, "sudo bash -s")
@@ -283,7 +287,7 @@ func createFast(base, hubName, name string, p fastParams, mark func(string)) (do
 	}
 
 	ui.Info("preparing the base for %s (built once, then every new space copies it)", p.suite.Distro)
-	out, err := run(baseScript(key, p.mBuild, innerSetup(p.gid, p.user, pkgCmd(baseHave), p.uid, p.suite.Group, ""), dotsScript, p.user), true)
+	out, err := run(baseScript(key, p.mBuild, innerSetup(p.gid, p.user, pkgCmd(baseHave), p.uid, p.suite.Group, ""), dotsScript, p.user, p.editor), true)
 	if err != nil {
 		ui.Warn("could not prepare the base (%v); building the machine from scratch instead", err)
 		return false, false
@@ -328,7 +332,7 @@ func createFast(base, hubName, name string, p fastParams, mark func(string)) (do
 // seams for tests
 var (
 	hubSSHFunc          = space.HubSSH
-	dotfilesGuestScript = dotfiles.GuestScript
+	dotfilesGuestScript = dotfiles.GuestScriptOpts
 )
 
 // HubDataDiskScript is the cloud-init script that makes the hub's data disk btrfs (see package datadisk).
