@@ -215,6 +215,9 @@ func addTools(base string, sp *space.Space, tools []string) error {
 	if err := toolchain.Install(base, tools, os.Stdout, os.Stderr); err != nil {
 		ui.Warn("could not install some toolchains: %v", err)
 	}
+	if err := toolchain.WritePins(base, sp.Machine, tools); err != nil {
+		ui.Warn("could not record tool versions for %s: %v", sp.Name, err)
+	}
 	ensureHubToolShares(base, sp.Hub)
 	var pk []string
 	for _, t := range tools {

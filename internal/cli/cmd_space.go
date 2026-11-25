@@ -1269,6 +1269,7 @@ set -a; [ -f /etc/vmgen-space.env ] && . /etc/vmgen-space.env; set +a
 if [ -d /etc/vmgen/shims ]; then
   export MISE_DATA_DIR="/opt/vmgen-tools"
   export MISE_CONFIG_DIR="/opt/vmgen-tools"
+  [ -f "/opt/vmgen-tools/pins/$(uname -n).toml" ] && export MISE_GLOBAL_CONFIG_FILE="/opt/vmgen-tools/pins/$(uname -n).toml"
   export PATH="/etc/vmgen/shims:/opt/vmgen-tools/bin:$PATH"
 elif [ -d /opt/vmgen-tools/shims ]; then
   export MISE_DATA_DIR="/opt/vmgen-tools"
