@@ -582,11 +582,18 @@ func spaceAgentUp(base string, sp *space.Space) {
 	if u == "" {
 		u = "dev"
 	}
-	setupCmd := fmt.Sprintf("sudo mkdir -p %s && sudo chown -R %s: %s && sudo chmod 777 %s && sudo rm -f %s/agent.sock", dir, u, dir, dir, dir)
+	setupCmd := fmt.Sprintf("sudo mkdir -p %s && sudo chown -R %s: %s && sudo chmod 777 %s && sudo rm -f %s/agent.sock; sudo chcon -t user_tmp_t %s 2>/dev/null || true", dir, u, dir, dir, dir, dir)
 	_, _ = hubRun(base, sp.Hub, setupCmd)
 	args := append([]string{"-M", "-S", ctl, "-f", "-N", "-o", "ExitOnForwardFailure=yes", "-o", "StreamLocalBindUnlink=yes", "-o", "ServerAliveInterval=30", "-o", "BatchMode=yes", "-R", dir + "/agent.sock:" + sock}, sshArgs()...)
-	if err := exec.Command("ssh", args...).Run(); err != nil {
-		ui.Warn("could not forward your ssh-agent into %s", sp.Name)
+	fwd := exec.Command("ssh", args...)
+	var fwdErr bytes.Buffer
+	fwd.Stderr = &fwdErr
+	if err := fwd.Run(); err != nil {
+		why := strings.TrimSpace(fwdErr.String())
+		if why == "" {
+			why = err.Error()
+		}
+		ui.Warn("could not forward your ssh-agent into %s: %s", sp.Name, why)
 		return
 	}
 	_, _ = hubRun(base, sp.Hub, "for i in $(seq 10); do [ -S "+dir+"/agent.sock ] && break; sleep 0.2; done; sudo chmod 666 "+dir+"/agent.sock 2>/dev/null || true")
