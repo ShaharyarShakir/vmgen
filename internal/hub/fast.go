@@ -220,6 +220,7 @@ const profileEnvTmpl = `cat > /etc/profile.d/99-vmgen-env.sh <<'ENVEOF'
 if [ -d /etc/vmgen/shims ]; then
   export MISE_DATA_DIR="/opt/vmgen-tools"
   export MISE_CONFIG_DIR="/etc/vmgen"
+  export MISE_GLOBAL_CONFIG_FILE="$HOME/.config/mise/config.toml"
   export PATH="/etc/vmgen/shims:/opt/vmgen-tools/bin:$PATH"
 elif [ -d /opt/vmgen-tools/shims ]; then
   export MISE_DATA_DIR="/opt/vmgen-tools"
