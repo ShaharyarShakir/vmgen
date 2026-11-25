@@ -1268,8 +1268,7 @@ set -a; [ -f /etc/vmgen-space.env ] && . /etc/vmgen-space.env; set +a
 [ -S /run/vmgen/agent.sock ] && export SSH_AUTH_SOCK=/run/vmgen/agent.sock
 if [ -d /etc/vmgen/shims ]; then
   export MISE_DATA_DIR="/opt/vmgen-tools"
-  export MISE_CONFIG_DIR="/etc/vmgen"
-  export MISE_GLOBAL_CONFIG_FILE="$HOME/.config/mise/config.toml"
+  export MISE_CONFIG_DIR="/opt/vmgen-tools"
   export PATH="/etc/vmgen/shims:/opt/vmgen-tools/bin:$PATH"
 elif [ -d /opt/vmgen-tools/shims ]; then
   export MISE_DATA_DIR="/opt/vmgen-tools"
