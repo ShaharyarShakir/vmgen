@@ -382,7 +382,7 @@ vmgen space ls | start | stop | shell | rm -y | tools
 
 A space gets its project folder at `/workspace`, the shared tool store (read-only) and the shared package cache. It does not get your home folder, and vmgen refuses a project folder that is your home, or contains or is inside `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.kube`, `~/.docker`, `~/.config`, the keyrings or the VM folder. Spaces made earlier lose the home bind the next time they start.
 
-A space is **not** a security boundary against hostile code: it runs without a user namespace, shares the hub's network with the other spaces, and the hub itself can read and write your home folder.
+A space is **not** a security boundary against hostile code: it runs without a user namespace, shares the hub's network with the other spaces, and the hub itself can read and write your home folder. VM ports listen on `127.0.0.1` only. See SECURITY.md.
 
 ### Spaces as a full workstation
 

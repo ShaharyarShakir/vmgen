@@ -99,14 +99,25 @@ func Start(base string, m *registry.Meta) error {
 	}
 	nixenv.Ensure()
 	lf, _ := os.OpenFile(filepath.Join(base, m.Name, "vmgen.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	c := exec.Command("quickemu", "--vm", m.Name+".conf", "--display", "none")
+	// without "--public-dir none" quickemu shares your public folder (often the whole home) into the guest
+	c := exec.Command("quickemu", "--vm", m.Name+".conf", "--display", "none", "--public-dir", "none")
 	c.Dir, c.Stdout, c.Stderr = base, lf, lf
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := c.Run(); err != nil {
 		ShareDaemonsStop(base, m.Name)
 		return err
 	}
-	return nil
+	sock := filepath.Join(base, m.Name, m.Name+"-monitor.socket")
+	var err error
+	for i := 0; i < 50; i++ { // quickemu may return just before the socket is there
+		if err = restrictForwards(sock); err == nil {
+			return nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	Kill(base, m.Name)
+	ShareDaemonsStop(base, m.Name)
+	return ui.Die("%s was stopped: its ports could not be limited to this computer (%v)", m.Name, err)
 }
 
 func SSHArgs(m *registry.Meta, extra ...string) []string {

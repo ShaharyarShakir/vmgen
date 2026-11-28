@@ -86,3 +86,8 @@ every question also has a flag.
 Hub scripts, shell quoting, web guard, cache pruning and kernel scripts were audited once
 (AUDIT-PROMPTS.md prompts 1 to 5, except 1b). Hardening lives in: internal/hub, internal/cli/spaceinput.go,
 internal/web/guard.go, internal/web/filemgr/safe.go, internal/cache, internal/kernel.
+
+## Verified on the real host (2026-11-28, NixOS, fedora hub)
+hub create on btrfs; space create/shell/rm with node; base subvolume and snapshot (second space 4.3 s, goal 2-3 s
+not met); no home folder inside a space; ssh-agent opt-in on/off; VM ports on 127.0.0.1 and no quickemu share.
+Known security gaps: SECURITY.md.
