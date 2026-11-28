@@ -557,6 +557,10 @@ func findAgentSock() string {
 
 // spaceAgentUp opens the tunnel that gives the space your ssh-agent (no private key leaves this computer).
 func spaceAgentUp(base string, sp *space.Space) {
+	if sp.SSHAgent != "1" {
+		spaceAgentDown(base, sp)
+		return
+	}
 	sock := findAgentSock()
 	if sock == "" {
 		ui.Info("no ssh-agent found on this computer: git over ssh will not work in %s (start one and add your key, or use: vmgen space git %s token)", sp.Name, sp.Name)
@@ -582,9 +586,9 @@ func spaceAgentUp(base string, sp *space.Space) {
 	if u == "" {
 		u = "dev"
 	}
-	setupCmd := fmt.Sprintf("sudo mkdir -p %s && sudo chown -R %s: %s && sudo chmod 777 %s && sudo rm -f %s/agent.sock; sudo chcon -t user_tmp_t %s 2>/dev/null || true", dir, u, dir, dir, dir, dir)
+	setupCmd := fmt.Sprintf("sudo mkdir -p %s && sudo chown %s: %s && sudo chmod 755 %s && sudo rm -f %s/agent.sock; sudo chcon -t user_tmp_t %s 2>/dev/null || true", dir, u, dir, dir, dir, dir)
 	_, _ = hubRun(base, sp.Hub, setupCmd)
-	args := append([]string{"-M", "-S", ctl, "-f", "-N", "-o", "ExitOnForwardFailure=yes", "-o", "StreamLocalBindUnlink=yes", "-o", "ServerAliveInterval=30", "-o", "BatchMode=yes", "-R", dir + "/agent.sock:" + sock}, sshArgs()...)
+	args := append([]string{"-a", "-M", "-S", ctl, "-f", "-N", "-o", "ExitOnForwardFailure=yes", "-o", "StreamLocalBindUnlink=yes", "-o", "ServerAliveInterval=30", "-o", "BatchMode=yes", "-R", dir + "/agent.sock:" + sock}, sshArgs()...)
 	fwd := exec.Command("ssh", args...)
 	var fwdErr bytes.Buffer
 	fwd.Stderr = &fwdErr
@@ -596,7 +600,18 @@ func spaceAgentUp(base string, sp *space.Space) {
 		ui.Warn("could not forward your ssh-agent into %s: %s", sp.Name, why)
 		return
 	}
-	_, _ = hubRun(base, sp.Hub, "for i in $(seq 10); do [ -S "+dir+"/agent.sock ] && break; sleep 0.2; done; sudo chmod 666 "+dir+"/agent.sock 2>/dev/null || true")
+	_, _ = hubRun(base, sp.Hub, "for i in $(seq 10); do [ -S "+dir+"/agent.sock ] && break; sleep 0.2; done; sudo chown "+strconv.Itoa(os.Getuid())+" "+dir+"/agent.sock && sudo chmod 600 "+dir+"/agent.sock 2>/dev/null || true")
+}
+
+// spaceAgentDown closes an agent tunnel left from an earlier run and removes its socket.
+func spaceAgentDown(base string, sp *space.Space) {
+	ctl := filepath.Join(space.Dir(base), sp.Name+".ctl")
+	if _, err := os.Stat(ctl); err != nil {
+		return
+	}
+	_ = exec.Command("ssh", "-S", ctl, "-O", "exit", "localhost").Run()
+	_ = os.Remove(ctl)
+	_, _ = hubRun(base, sp.Hub, "sudo rm -f /run/vmgen/"+sp.Name+"/agent.sock")
 }
 
 func hostGitConfigB64() string {
@@ -618,7 +633,7 @@ func spaceBindEnsure(base string, sp *space.Space) {
 	if hubOK(base, sp.Hub, "sudo grep -q '^Bind=/run/vmgen/"+sp.Name+":/run/vmgen' '"+f+"' 2>/dev/null") {
 		return
 	}
-	line := fmt.Sprintf("mkdir -p /run/vmgen/%s && chmod 777 /run/vmgen/%s && printf '\\n[Files]\\nBind=/run/vmgen/%s:/run/vmgen\\n' >> '%s'", sp.Name, sp.Name, sp.Name, f)
+	line := fmt.Sprintf("%s && printf '\\n[Files]\\nBind=/run/vmgen/%s:/run/vmgen\\n' >> '%s'", space.RunDirScript(sp.Name), sp.Name, f)
 	if _, err := hubSudoRun(base, sp.Hub, "sh", "-c", line); err != nil {
 		return
 	}
@@ -655,8 +670,26 @@ func spaceGit(base string, sp *space.Space, args []string) error {
 	}
 	switch act {
 	case "status", "identity", "token", "token-rm":
+	case "agent":
+		if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
+			return ui.Die("usage: vmgen space git %s agent on|off", sp.Name)
+		}
+		sp.SSHAgent = map[string]string{"on": "1", "off": ""}[args[0]]
+		if err := sp.Save(base); err != nil {
+			return ui.Die("%v", err)
+		}
+		if args[0] == "off" {
+			spaceAgentDown(base, sp)
+			ui.OK("your ssh-agent is no longer forwarded into %s", sp.Name)
+			return nil
+		}
+		if space.MachineState(base, sp.Hub, sp.Machine) == "running" {
+			spaceAgentUp(base, sp)
+		}
+		ui.OK("your ssh-agent is forwarded into %s while it runs: anything in the space can use your keys", sp.Name)
+		return nil
 	default:
-		return ui.Die("usage: vmgen space git NAME [status|identity|token|token-rm]")
+		return ui.Die("usage: vmgen space git NAME [status|identity|token|token-rm|agent on|off]")
 	}
 	u := spaceMachineUser(base, sp)
 	switch act {
@@ -688,7 +721,7 @@ func spaceGit(base string, sp *space.Space, args []string) error {
 		ui.OK("token removed from %s", sp.Name)
 		return nil
 	}
-	return ui.Die("usage: vmgen space git NAME [status|identity|token|token-rm]")
+	return ui.Die("usage: vmgen space git NAME [status|identity|token|token-rm|agent on|off]")
 }
 
 // --------------------------------------------------------------------------------------------------------------- display
@@ -972,6 +1005,9 @@ func spaceGUI(base string, sp *space.Space, args []string) error {
 	}
 	if os.Getenv("DISPLAY") == "" {
 		return ui.Die("no DISPLAY on this computer: run this from a graphical session (Wayland desktops work through XWayland)")
+	}
+	if err := hub.DropHomeBind(base, sp.Hub, sp.Machine); err != nil {
+		return ui.Die("%v", err)
 	}
 	if err := hub.WaitMachine(base, sp.Hub, sp.Machine); err != nil {
 		return ui.Die("%v", err)

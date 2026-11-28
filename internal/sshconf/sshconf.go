@@ -57,9 +57,6 @@ func Render(base, wake string) (string, int) {
 		if m.Key != "" {
 			fmt.Fprintf(&b, "    IdentityFile %s\n    IdentitiesOnly yes\n", m.KeyPath())
 		}
-		if m.Hub == "1" {
-			b.WriteString("    ForwardAgent yes\n")
-		}
 		b.WriteString("    StrictHostKeyChecking no\n    UserKnownHostsFile /dev/null\n    LogLevel ERROR\n")
 	}
 	writeSpaceHosts(&b, base)

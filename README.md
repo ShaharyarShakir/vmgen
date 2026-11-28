@@ -222,12 +222,12 @@ guest's listening ports every 2 s and forwards new ones to `127.0.0.1` on the sa
 Machines share the hub's network, so a server in any machine shows up on `localhost` through auto port forwarding.
 The data disk keeps the machines when the hub is rebuilt.
 
-**Your files, your account (like nsl).** `hub create` shares your `$HOME` live over virtiofs at `/mnt/host` in the hub (no uid mapping)
+**Your files, your account (like nsl).** This is about `vmgen machine`, not spaces: a space sees only its project folder. `hub create` shares your `$HOME` live over virtiofs at `/mnt/host` in the hub (no uid mapping)
 and every machine binds it. Machines get your username, uid and gid, so files made inside belong to you on the host, and
 `vmgen machine enter dev` / `machine run dev -- cmd` start in the matching folder when you run them from inside `$HOME`
 (`~/code/app` on the host is `/mnt/host/code/app` in the machine). Opt out with `--no-host` on `hub create` or `machine create`.
 Note that machines can read and write all of `$HOME` (including `~/.ssh`); for software you don't trust use a separate hub made with `--no-host`.
-**Git and ssh keys.** Private keys are never copied into the VM. `vmgen ssh HUB` (and the generated ssh-config, so VS Code too) forwards your host ssh-agent (`ForwardAgent`), and `machine enter/run` binds that agent into the machine, so `git clone git@github.com:...` works with the keys your host agent holds (`ssh-add -l` on the host must list them). Your host git `user.name` and `user.email` are copied (as text) into a new hub's and machine's `~/.gitconfig`. Agent forwarding lets root in the VM use your agent while you are connected: do not use it with software you don't trust.
+**Git and ssh keys.** Private keys are never copied into the VM, and your ssh-agent is **not** forwarded unless you ask: run one command with `VMGEN_FORWARD_AGENT=1` (for example `VMGEN_FORWARD_AGENT=1 vmgen machine enter dev`), or for a space use `vmgen space git NAME agent on`. The generated ssh-config no longer sets `ForwardAgent` (run `vmgen ssh-config --write` once to update yours). Your host git `user.name` and `user.email` are copied (as text) into a new hub's and machine's `~/.gitconfig`. While forwarded, root in the VM can use your keys.
 
 The hub user also gets your gid as its primary group at creation (virtiofsd runs without root and cannot write as a group your host user lacks); on an older hub run `sudo usermod -g $(stat -c %g /mnt/host) dev` and log in again. This assumes your host uid is 1000 (the hub user's uid); other uids are not handled yet.
 
@@ -378,11 +378,17 @@ vmgen space ls | start | stop | shell | rm -y | tools
 - **Extensions marketplace** searches open-vsx.org (the marketplace code-server uses); **Add to new space** fills the form, **Install in** adds an extension to an existing space. CLI: `vmgen space ext add NAME ms-python.python`.
 - Machines run with `PrivateUsers=no`, so your user id is the same inside and a shared folder is writable (existing machines are repaired on their next start).
 
+### What a space can see
+
+A space gets its project folder at `/workspace`, the shared tool store (read-only) and the shared package cache. It does not get your home folder, and vmgen refuses a project folder that is your home, or contains or is inside `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.kube`, `~/.docker`, `~/.config`, the keyrings or the VM folder. Spaces made earlier lose the home bind the next time they start.
+
+A space is **not** a security boundary against hostile code: it runs without a user namespace, shares the hub's network with the other spaces, and the hub itself can read and write your home folder.
+
 ### Spaces as a full workstation
 
 ```
 vmgen space create ~/work/api -t node,git,aws,kube --services postgres,redis --ports 3000 --display vnc --autostart
-vmgen space git api [status|identity|token|token-rm]   # git push, see below
+vmgen space git api [status|token|token-rm|agent on]  # git push, see below
 vmgen space svc api add|rm|ls|start|stop|logs ...      # postgres mysql redis mongo minio rabbitmq mailpit nats
 vmgen space ports api [add 3000 | rm 3000 | ls --json]
 vmgen space display api on|off|url                     # a desktop in a browser tab for GUI apps
@@ -392,7 +398,7 @@ vmgen space rebuild api -y | repair api | resume | autostart api on|off
 vmgen doctor [--fix]                                   # host, hubs, spaces, k3s switches
 ```
 
-- **git push**: while a space runs, your ssh-agent (`SSH_AUTH_SOCK`, or the usual agent sockets under `$XDG_RUNTIME_DIR`) is forwarded into the hub over the existing ssh connection and bound into the machine at `/run/vmgen/agent.sock`; the editor and every terminal get `SSH_AUTH_SOCK` pointing at it. No private key is stored anywhere. Your global git name/email is copied in once. For https remotes: `vmgen space git NAME token` stores a token inside the machine only (`~/.git-credentials`; the `git` toolchain adds `gh`). The agent socket is world-writable inside the hub (a single-user VM) so the machine's user can reach it.
+- **git push** (opt-in): `vmgen space git NAME agent on` forwards your ssh-agent (`SSH_AUTH_SOCK`, or the usual agent sockets under `$XDG_RUNTIME_DIR`) into that space while it runs, bound at `/run/vmgen/agent.sock` and readable only by your user; `agent off` closes it. Anything in the space can use your keys while it is on. No private key is stored anywhere. Your global git name/email is copied in once. For https remotes: `vmgen space git NAME token` stores a token inside the machine only (`~/.git-credentials`; the `git` toolchain adds `gh`).
 - **Services** run as containers in the hub (podman; set `services_engine=docker` in Settings for docker), each with its own data folder per space under `/var/lib/machines/.vmgen/svc/` and a free port on the hub (a second space with postgres gets 5433, so they never clash). The variables (`DATABASE_URL`, `REDIS_URL`, `PGHOST`...) are written to `/etc/vmgen-space.env`, loaded by the editor and by login shells.
 - **Ports**: the ports in `ports = [3000]`, the services and the desktop are forwarded to the same port on this computer when the space starts. The panel lists what is listening and which machine owns each port (machines share the hub's network).
 - **Desktop**: Xvfb + openbox + x11vnc + noVNC inside the machine (about 150 MB), `DISPLAY` is set for every program. Wayland/X11 pass-through from your real desktop is not done (the hub is a VM).

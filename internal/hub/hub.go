@@ -184,7 +184,6 @@ func EnsureMachineBinds(base, hubName, machineName string) {
   sed -n 's/^Bind\(ReadOnly\)\?=\([^:]*\).*/\2/p' "/etc/systemd/nspawn/%s.nspawn" | while read -r p; do
     [ -n "$p" ] && mkdir -p "$p" 2>/dev/null || true
   done
-  chmod 777 /run/vmgen/* 2>/dev/null || true
 fi`, machineName, machineName)
 	if cmd, err := space.HubSSH(base, hubName, false, "sudo", "bash", "-c", sh.Quote(script)); err == nil {
 		_ = cmd.Run()
@@ -288,7 +287,10 @@ func ExecMachine(base, hubName, machineName string, tty bool, command ...string)
 
 	cwd := HubCwd(base, hubName)
 
-	ab := fmt.Sprintf(`if [ -S "$SSH_AUTH_SOCK" ]; then sudo machinectl bind --mkdir %s "$SSH_AUTH_SOCK" /run/vmgen-agent.sock >/dev/null 2>&1; fi; `, machineName)
+	ab := ""
+	if space.AgentForwardWanted() {
+		ab = fmt.Sprintf(`if [ -S "$SSH_AUTH_SOCK" ]; then sudo machinectl bind --mkdir %s "$SSH_AUTH_SOCK" /run/vmgen-agent.sock >/dev/null 2>&1; fi; `, machineName)
+	}
 	ae := `[ -S /run/vmgen-agent.sock ] && export SSH_AUTH_SOCK=/run/vmgen-agent.sock; `
 
 	var remoteShellCmd string

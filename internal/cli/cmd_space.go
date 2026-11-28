@@ -202,12 +202,15 @@ func startSpace(sp *space.Space) (string, error) {
 	}
 
 	// Ensure /run/vmgen/NAME exists in hub
-	cmd, err := space.HubSudo(base, sp.Hub, false, "sh", "-c", fmt.Sprintf("mkdir -p /run/vmgen/%s && chmod 777 /run/vmgen/%s", sp.Name, sp.Name))
+	cmd, err := space.HubSudo(base, sp.Hub, false, "sh", "-c", space.RunDirScript(sp.Name))
 	if err == nil {
 		_ = cmd.Run()
 	}
 
 	// Start container
+	if err := hub.DropHomeBind(base, sp.Hub, sp.Machine); err != nil {
+		return "", ui.Die("%v", err)
+	}
 	cmd, err = space.HubSudo(base, sp.Hub, false, "machinectl", "start", sp.Machine)
 	if err == nil {
 		_ = cmd.Run()
@@ -441,6 +444,9 @@ func cmdSpaceShell(args []string) error {
 	if space.MachineState(base, sp.Hub, sp.Machine) != "running" {
 		ui.Info("starting %s...", spName)
 	}
+	if err := hub.DropHomeBind(base, sp.Hub, sp.Machine); err != nil {
+		return ui.Die("%v", err)
+	}
 	if err := hub.WaitMachine(base, sp.Hub, sp.Machine); err != nil {
 		return ui.Die("%v", err)
 	}
@@ -453,7 +459,10 @@ func cmdSpaceShell(args []string) error {
 		}
 	}
 
-	ab := fmt.Sprintf(`if [ -S "$SSH_AUTH_SOCK" ]; then sudo machinectl bind --mkdir %s "$SSH_AUTH_SOCK" /run/vmgen-agent.sock >/dev/null 2>&1; fi; `, sp.Machine)
+	ab := ""
+	if space.AgentForwardWanted() {
+		ab = fmt.Sprintf(`if [ -S "$SSH_AUTH_SOCK" ]; then sudo machinectl bind --mkdir %s "$SSH_AUTH_SOCK" /run/vmgen-agent.sock >/dev/null 2>&1; fi; `, sp.Machine)
+	}
 	ensureShims := fmt.Sprintf(`sudo machinectl shell root@%s /bin/sh -c %s >/dev/null 2>&1; `, sp.Machine, sh.Quote(fmt.Sprintf(`if [ ! -d /etc/vmgen/shims ] || [ ! -f /etc/profile.d/vmgen-space.sh ]; then %s; fi`, spaceToolShimsScript(sp.Tools))))
 	ab += ensureShims
 	ae := `[ -S /run/vmgen-agent.sock ] && export SSH_AUTH_SOCK=/run/vmgen-agent.sock; `
@@ -1487,6 +1496,11 @@ func cmdSpaceCreate(args []string) error {
 	}
 
 	base := registry.Base()
+	if !baseOnly {
+		if err := checkProjectFolder(home, base, mountFolder); err != nil {
+			return ui.Die("%v", err)
+		}
+	}
 	if existing := space.ByFolder(base, mountFolder); existing != nil && !baseOnly {
 		return ui.Die("space '%s' already exists for folder %s (enter: vmgen space enter %s, open: vmgen space open %s)", existing.Name, existing.Folder, existing.Name, existing.Name)
 	}
@@ -1692,7 +1706,7 @@ func cmdSpaceCreate(args []string) error {
 	}
 	_ = tmpScript.Close()
 
-	cmd, _ := space.HubSudo(base, resolvedHub, false, "sh", "-c", fmt.Sprintf("mkdir -p /run/vmgen/%s && chmod 777 /run/vmgen/%s", name, name))
+	cmd, _ := space.HubSudo(base, resolvedHub, false, "sh", "-c", space.RunDirScript(name))
 	if cmd != nil {
 		_ = cmd.Run()
 	}
@@ -1737,6 +1751,7 @@ func cmdSpaceCreate(args []string) error {
 	}
 
 	createOpts := hub.CreateOpts{
+		NoHost:     true, // a space sees its project folder, never the rest of your home
 		Hub:        resolvedHub,
 		Distro:     distro,
 		User:       u,

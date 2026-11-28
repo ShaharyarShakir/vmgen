@@ -40,6 +40,8 @@ type Space struct {
 	// Editor is "code-server" when the space runs the browser editor, "" when it does not (VS Code and Zed
 	// connect over ssh instead). Records written before this field existed mean "code-server".
 	Editor string
+	// SSHAgent "1" forwards your ssh-agent into the space while it runs (vmgen space git NAME agent on).
+	SSHAgent string
 }
 
 func (s *Space) PortInt() int {
@@ -84,7 +86,7 @@ func (s *Space) save(base string, exclusive bool) error {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
-	for _, v := range []string{s.Name, s.Folder, s.Hub, s.Machine, s.Distro, s.Port, s.Tools, s.Packages, s.Extensions, s.Services, s.SvcPorts, s.Ports, s.Display, s.DPort, s.Autostart, s.Dotfiles, s.SSHPort, s.Kube, s.Editor} {
+	for _, v := range []string{s.Name, s.Folder, s.Hub, s.Machine, s.Distro, s.Port, s.Tools, s.Packages, s.Extensions, s.Services, s.SvcPorts, s.Ports, s.Display, s.DPort, s.Autostart, s.Dotfiles, s.SSHPort, s.Kube, s.Editor, s.SSHAgent} {
 		if strings.ContainsAny(v, "\n\r\x00") {
 			return fmt.Errorf("space %q: a value contains a line break, which the .env file cannot hold", s.Name)
 		}
@@ -92,8 +94,8 @@ func (s *Space) save(base string, exclusive bool) error {
 	if strings.ContainsAny(s.Name, "/\\") || s.Name == "" || strings.HasPrefix(s.Name, ".") {
 		return fmt.Errorf("bad space name %q", s.Name)
 	}
-	content := fmt.Sprintf("folder=%s\nhub=%s\nmachine=%s\ndistro=%s\nport=%s\ntools=%s\npackages=%s\nextensions=%s\nservices=%s\nsvcports=%s\nports=%s\ndisplay=%s\ndport=%s\nautostart=%s\ndotfiles=%s\nsshport=%s\nkube=%s\neditor=%s\n",
-		s.Folder, s.Hub, s.Machine, s.Distro, s.Port, s.Tools, s.Packages, s.Extensions, s.Services, s.SvcPorts, s.Ports, s.Display, s.DPort, s.Autostart, s.Dotfiles, s.SSHPort, s.Kube, s.Editor)
+	content := fmt.Sprintf("folder=%s\nhub=%s\nmachine=%s\ndistro=%s\nport=%s\ntools=%s\npackages=%s\nextensions=%s\nservices=%s\nsvcports=%s\nports=%s\ndisplay=%s\ndport=%s\nautostart=%s\ndotfiles=%s\nsshport=%s\nkube=%s\neditor=%s\nsshagent=%s\n",
+		s.Folder, s.Hub, s.Machine, s.Distro, s.Port, s.Tools, s.Packages, s.Extensions, s.Services, s.SvcPorts, s.Ports, s.Display, s.DPort, s.Autostart, s.Dotfiles, s.SSHPort, s.Kube, s.Editor, s.SSHAgent)
 	path := filepath.Join(dir, s.Name+".env")
 	if !exclusive {
 		return os.WriteFile(path, []byte(content), 0644)
@@ -211,6 +213,8 @@ func Load(base, name string) (*Space, error) {
 			sp.DPort = val
 		case "autostart":
 			sp.Autostart = val
+		case "sshagent":
+			sp.SSHAgent = val
 		case "dotfiles":
 			sp.Dotfiles = val
 		case "sshport":
@@ -421,16 +425,15 @@ func HubSSH(base, hubName string, tty bool, remoteCmd ...string) (*exec.Cmd, err
 			return nil, fmt.Errorf("cannot start hub '%s': %w", hubName, err)
 		}
 	}
-	var args []string
-	if os.Getenv("SSH_AUTH_SOCK") != "" {
-		args = append(args, "-A")
-	}
+	args := AgentArgs()
 	if tty {
 		args = append(args, "-t")
 	}
 	args = append(args, "-p", m.Port, "-i", m.KeyPath())
 	args = append(args, vmrun.SSHOpts...)
-	args = append(args, muxArgs(m)...)
+	if !AgentForwardWanted() { // a shared master connection never forwards the agent
+		args = append(args, muxArgs(m)...)
+	}
 	args = append(args, "-o", "BatchMode=yes", m.VMUser+"@localhost")
 	args = append(args, remoteCmd...)
 	return exec.Command("ssh", args...), nil
@@ -489,7 +492,7 @@ func EnsureTunnel(base, hubName string, port int) error {
 		"-o", "LogLevel=ERROR",
 		m.VMUser + "@localhost",
 	}
-	cmd := exec.Command("ssh", args...)
+	cmd := exec.Command("ssh", append([]string{"-a"}, args...)...)
 	_ = cmd.Run()
 
 	for i := 0; i < 20; i++ {

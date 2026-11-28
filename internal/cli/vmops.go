@@ -8,6 +8,7 @@ import (
 	"strings"
 	"syscall"
 	"vmgen/internal/sh"
+	"vmgen/internal/space"
 
 	"vmgen/internal/nixenv"
 	"vmgen/internal/prompt"
@@ -240,8 +241,8 @@ func cmdSSH(args []string) error {
 	}
 	nixenv.Ensure()
 	var a []string
-	if m.Hub == "1" && os.Getenv("SSH_AUTH_SOCK") != "" {
-		a = append(a, "-A")
+	if m.Hub == "1" {
+		a = append(a, space.AgentArgs()...)
 	}
 	if m.Hub == "1" && len(args) == 0 {
 		targetDir := hubCwd(base, name)

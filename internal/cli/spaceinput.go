@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -57,6 +58,35 @@ func validateSpaceNew(port, tools, exts, svcs, ports, disp, user string) error {
 	}
 	if user != "" && !usernameRegex.MatchString(user) {
 		return fmt.Errorf("your $USER ('%s') is not a valid Linux user name", user)
+	}
+	return nil
+}
+
+// privateDirs are folders under the home folder that hold keys or credentials.
+var privateDirs = []string{".ssh", ".gnupg", ".aws", ".kube", ".docker", ".config", ".password-store", ".local/share/keyrings"}
+
+// checkProjectFolder refuses a project folder that would hand a space your keys: the home folder (or above),
+// a folder with credentials or the VM folder, anything inside one, or anything that contains one. Symlinks are
+// followed first.
+func checkProjectFolder(home, base, folder string) error {
+	resolve := func(p string) string {
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			return r
+		}
+		return filepath.Clean(p)
+	}
+	h, f := resolve(home), resolve(folder)
+	if underDir(h, f) {
+		return fmt.Errorf("%s contains your whole home folder: pick a project folder", folder)
+	}
+	private := []string{resolve(base)}
+	for _, d := range privateDirs {
+		private = append(private, resolve(filepath.Join(h, d)))
+	}
+	for _, p := range private {
+		if underDir(f, p) || underDir(p, f) {
+			return fmt.Errorf("%s would expose %s to the space: pick another project folder", folder, p)
+		}
 	}
 	return nil
 }

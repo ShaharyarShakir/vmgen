@@ -55,7 +55,7 @@ func ensureMaster(m *registry.Meta, cp string) bool {
 		return true
 	}
 	_ = os.Remove(cp) // a leftover socket of a master that is gone
-	args := []string{"-fN", "-M", "-S", cp, "-o", "ControlPersist=300", "-p", m.Port, "-i", m.KeyPath()}
+	args := []string{"-a", "-fN", "-M", "-S", cp, "-o", "ControlPersist=300", "-p", m.Port, "-i", m.KeyPath()}
 	args = append(args, vmrun.SSHOpts...)
 	args = append(args, "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", target)
 	return exec.Command("ssh", args...).Run() == nil // stdin, stdout and stderr are /dev/null
