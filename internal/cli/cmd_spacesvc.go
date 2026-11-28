@@ -62,7 +62,7 @@ func hubOK(base, hubName, line string) bool {
 
 // spaceRoot runs a script as root inside the space's machine. stream copies the output to the terminal.
 func spaceRoot(base string, sp *space.Space, script string, stream bool) (string, error) {
-	cmd, err := space.HubSudo(base, sp.Hub, false, "machinectl", "shell", "root@"+sp.Machine, "/bin/bash", "-c", script)
+	cmd, err := space.HubSudo(base, sp.Hub, false, space.MachineExec(sp.Machine, "root", script, false)...)
 	if err != nil {
 		return "", err
 	}

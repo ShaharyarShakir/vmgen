@@ -160,7 +160,7 @@ WRAP
 chmod 755 /usr/local/bin/ghostboard
 export PLATFORMIO_CORE_DIR=%[3]s
 if [ ! -x %[3]s/penv/bin/pio ]; then
-  runuser -l %[1]s -c 'export PLATFORMIO_CORE_DIR=%[3]s; curl -fsSL https://raw.githubusercontent.com/platformio/platformio-core-installer/master/get-platformio.py | python3'
+  runuser -l %[1]s -c 'export PLATFORMIO_CORE_DIR=%[3]s; f=$(mktemp) && curl -fsSL -o "$f" https://raw.githubusercontent.com/platformio/platformio-core-installer/master/get-platformio.py && python3 "$f"; s=$?; rm -f "$f"; exit $s'
 fi
 ln -sf %[3]s/penv/bin/pio /usr/local/bin/pio
 ln -sf %[3]s/penv/bin/platformio /usr/local/bin/platformio
@@ -174,7 +174,7 @@ Environment=HOME=/home/%[1]s
 Environment=PLATFORMIO_CORE_DIR=%[3]s
 Environment="PATH=/usr/local/bin:/etc/vmgen/shims:/opt/vmgen-tools/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin"
 WorkingDirectory=/workspace
-ExecStart=/usr/local/bin/ghostboard --project /workspace serve
+ExecStart=/usr/local/bin/ghostboard serve --project /workspace
 Restart=on-failure
 [Install]
 WantedBy=multi-user.target
@@ -186,12 +186,16 @@ systemctl daemon-reload 2>/dev/null || true
 }
 
 // PortScript prints the TCP port the ghostboard service listens on (empty line when it is not up yet). It reads
-// the port from the service's own process, so it does not depend on how Ghostboard picks its port.
+// the port of the service's own process (or a child of it) from /proc, because a minimal space has neither
+// "ss" nor "pgrep", and it does not depend on how Ghostboard picks its port.
 const PortScript = `pid=$(systemctl show -p MainPID --value ghostboard.service 2>/dev/null)
 [ -n "$pid" ] && [ "$pid" != 0 ] || exit 0
-for p in $(pgrep -P "$pid" 2>/dev/null) "$pid"; do
-  ss -ltnpH 2>/dev/null | awk -v p="pid=$p," 'index($0,p){n=split($4,a,":"); print a[n]; exit}'
-done | head -n1
+for p in $(cat /proc/"$pid"/task/*/children 2>/dev/null) "$pid"; do
+  for i in $(ls -l /proc/"$p"/fd 2>/dev/null | sed -n 's/.*socket:\[\([0-9]*\)\]$/\1/p'); do
+    hex=$(awk -v i="$i" '$4=="0A" && $10==i {n=split($2,a,":"); print a[n]; exit}' /proc/net/tcp /proc/net/tcp6 2>/dev/null)
+    if [ -n "$hex" ]; then echo "$((16#$hex))"; exit 0; fi
+  done
+done
 `
 
 // RunScript builds the firmware with PlatformIO, then runs it in Ghostboard (watching the firmware file).

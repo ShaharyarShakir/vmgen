@@ -1,9 +1,11 @@
 package mcu
 
 import (
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -143,30 +145,32 @@ func TestScriptsAreValidBashAndQuoted(t *testing.T) {
 		t.Error(RunScript(""))
 	}
 	s := SetupScript("dev")
-	for _, w := range []string{"/opt/vmgen-tools/ghostboard/current/bin/ghostboard", "PLATFORMIO_CORE_DIR=/var/cache/vmgen/platformio", "ghostboard --project /workspace serve", "WorkingDirectory=/workspace", "User=dev"} {
+	for _, w := range []string{"/opt/vmgen-tools/ghostboard/current/bin/ghostboard", "PLATFORMIO_CORE_DIR=/var/cache/vmgen/platformio", "ghostboard serve --project /workspace", "WorkingDirectory=/workspace", "User=dev"} {
 		if !strings.Contains(s, w) {
 			t.Errorf("setup lacks %q", w)
 		}
 	}
 }
 
-// PortScript against fake systemctl/pgrep/ss: it must find the port of the service's own process (or its child).
+// PortScript against a real listener in a child of the "service" process, with a fake systemctl. It does not
+// prove what systemd reports as MainPID.
 func TestPortScriptFindsThePortOfTheServiceProcess(t *testing.T) {
-	bin := t.TempDir()
-	fake := func(n, body string) {
-		os.WriteFile(filepath.Join(bin, n), []byte("#!/usr/bin/env bash\n"+body+"\n"), 0o755)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
 	}
-	fake("systemctl", `echo ${MAINPID:-0}`)
-	fake("pgrep", `echo 4242`)
-	fake("ss", `printf 'LISTEN 0 511 127.0.0.1:3000 0.0.0.0:* users:(("node",pid=999,fd=20))\nLISTEN 0 511 127.0.0.1:3001 0.0.0.0:* users:(("node",pid=4242,fd=21))\n'`)
+	defer l.Close()
+	want := strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
+	bin := t.TempDir()
+	os.WriteFile(filepath.Join(bin, "systemctl"), []byte("#!/usr/bin/env bash\necho ${MAINPID:-0}\n"), 0o755)
 	run := func(mainpid string) string {
 		c := exec.Command("bash", "-c", PortScript)
-		c.Env = []string{"PATH=" + bin + ":/usr/bin:/bin:/run/current-system/sw/bin", "MAINPID=" + mainpid}
+		c.Env = []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "MAINPID=" + mainpid}
 		out, _ := c.Output()
 		return strings.TrimSpace(string(out))
 	}
-	if got := run("100"); got != "3001" {
-		t.Errorf("a child of the service listens on 3001, got %q (3000 belongs to another process)", got)
+	if got := run(strconv.Itoa(os.Getpid())); got != want {
+		t.Errorf("this process listens on %s, got %q", want, got)
 	}
 	if got := run("0"); got != "" {
 		t.Errorf("not running: %q", got)

@@ -308,9 +308,8 @@ func ExecMachine(base, hubName, machineName string, tty bool, command ...string)
 		for i, a := range command {
 			quotedArgs[i] = sh.Quote(a)
 		}
-		inner := fmt.Sprintf("%scd %s 2>/dev/null; exec \"$@\"", ae, sh.Quote(dir))
-		remoteShellCmd = fmt.Sprintf("%ssudo machinectl shell %s@%s /bin/bash -c %s _ %s",
-			ab, u, machineName, sh.Quote(inner), strings.Join(quotedArgs, " "))
+		inner := fmt.Sprintf("%scd %s 2>/dev/null; exec %s", ae, sh.Quote(dir), strings.Join(quotedArgs, " "))
+		remoteShellCmd = ab + "sudo " + sh.QuoteAll(space.MachineExec(machineName, u, inner, false))
 	} else {
 		dir := cwd
 		if dir == "" {

@@ -459,9 +459,8 @@ func cmdSpaceShell(args []string) error {
 		for i, a := range cmdArgs {
 			quotedArgs[i] = sh.Quote(a)
 		}
-		inner := fmt.Sprintf("[ -d /etc/vmgen/shims ] && export PATH=\"/etc/vmgen/shims:$PATH\"; %scd /workspace 2>/dev/null; exec \"$@\"", ae)
-		remoteShellCmd = fmt.Sprintf("%ssudo machinectl shell %s@%s /bin/bash -lc %s _ %s",
-			ab, u, sp.Machine, sh.Quote(inner), strings.Join(quotedArgs, " "))
+		inner := fmt.Sprintf("[ -d /etc/vmgen/shims ] && export PATH=\"/etc/vmgen/shims:$PATH\"; %scd /workspace 2>/dev/null; exec %s", ae, strings.Join(quotedArgs, " "))
+		remoteShellCmd = ab + "sudo " + sh.QuoteAll(space.MachineExec(sp.Machine, u, inner, true))
 	} else {
 		inner := fmt.Sprintf("%scd /workspace 2>/dev/null || cd ~; Z=$(command -v zsh 2>/dev/null) || Z=/bin/bash; exec \"$Z\" -l", ae)
 		remoteShellCmd = fmt.Sprintf("%ssudo machinectl shell %s@%s /bin/sh -lc %s", ab, u, sp.Machine, sh.Quote(inner))
@@ -474,7 +473,16 @@ func cmdSpaceShell(args []string) error {
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	return exitStatus(cmd.Run())
+}
+
+// exitStatus passes a remote command's exit status on as vmgen's own.
+func exitStatus(err error) error {
+	var ee *exec.ExitError
+	if errors.As(err, &ee) && ee.ExitCode() > 0 {
+		return &ui.Fatal{Code: ee.ExitCode()}
+	}
+	return err
 }
 
 func cmdSpaceRm(args []string) error {
@@ -618,7 +626,7 @@ func cmdSpaceUpgrade(args []string) error {
 	}
 
 	ui.Info("upgrading packages in %s...", spName)
-	cmd, err := space.HubSudo(base, sp.Hub, false, "machinectl", "shell", "root@"+sp.Machine, "/bin/bash", "-c", upCmd)
+	cmd, err := space.HubSudo(base, sp.Hub, false, space.MachineExec(sp.Machine, "root", upCmd, false)...)
 	if err != nil {
 		return ui.Die("%v", err)
 	}
@@ -744,7 +752,7 @@ func cmdSpacePkg(args []string) error {
 	}
 
 	ui.Info("installing %s in %s...", pkgList, spName)
-	cmd, err := space.HubSudo(base, sp.Hub, false, "machinectl", "shell", "root@"+sp.Machine, "/bin/bash", "-c", installCmd)
+	cmd, err := space.HubSudo(base, sp.Hub, false, space.MachineExec(sp.Machine, "root", installCmd, false)...)
 	if err != nil {
 		return ui.Die("%v", err)
 	}
@@ -815,7 +823,7 @@ func cmdSpaceExt(args []string) error {
 
 	for _, x := range exts {
 		cmdStr := fmt.Sprintf("runuser -l %s -c '/home/%s/.local/bin/code-server --install-extension %s'", u, u, x)
-		cmd, err := space.HubSudo(base, sp.Hub, false, "machinectl", "shell", "root@"+sp.Machine, "/bin/bash", "-c", cmdStr)
+		cmd, err := space.HubSudo(base, sp.Hub, false, space.MachineExec(sp.Machine, "root", cmdStr, false)...)
 		if err != nil {
 			return ui.Die("%v", err)
 		}
@@ -1522,6 +1530,9 @@ func cmdSpaceCreate(args []string) error {
 	if kind == "mcu" {
 		if err := mcu.CheckTree(mcu.Dir()); err != nil { // fail before anything is built
 			return ui.Die("%v", err)
+		}
+		if !strings.Contains(" "+tools+" ", " node ") { // Ghostboard runs on Node, with --kind as with --profile
+			tools = strings.TrimSpace(tools + " node")
 		}
 	}
 
