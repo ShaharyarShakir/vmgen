@@ -20,6 +20,7 @@ production**. Report problems to the owner.
 7. ssh connections to VMs do not verify host keys.
 8. `vmgen machine create` machines see your whole home folder by default (`--no-host` opts out).
 9. The web token appears in the process list while `serve --open` or `vmgen app` opens a browser.
+10. VMs and spaces can reach every service on this computer's `127.0.0.1` through QEMU's address `10.0.2.2`.
 
 ## Not audited in the last pass
 Web file manager, labs, containers, k8s, microVMs, cloud-init scripts, and the AI gateway beyond its access check.
