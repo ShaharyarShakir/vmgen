@@ -1264,7 +1264,15 @@ func spaceToolShimsScript(tools string) string {
 				primary = t
 			}
 
-			if b == "cc" || b == "gcc" {
+			if b == "npm" || b == "npx" {
+				// npm's launcher finds node from the path it was called by, so a symlink breaks it
+				sb.WriteString(fmt.Sprintf(`p=$(ls -d /opt/vmgen-tools/installs/%s/*/bin/%s 2>/dev/null | tail -1)
+if [ -f "$p" ]; then
+  printf '#!/bin/sh\nexec "%%s" "$@"\n' "$p" > /etc/vmgen/shims/%s
+  chmod 755 /etc/vmgen/shims/%s
+fi
+`, primary, b, b, b))
+			} else if b == "cc" || b == "gcc" {
 				sb.WriteString("ln -sf clang /etc/vmgen/shims/" + b + "\n")
 			} else if b == "c++" || b == "g++" {
 				sb.WriteString("ln -sf clang++ /etc/vmgen/shims/" + b + "\n")
@@ -1979,6 +1987,11 @@ func findZedBinary() string {
 	return ""
 }
 
+// machineReadyScript waits (up to 30 s) until commands can be run in the machine.
+func machineReadyScript(machine string) string {
+	return "for i in $(seq 60); do sudo systemd-run -q -M " + sh.Quote(machine) + " --pipe --wait true 2>/dev/null && exit 0; sleep 0.5; done; exit 1"
+}
+
 func prepareSpaceSSH(name string, setup bool) error {
 	base := registry.Base()
 	sp, err := space.Load(base, name)
@@ -2089,6 +2102,12 @@ systemctl restart vmgen-sshd.service 2>/dev/null || true
 		runCmd := fmt.Sprintf("sudo systemd-run -M %s --pipe --wait bash -s", sp.Machine)
 		if space.MachineState(base, sp.Hub, sp.Machine) != "running" {
 			runCmd = fmt.Sprintf("sudo systemd-nspawn -q -D /var/lib/machines/%s --pipe bash -s", sp.Machine)
+		}
+		// a machine that was only just started does not take commands yet
+		if strings.HasPrefix(runCmd, "sudo systemd-run") {
+			if wait, err := space.HubSSH(base, sp.Hub, false, machineReadyScript(sp.Machine)); err == nil {
+				_ = wait.Run()
+			}
 		}
 		cmd, err := space.HubSSH(base, sp.Hub, false, runCmd)
 		if err != nil {
