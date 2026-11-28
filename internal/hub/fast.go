@@ -80,10 +80,19 @@ mkdir -p %[1]s
 exec 9>/var/lib/machines/.vmgen/base.lock
 flock 9
 B=%[1]s/%[2]s
-if [ -f "$B/.vmgen-base-ok" ]; then echo VMGEN:BASE=REUSED; exit 0; fi
+# On btrfs a base is a subvolume, so a new machine is a snapshot of it: instant, whatever its size.
+if [ -f "$B/.vmgen-base-ok" ]; then
+  if [ "$(stat -f -c %%T "$B")" = btrfs ] && ! btrfs subvolume show "$B" >/dev/null 2>&1; then
+    # a base from before this: move its files into a subvolume once
+    rm -rf "$B.sub"
+    btrfs subvolume create "$B.sub" >/dev/null && cp -a --reflink=auto "$B/." "$B.sub/" && rm -rf "$B" && mv -T "$B.sub" "$B"
+  fi
+  echo VMGEN:BASE=REUSED; exit 0
+fi
 M="$B.tmp"
 rm -rf "$M" "$B"
 trap 'rm -rf "$M"' EXIT
+if [ "$(stat -f -c %%T %[1]s)" = btrfs ]; then btrfs subvolume create "$M" >/dev/null; fi
 `, BasesDir, key)
 	b.WriteString(nspawnBind)
 	b.WriteString(nspawnBind)
@@ -145,7 +154,7 @@ echo "VMGEN:FS=$(stat -f -c %%T "$B")"
 # failure here can never delete a machine that already existed.
 rm -rf "$T"
 trap 'rm -rf "$T"' EXIT
-cp -a --reflink=auto "$B" "$T"
+if btrfs subvolume show "$B" >/dev/null 2>&1; then btrfs subvolume snapshot "$B" "$T" >/dev/null; else cp -a --reflink=auto "$B" "$T"; fi
 [ ! -e "$M" ] || { echo "machine %[3]s already exists" >&2; exit 1; }
 mv -T "$T" "$M"
 trap 'rm -rf "$M" /var/lib/machines/.vmgen/%[3]s.env /etc/systemd/nspawn/%[3]s.nspawn /etc/systemd/system/systemd-nspawn@%[3]s.service.d' EXIT

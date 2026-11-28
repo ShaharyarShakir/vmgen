@@ -85,8 +85,17 @@ func register(fn command, names ...string) {
 	}
 }
 
+// privateHome keeps other users of this computer out of the VM folder: it holds disk images, whose files are
+// created world-readable, and control sockets.
+func privateHome(base string) {
+	if st, err := os.Stat(base); err == nil && st.IsDir() && st.Mode().Perm()&0o077 != 0 {
+		_ = os.Chmod(base, 0o700)
+	}
+}
+
 // Main runs vmgen and returns the process exit code.
 func Main(args []string) int {
+	privateHome(registry.Base())
 	if len(args) > 0 {
 		switch args[0] {
 		case "--version", "-V", "version":

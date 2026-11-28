@@ -671,13 +671,20 @@ func cmdCreate(args []string) (err error) {
 			fmt.Printf("  cockpit    https://localhost:%s   (login: %s)\n", parts[0], vmuser)
 		}
 	}
-	fmt.Printf("  password   %s", vmpass)
-	if pwGenerated {
-		fmt.Printf("   (generated; also stored in %s/user-data)", vmDir)
-	}
-	fmt.Println()
+	fmt.Println(passwordLine(vmpass, vmDir, pwGenerated, ui.IsTerminal()))
 	fmt.Printf("  manage     vmgen ls | stop %s | start %s | rm %s\n", name, name, name)
 	return nil
+}
+
+// passwordLine shows the password on a terminal only: web jobs and pipes keep their output in logs.
+func passwordLine(pass, vmDir string, generated, terminal bool) string {
+	if !terminal {
+		return fmt.Sprintf("  password   not shown (see %s/user-data)", vmDir)
+	}
+	if generated {
+		return fmt.Sprintf("  password   %s   (generated; also stored in %s/user-data)", pass, vmDir)
+	}
+	return "  password   " + pass
 }
 
 // randPW generates a random 16-character alphanumeric password, matching the bash

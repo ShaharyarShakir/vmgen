@@ -385,6 +385,9 @@ func RemoveMachine(base, hubName, name string) error {
 	// --one-file-system keeps rm out of anything mounted inside the machine (such as your project folder).
 	script := `machinectl terminate "$1" 2>/dev/null || true
 for i in $(seq 1 40); do machinectl show "$1" >/dev/null 2>&1 || break; sleep 0.5; done
+# a machine copied from a base is a subvolume, and booting it can create more inside, which
+# "rm --one-file-system" would skip: delete those as subvolumes first
+btrfs subvolume delete --recursive "/var/lib/machines/$1" >/dev/null 2>&1 || true
 rm -rf --one-file-system "/var/lib/machines/$1" "/var/lib/machines/.vmgen/$1.env" "/etc/systemd/nspawn/$1.nspawn" "/etc/systemd/system/systemd-nspawn@$1.service.d"`
 	c, err := hubSudoFunc(base, hubName, false, "bash", "-c", script, "rm-machine", name)
 	if err != nil {
