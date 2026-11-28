@@ -82,7 +82,7 @@ func cmdServe(args []string) error {
 		return err
 	}
 	srv := web.New(web.Config{Port: port, Token: token, Base: registry.Base(), Bin: self, Version: Version})
-	url := fmt.Sprintf("http://127.0.0.1:%d/", port)
+	url := web.URL(port)
 	if saved {
 		fmt.Printf("vmgen serve: %s   (token: run 'vmgen service url')\n", url)
 	} else {

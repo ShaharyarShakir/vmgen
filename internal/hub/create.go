@@ -17,6 +17,7 @@ import (
 	"vmgen/internal/vmrun"
 )
 
+var portRe = regexp.MustCompile(`^[0-9]{1,5}$`)
 var machineNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,30}$`)
 var envVarRegex = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*=`)
 
@@ -382,7 +383,7 @@ printf '[Service]\nExecStart=\nExecStart=%%s\n' "$line" > /etc/systemd/system/sy
 mkdir -p /etc/systemd/system/systemd-nspawn@.service.d
 cat > /etc/systemd/system/systemd-nspawn@.service.d/vmgen-binds.conf << 'EOF'
 [Service]
-ExecStartPre=-/bin/sh -c 'if [ -f "/etc/systemd/nspawn/%%i.nspawn" ]; then sed -n "s/^Bind\(ReadOnly\)\?=\([^:]*\).*/\2/p" "/etc/systemd/nspawn/%%i.nspawn" | while read -r p; do [ -n "$$$$p" ] && mkdir -p "$$$$p" 2>/dev/null || true; done; chmod 777 /run/vmgen/* 2>/dev/null || true; fi'
+ExecStartPre=-/bin/sh -c 'if [ -f "/etc/systemd/nspawn/%%i.nspawn" ]; then sed -n "s/^Bind\(ReadOnly\)\?=\([^:]*\).*/\2/p" "/etc/systemd/nspawn/%%i.nspawn" | while read -r p; do [ -n "$$$$p" ] && mkdir -p "$$$$p" 2>/dev/null || true; done; fi'
 EOF
 systemctl daemon-reload
 `, name, name)
@@ -391,7 +392,7 @@ systemctl daemon-reload
 mkdir -p /etc/systemd/system/systemd-nspawn@.service.d
 cat > /etc/systemd/system/systemd-nspawn@.service.d/vmgen-binds.conf << 'EOF'
 [Service]
-ExecStartPre=-/bin/sh -c 'if [ -f "/etc/systemd/nspawn/%i.nspawn" ]; then sed -n "s/^Bind\(ReadOnly\)\?=\([^:]*\).*/\2/p" "/etc/systemd/nspawn/%i.nspawn" | while read -r p; do [ -n "$$p" ] && mkdir -p "$$p" 2>/dev/null || true; done; chmod 777 /run/vmgen/* 2>/dev/null || true; fi'
+ExecStartPre=-/bin/sh -c 'if [ -f "/etc/systemd/nspawn/%i.nspawn" ]; then sed -n "s/^Bind\(ReadOnly\)\?=\([^:]*\).*/\2/p" "/etc/systemd/nspawn/%i.nspawn" | while read -r p; do [ -n "$$p" ] && mkdir -p "$$p" 2>/dev/null || true; done; fi'
 EOF
 systemctl daemon-reload
 `

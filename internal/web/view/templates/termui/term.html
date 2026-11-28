@@ -40,6 +40,6 @@
 {{if .Err}}
   <div class="termerr"><div class="note warn">{{icon "alert"}}<span>{{.Err}}</span></div><p><a class="btn" href="{{.Back}}">{{icon "back"}} Back</a></p></div>
 {{else}}
-  <iframe src="http://127.0.0.1:{{.Port}}/" style="width: 100%; height: calc(100vh - 46px); border: 0;" title="terminal"></iframe>
+  <iframe src="http://127.0.0.1:{{.Port}}{{.Path}}/" style="width: 100%; height: calc(100vh - 46px); border: 0;" title="terminal"></iframe>
 {{end}}
 </body></html>{{end}}

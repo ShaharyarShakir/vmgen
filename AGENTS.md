@@ -86,3 +86,12 @@ every question also has a flag.
 Hub scripts, shell quoting, web guard, cache pruning and kernel scripts were audited once
 (AUDIT-PROMPTS.md prompts 1 to 5, except 1b). Hardening lives in: internal/hub, internal/cli/spaceinput.go,
 internal/web/guard.go, internal/web/filemgr/safe.go, internal/cache, internal/kernel.
+
+## Verified on the real host (2026-11-28, NixOS, fedora hub)
+hub create on btrfs; space create/shell/rm with node; base subvolume and snapshot (second space 4.3 s, goal 2-3 s
+not met); no home folder inside a space; ssh-agent opt-in on/off; VM ports on 127.0.0.1 and no quickemu share.
+Private network per space (internal/hub/privnet.*): isolation probes, port forward to a loopback server, redis,
+editor, ssh, hub restart and removal, desktop (vnc), cluster link (with a stand-in API server), autostart/resume,
+mcu new/open and `pio run` on a Ghostboard example. NOT run: `space gui`, `mcu run`, other hub distros.
+Never use `machinectl shell` to run a command whose result matters: it exits 0 regardless (space.MachineExec). Anything that must cross hub and space needs a bridge (spaceBridges).
+Known security gaps: SECURITY.md.

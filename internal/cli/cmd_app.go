@@ -9,6 +9,7 @@ import (
 
 	"vmgen/internal/registry"
 	"vmgen/internal/ui"
+	"vmgen/internal/web"
 )
 
 // vmgen app [--install-desktop]
@@ -30,7 +31,7 @@ func cmdApp(args []string) error {
 	if b, err := os.ReadFile(tokenFile()); err == nil {
 		token = string(b)
 	}
-	url := "http://127.0.0.1:8765/"
+	url := web.URL(8765)
 	if token != "" {
 		url += "?token=" + token
 	}

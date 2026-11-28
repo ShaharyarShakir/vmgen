@@ -11,6 +11,7 @@ import (
 	"vmgen/internal/sh"
 
 	"vmgen/internal/ui"
+	"vmgen/internal/web"
 )
 
 func init() { register(cmdService, "service") }
@@ -178,7 +179,7 @@ func svcURL() (string, error) {
 	if _, err := os.Stat(filepath.Join(svcDir(), svcName)); err != nil {
 		return "", ui.Die("not installed (run: vmgen service install)")
 	}
-	return "http://127.0.0.1:" + svcPort() + "/?token=" + svcToken(), nil
+	return "http://" + web.UIHost + ":" + svcPort() + "/?token=" + svcToken(), nil
 }
 
 func svcInstall(args []string) error {

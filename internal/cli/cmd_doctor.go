@@ -125,7 +125,7 @@ func cmdDoctor(args []string) error {
 				ui.OK("  space %s: running (no browser editor)", sn)
 				continue
 			}
-			if cmd, err := space.HubSSH(base, h, false, fmt.Sprintf("ss -ltn | grep -q ':%d '", sp.PortInt())); err == nil && cmd.Run() == nil {
+			if cmd, err := space.HubSSH(base, h, false, fmt.Sprintf("sudo nsenter --net=/run/netns/vmg-%s ss -ltn | grep -q ':%d '", sp.Machine, sp.PortInt())); err == nil && cmd.Run() == nil {
 				ui.OK("  space %s: editor listening", sn)
 			} else {
 				ui.Warn("  space %s: editor listening  -> vmgen space repair %s", sn, sn)

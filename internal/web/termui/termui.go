@@ -2,6 +2,8 @@
 package termui
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"net/http"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"vmgen/internal/registry"
+	"vmgen/internal/sh"
 	"vmgen/internal/space"
 	"vmgen/internal/tmux"
 	"vmgen/internal/vmrun"
@@ -34,6 +37,7 @@ type handler struct {
 type Page struct {
 	Title       string
 	Port        int
+	Path        string // random, so another page or user cannot find the terminal
 	Err         string
 	Back        string
 	SessionName string
@@ -105,16 +109,17 @@ func (h *handler) command(kind, name string) ([]string, string, string, string) 
 		if err != nil {
 			return nil, "", "No such workspace.", ""
 		}
-		sName := "vmgen-" + name
-		if tmux.IsInstalled() {
-			startDir := sp.Folder
-			if startDir == "" {
-				startDir = "/home/shaharyar/01__git_repos/" + name
-			}
-			return tmux.AttachArgs(sName, startDir), "workspace: " + name, "", sName
-		}
 		if space.MachineState(h.a.Base, sp.Hub, sp.Machine) != "running" {
 			return nil, "", "The workspace is not running. Start it first.", ""
+		}
+		if tmux.IsInstalled() {
+			exe, err := os.Executable()
+			if err != nil {
+				return nil, "", err.Error(), ""
+			}
+			sName := "vmgen-space-" + name
+			// the session runs inside the space, never as a shell on this computer
+			return append(tmux.AttachArgs(sName, ""), sh.Quote(exe)+" space shell "+sh.Quote(name)), "workspace: " + name, "", sName
 		}
 		return []string{"space", "shell", name}, "workspace " + name, "", ""
 
@@ -162,7 +167,9 @@ func backFor(kind, name string) string {
 func (h *handler) serve(w http.ResponseWriter, id, title string, args []string, why, back, sessionName string) {
 	pg := Page{Title: title, Back: back, Err: why, SessionName: sessionName, HasTmux: tmux.IsInstalled() && sessionName != ""}
 	if why == "" {
-		port, err := h.start(id, title, args)
+		path := randomPath()
+		pg.Path = path
+		port, err := h.start(id, title, path, args)
 		if err != nil {
 			pg.Err = err.Error()
 		}
@@ -172,6 +179,21 @@ func (h *handler) serve(w http.ResponseWriter, id, title string, args []string, 
 		pg.Title = "Terminal"
 	}
 	h.a.View.Fragment(w, "termui/term.html", "page", pg)
+}
+
+// ttydArgs: ttyd has no login of its own, so it serves only under an unguessable path and refuses
+// websockets from other origins.
+func ttydArgs(port int, path, theme, title string) []string {
+	return []string{"-i", "127.0.0.1", "-p", fmt.Sprint(port), "-m", "1", "-o", "-W", "-O", "-b", path,
+		"-t", "fontSize=14", "-t", "theme=" + theme, "-t", "titleFixed=" + title}
+}
+
+func randomPath() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return "/" + hex.EncodeToString(b)
 }
 
 func freePort() (int, error) {
@@ -189,7 +211,7 @@ func hasClient(port int) bool {
 }
 
 // start runs ttyd (one client, closes when that client leaves) and waits until it listens.
-func (h *handler) start(id, title string, args []string) (int, error) {
+func (h *handler) start(id, title, path string, args []string) (int, error) {
 	ttyd, err := exec.LookPath("ttyd")
 	if err != nil {
 		return 0, fmt.Errorf("ttyd is not installed. Please symlink or install ttyd")
@@ -208,8 +230,7 @@ func (h *handler) start(id, title string, args []string) (int, error) {
 	}
 	h.mu.Unlock()
 	theme := `{"background":"#000000","foreground":"#d7dae0","cursor":"#d7dae0","selectionBackground":"#2a3550"}`
-	a := []string{"-i", "127.0.0.1", "-p", fmt.Sprint(port), "-m", "1", "-o", "-W",
-		"-t", "fontSize=14", "-t", "theme=" + theme, "-t", "titleFixed=" + title}
+	a := ttydArgs(port, path, theme, title)
 
 	if len(args) > 0 && args[0] == "tmux" {
 		a = append(a, args...)

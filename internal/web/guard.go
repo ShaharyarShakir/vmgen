@@ -4,13 +4,14 @@ import (
 	"crypto/subtle"
 	"fmt"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 	"vmgen/internal/ai"
 	"vmgen/internal/settings"
 )
 
-// guard is the security layer in front of every page. The server only listens on 127.0.0.1, and on top of that:
+// guard is the security layer in front of every page. The server only listens on loopback, and on top of that:
 //   - the Host header must be this server (blocks DNS rebinding),
 //   - every request needs the session token (a cookie set from the ?token= URL, or an Authorization: Bearer header),
 //   - every POST must come from this same origin (blocks other sites making your browser change things),
@@ -24,6 +25,18 @@ type guard struct {
 
 const cookieName = "vmgen_session"
 
+// UIHost is the name the browser uses for the UI. Cookies are not separated by port, so a session cookie set
+// for 127.0.0.1 would also be sent to every program listening there, including servers inside spaces that are
+// forwarded to this computer. Browsers resolve *.localhost to loopback and keep its cookies to itself.
+const UIHost = "vmgen.localhost"
+
+// URL is the address of the UI on a port.
+func URL(port int) string { return fmt.Sprintf("http://%s:%d/", UIHost, port) }
+
+func (g *guard) onUIHost(r *http.Request) bool {
+	return strings.ToLower(r.Host) == fmt.Sprintf("%s:%d", UIHost, g.port)
+}
+
 // isGateway says whether the request is for the AI gateway. The path must already be in its clean form:
 // "/api/v1/ai/../machines" would look like a gateway path here but the mux would send it to the UI.
 func isGateway(r *http.Request) bool {
@@ -35,7 +48,7 @@ func (g *guard) same(a, b string) bool { return subtle.ConstantTimeCompare([]byt
 
 func (g *guard) hostOK(r *http.Request) bool {
 	h := strings.ToLower(r.Host)
-	if h == fmt.Sprintf("127.0.0.1:%d", g.port) || h == fmt.Sprintf("localhost:%d", g.port) {
+	if g.onUIHost(r) || h == fmt.Sprintf("127.0.0.1:%d", g.port) || h == fmt.Sprintf("localhost:%d", g.port) {
 		return true
 	}
 	// The AI gateway is also reached from guest VMs (10.0.2.2, QEMU's address for the host) and containers.
@@ -49,7 +62,7 @@ func (g *guard) hostOK(r *http.Request) bool {
 }
 
 func (g *guard) authed(r *http.Request) bool {
-	if c, err := r.Cookie(cookieName); err == nil && g.same(c.Value, g.token) {
+	if c, err := r.Cookie(cookieName); err == nil && g.onUIHost(r) && g.same(c.Value, g.token) {
 		return true
 	}
 	a := r.Header.Get("Authorization")
@@ -79,14 +92,16 @@ func (g *guard) originOK(r *http.Request) bool {
 	expectedLocal := fmt.Sprintf("http://127.0.0.1:%d", g.port)
 	expectedHost := fmt.Sprintf("http://localhost:%d", g.port)
 
+	expectedUI := fmt.Sprintf("http://%s:%d", UIHost, g.port)
+
 	// 1. Check Origin header first if present.
 	if o := r.Header.Get("Origin"); o != "" {
-		return o == expectedLocal || o == expectedHost // "null" (sandboxed pages, some redirects) is refused too
+		return o == expectedUI || o == expectedLocal || o == expectedHost // "null" (sandboxed pages, some redirects) is refused too
 	}
 
 	// 2. Check Referer header if present.
 	if ref := r.Header.Get("Referer"); ref != "" {
-		if strings.HasPrefix(ref, expectedLocal+"/") || strings.HasPrefix(ref, expectedHost+"/") ||
+		if strings.HasPrefix(ref, expectedUI+"/") || ref == expectedUI || strings.HasPrefix(ref, expectedLocal+"/") || strings.HasPrefix(ref, expectedHost+"/") ||
 			ref == expectedLocal || ref == expectedHost {
 			return true
 		}
@@ -117,9 +132,16 @@ func (g *guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "bad token", http.StatusForbidden)
 			return
 		}
+		if !g.onUIHost(r) { // the cookie is only ever set for the UI's own name
+			http.Redirect(w, r, URL(g.port)+"?token="+url.QueryEscape(g.token), http.StatusSeeOther)
+			return
+		}
 		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: g.token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 31536000})
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
+	}
+	if _, err := r.Cookie(cookieName); err == nil && !g.onUIHost(r) { // set by an older vmgen: drop it
+		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1})
 	}
 	if !g.authed(r) {
 		http.Error(w, "Not signed in. Open the URL printed by 'vmgen serve' or 'vmgen service url' (it carries the token).", http.StatusUnauthorized)

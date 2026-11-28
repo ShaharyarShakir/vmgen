@@ -14,7 +14,7 @@ vmgen ls --json | info NAME --json   # stable machine-readable output, no secret
 vmgen create ... --script setup.sh --env KEY=VALUE    vmgen provision NAME script.sh
 vmgen plan | apply [-f vmgen.toml] [--prune] [--replace]    vmgen export > vmgen.toml    vmgen resize NAME --ram 8G
 vmgen forward add|ls|rm NAME HOST:GUEST [--restart]    # open ports after creation
-vmgen serve                  # web UI + API + terminals on http://127.0.0.1:8765
+vmgen serve                  # web UI + API + terminals on http://vmgen.localhost:8765
 vmgen releases               vmgen --help
 ```
 
@@ -121,7 +121,7 @@ Per-VM **Logs** (live, filterable, pausable): the QEMU/quickemu output, each vir
 
 
 The web UI has four pages: Machines (tiles, filter, kind badges, create form with an image picker), Images, Declarative, and a per-VM Console
-(a VNC client in the browser, for installers and for VMs without ssh). `vmgen serve` prints a URL like `http://127.0.0.1:8765/?token=...`; open it once (the token is traded for a cookie).
+(a VNC client in the browser, for installers and for VMs without ssh). `vmgen serve` prints a URL like `http://vmgen.localhost:8765/?token=...`; open it once (the token is traded for a cookie, set only for that name: cookies on `127.0.0.1` would also reach every program listening there, including servers forwarded from spaces).
 You get the machine list (live), start / stop / delete, a create form, a jobs panel with the CLI output, and a
 per-VM detail pages, and terminals that open in their own browser tab. **Detail page** (click a machine's name): overview and clone, live metrics (QEMU CPU and memory from the host's `/proc`,
 guest load/memory/disk/uptime over ssh, sparklines while the page is open), port forwards (add/remove), shared folders
@@ -219,15 +219,15 @@ guest's listening ports every 2 s and forwards new ones to `127.0.0.1` on the sa
     vmgen machine enter dev                  # shell inside the machine (wakes the hub if it was idle-stopped)
     vmgen machine ls [--json] | start | stop | rm -y | run NAME -- cmd     (--hub NAME if you have several hubs)
 
-Machines share the hub's network, so a server in any machine shows up on `localhost` through auto port forwarding.
+Machines made with `vmgen machine create` share the hub's network, so a server in one shows up on `localhost` through auto port forwarding. Spaces do not: see "What a space can see".
 The data disk keeps the machines when the hub is rebuilt.
 
-**Your files, your account (like nsl).** `hub create` shares your `$HOME` live over virtiofs at `/mnt/host` in the hub (no uid mapping)
+**Your files, your account (like nsl).** This is about `vmgen machine`, not spaces: a space sees only its project folder. `hub create` shares your `$HOME` live over virtiofs at `/mnt/host` in the hub (no uid mapping)
 and every machine binds it. Machines get your username, uid and gid, so files made inside belong to you on the host, and
 `vmgen machine enter dev` / `machine run dev -- cmd` start in the matching folder when you run them from inside `$HOME`
 (`~/code/app` on the host is `/mnt/host/code/app` in the machine). Opt out with `--no-host` on `hub create` or `machine create`.
 Note that machines can read and write all of `$HOME` (including `~/.ssh`); for software you don't trust use a separate hub made with `--no-host`.
-**Git and ssh keys.** Private keys are never copied into the VM. `vmgen ssh HUB` (and the generated ssh-config, so VS Code too) forwards your host ssh-agent (`ForwardAgent`), and `machine enter/run` binds that agent into the machine, so `git clone git@github.com:...` works with the keys your host agent holds (`ssh-add -l` on the host must list them). Your host git `user.name` and `user.email` are copied (as text) into a new hub's and machine's `~/.gitconfig`. Agent forwarding lets root in the VM use your agent while you are connected: do not use it with software you don't trust.
+**Git and ssh keys.** Private keys are never copied into the VM, and your ssh-agent is **not** forwarded unless you ask: run one command with `VMGEN_FORWARD_AGENT=1` (for example `VMGEN_FORWARD_AGENT=1 vmgen machine enter dev`), or for a space use `vmgen space git NAME agent on`. The generated ssh-config no longer sets `ForwardAgent` (run `vmgen ssh-config --write` once to update yours). Your host git `user.name` and `user.email` are copied (as text) into a new hub's and machine's `~/.gitconfig`. While forwarded, root in the VM can use your keys.
 
 The hub user also gets your gid as its primary group at creation (virtiofsd runs without root and cannot write as a group your host user lacks); on an older hub run `sudo usermod -g $(stat -c %g /mnt/host) dev` and log in again. This assumes your host uid is 1000 (the hub user's uid); other uids are not handled yet.
 
@@ -368,7 +368,7 @@ vmgen space ls | start | stop | shell | rm -y | tools
 - Packages come from the machine's own package manager (dnf, pacman or apt), so they are current. Toolchain presets (`-t node python go rust cc java`) map to the right packages per distro; they are detected from files such as `package.json` or `go.mod`.
 - The recipe is written into the folder as `.vmgen-space.toml` (`[space] distro, tools, packages, extensions`); `vmgen space create FOLDER` on another machine rebuilds the same environment.
 - The web UI has a **Spaces** page: browse your folders, tick toolchains, add packages, and open VS Code in a new tab. The editor listens on `127.0.0.1:8800+` only (reached through an ssh tunnel to the hub), without a password: it is your machine only.
-- Spaces need a hub with systemd 230 or newer, so their machines can share the hub's network namespace (systemd 259+ uses the `.nspawn` setting; older versions get a small `systemd-nspawn@` unit override). This is what makes the editor's `127.0.0.1` reachable on the hub. Spaces created by an older vmgen are repaired automatically the next time they start.
+- Spaces need a systemd hub with `nft` and `systemd-socket-proxyd` (Fedora hubs have both). Only a Fedora 45 hub has been tried.
 - Machines made with `vmgen machine create` get `-B HOSTDIR:/path` to mount any folder under your home.
 - **Zed** (`vmgen space zed NAME`) edits the same `/workspace` over ssh, next to VS Code (both can be open). Zed has no browser mode, so the first run installs an ssh server in the space's machine, listening on the hub's `127.0.0.1:2900+` only, with key login only (your hub key); it is remembered (`sshport=`) and restored by `space rebuild`. A `Host space-NAME` entry is added to `~/.ssh/vmgen.conf` (it asks once to set up the Include line), and Zed opens `ssh://space-NAME/workspace`. The command is found as `zeditor`, `zed-editor` or `zed`; override with `VMGEN_ZED`. `--print` shows the address without starting Zed, `--setup` redoes the ssh server. Zed downloads its own small server into the machine on first connect, so the machine needs internet.
 
@@ -378,11 +378,19 @@ vmgen space ls | start | stop | shell | rm -y | tools
 - **Extensions marketplace** searches open-vsx.org (the marketplace code-server uses); **Add to new space** fills the form, **Install in** adds an extension to an existing space. CLI: `vmgen space ext add NAME ms-python.python`.
 - Machines run with `PrivateUsers=no`, so your user id is the same inside and a shared folder is writable (existing machines are repaired on their next start).
 
+### What a space can see
+
+A space gets its project folder at `/workspace`, the shared tool store (read-only) and the shared package cache. It does not get your home folder, and vmgen refuses a project folder that is your home, or contains or is inside `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.kube`, `~/.docker`, `~/.config`, the keyrings or the VM folder. Spaces made earlier lose the home bind the next time they start.
+
+Each space has its own network. It reaches the internet and DNS, but not the hub, other spaces, this computer (`10.0.2.2`) or your LAN and tailnet. Only these ports cross, between loopback addresses, so programs keep using `127.0.0.1`: the editor, ssh, the desktop and the ports you add reach the space; its databases and a linked cluster's API are reachable from inside it. A server on any other port is **not** forwarded: `vmgen space ports NAME add PORT`. Two spaces cannot forward the same port number at once. Spaces made earlier switch to their own network the next time they start.
+
+A space is still **not** a security boundary against hostile code: it runs without a user namespace and the hub can read and write your home folder. VM ports listen on `127.0.0.1` only. See SECURITY.md.
+
 ### Spaces as a full workstation
 
 ```
 vmgen space create ~/work/api -t node,git,aws,kube --services postgres,redis --ports 3000 --display vnc --autostart
-vmgen space git api [status|identity|token|token-rm]   # git push, see below
+vmgen space git api [status|token|token-rm|agent on]  # git push, see below
 vmgen space svc api add|rm|ls|start|stop|logs ...      # postgres mysql redis mongo minio rabbitmq mailpit nats
 vmgen space ports api [add 3000 | rm 3000 | ls --json]
 vmgen space display api on|off|url                     # a desktop in a browser tab for GUI apps
@@ -392,9 +400,9 @@ vmgen space rebuild api -y | repair api | resume | autostart api on|off
 vmgen doctor [--fix]                                   # host, hubs, spaces, k3s switches
 ```
 
-- **git push**: while a space runs, your ssh-agent (`SSH_AUTH_SOCK`, or the usual agent sockets under `$XDG_RUNTIME_DIR`) is forwarded into the hub over the existing ssh connection and bound into the machine at `/run/vmgen/agent.sock`; the editor and every terminal get `SSH_AUTH_SOCK` pointing at it. No private key is stored anywhere. Your global git name/email is copied in once. For https remotes: `vmgen space git NAME token` stores a token inside the machine only (`~/.git-credentials`; the `git` toolchain adds `gh`). The agent socket is world-writable inside the hub (a single-user VM) so the machine's user can reach it.
+- **git push** (opt-in): `vmgen space git NAME agent on` forwards your ssh-agent (`SSH_AUTH_SOCK`, or the usual agent sockets under `$XDG_RUNTIME_DIR`) into that space while it runs, bound at `/run/vmgen/agent.sock` and readable only by your user; `agent off` closes it. Anything in the space can use your keys while it is on. No private key is stored anywhere. Your global git name/email is copied in once. For https remotes: `vmgen space git NAME token` stores a token inside the machine only (`~/.git-credentials`; the `git` toolchain adds `gh`).
 - **Services** run as containers in the hub (podman; set `services_engine=docker` in Settings for docker), each with its own data folder per space under `/var/lib/machines/.vmgen/svc/` and a free port on the hub (a second space with postgres gets 5433, so they never clash). The variables (`DATABASE_URL`, `REDIS_URL`, `PGHOST`...) are written to `/etc/vmgen-space.env`, loaded by the editor and by login shells.
-- **Ports**: the ports in `ports = [3000]`, the services and the desktop are forwarded to the same port on this computer when the space starts. The panel lists what is listening and which machine owns each port (machines share the hub's network).
+- **Ports**: the ports in `ports = [3000]`, the services and the desktop are forwarded to the same port on this computer when the space starts. A server inside the space may listen on its own `127.0.0.1`; it does not need `0.0.0.0`.
 - **Desktop**: Xvfb + openbox + x11vnc + noVNC inside the machine (about 150 MB), `DISPLAY` is set for every program. Wayland/X11 pass-through from your real desktop is not done (the hub is a VM).
 - **Toolchains** now also include `git` (GitHub CLI), `aws` (AWS CLI v2), `kube` (kubectl + helm), `terraform`, `embedded` (arm-none-eabi gcc, avr gcc, OpenOCD, gdb-multiarch, stlink, dfu-util, picocom, qemu-system-arm, PlatformIO) and `systems` (clang, lld, lldb, gdb, valgrind, strace, cmake, ninja, nasm). **Virtual boards (no hardware needed):** `embedded` has QEMU (`qemu-system-arm -M mps2-an385 -kernel app.elf -nographic`, also `lm3s6965evb`, `netduinoplus2`, `microbit`, `stm32vldiscovery`), `renode` installs Renode (simulated STM32, nRF52, Pico, RISC-V boards; `renode` / `renode-test`), `avr` adds gcc-avr, avrdude and simavr (simavr is not in Arch's repositories), `zephyr` adds `west`, cmake, ninja, dtc, the ARM toolchain (`ZEPHYR_TOOLCHAIN_VARIANT=gnuarmemb`) and QEMU for the `qemu_cortex_m3` and `native_sim` targets (run `west init` and `west update` in your project). Renode is downloaded from builds.renode.io when the space is built. USB devices of the real hardware are not passed through to the hub yet.
 - **Recipe**: `.vmgen-space.toml` also takes `services = ["postgres"]`, `ports = [3000]`, `display = "vnc"`, `autostart = true`. In `vmgen.toml` use `[space.NAME]` (`folder`, `distro`, `tools`, `packages`, `extensions`, `services`, `ports`, `display`, `autostart`): `plan`/`apply` create missing spaces and add missing packages, extensions, services and ports (nothing is removed), `export` writes them.

@@ -30,7 +30,7 @@ func TestStartRunsTtydOnLoopbackWithTheCommand(t *testing.T) {
 	}
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 	h := &handler{proc: map[string]*exec.Cmd{}}
-	port, err := h.start("vm/a", "a", []string{"ssh", "a"})
+	port, err := h.start("vm/a", "a", "/secret", []string{"ssh", "a"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,13 +40,13 @@ func TestStartRunsTtydOnLoopbackWithTheCommand(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	b, _ := os.ReadFile(fake + ".args")
 	a := string(b)
-	for _, want := range []string{"-i\n127.0.0.1", "-m\n1", "-o", "titleFixed=a", "\nssh\na"} {
+	for _, want := range []string{"-i\n127.0.0.1", "-m\n1", "-o", "-O", "-b\n/secret", "titleFixed=a", "\nssh\na"} {
 		if !strings.Contains(a, want) {
 			t.Errorf("ttyd args lack %q:\n%s", want, a)
 		}
 	}
 	// a second terminal for the same thing replaces the first
-	if _, err := h.start("vm/a", "a", []string{"ssh", "a"}); err != nil {
+	if _, err := h.start("vm/a", "a", "/secret", []string{"ssh", "a"}); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range h.proc {
@@ -57,7 +57,7 @@ func TestStartRunsTtydOnLoopbackWithTheCommand(t *testing.T) {
 func TestStartWithoutTtydExplainsWhat(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	h := &handler{proc: map[string]*exec.Cmd{}}
-	if _, err := h.start("vm/a", "a", nil); err == nil || !strings.Contains(err.Error(), "ttyd is not installed") {
+	if _, err := h.start("vm/a", "a", "/secret", nil); err == nil || !strings.Contains(err.Error(), "ttyd is not installed") {
 		t.Fatalf("got %v", err)
 	}
 }

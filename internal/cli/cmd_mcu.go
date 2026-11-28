@@ -128,7 +128,12 @@ func mcuOpen(base string, sp *space.Space) error {
 		return ui.Die("Ghostboard did not start in %s (look: vmgen space shell %s, then: journalctl -u ghostboard)", sp.Name, sp.Name)
 	}
 	n, _ := strconv.Atoi(port)
-	// the space shares the hub's network, so its 127.0.0.1:PORT is the hub's: the usual forward carries it
+	// bridge the space's 127.0.0.1:PORT to the hub's, then the usual forward carries it to this computer
+	if script, err := hub.BridgeScript(sp.Machine, []hub.Bridge{{Port: n}}); err == nil {
+		if out, err := hubSudoRun(base, sp.Hub, "bash", "-c", script); err != nil || strings.Contains(out, "VMGEN:BUSY") {
+			return ui.Die("port %d of %s could not be bridged: %s", n, sp.Name, out)
+		}
+	}
 	if registry.Listening(n) {
 		ui.Info("port %d is already open on this computer; using it", n)
 	} else if err := space.EnsureTunnel(base, sp.Hub, n); err != nil {
@@ -152,7 +157,7 @@ func mcuRun(base string, sp *space.Space, env string) error {
 		return err
 	}
 	ui.Info("building with PlatformIO, then running in Ghostboard (Ctrl-C stops the run)")
-	cmd, err := space.HubSudo(base, sp.Hub, true, "machinectl", "shell", spaceUser()+"@"+sp.Machine, "/bin/bash", "-lc", mcu.RunScript(env))
+	cmd, err := space.HubSudo(base, sp.Hub, true, space.MachineExec(sp.Machine, spaceUser(), mcu.RunScript(env), true)...)
 	if err != nil {
 		return err
 	}

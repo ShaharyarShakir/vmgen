@@ -202,12 +202,15 @@ func startSpace(sp *space.Space) (string, error) {
 	}
 
 	// Ensure /run/vmgen/NAME exists in hub
-	cmd, err := space.HubSudo(base, sp.Hub, false, "sh", "-c", fmt.Sprintf("mkdir -p /run/vmgen/%s && chmod 777 /run/vmgen/%s", sp.Name, sp.Name))
+	cmd, err := space.HubSudo(base, sp.Hub, false, "sh", "-c", space.RunDirScript(sp.Name))
 	if err == nil {
 		_ = cmd.Run()
 	}
 
 	// Start container
+	if err := hub.PrepareSpace(base, sp.Hub, sp.Machine); err != nil {
+		return "", ui.Die("%v", err)
+	}
 	cmd, err = space.HubSudo(base, sp.Hub, false, "machinectl", "start", sp.Machine)
 	if err == nil {
 		_ = cmd.Run()
@@ -215,11 +218,6 @@ func startSpace(sp *space.Space) (string, error) {
 
 	if !sp.HasEditor() {
 		// no browser editor in this space: nothing to wait for or to forward (VS Code and Zed use ssh)
-		for _, pStr := range strings.Fields(sp.Ports) {
-			if p, e := strconv.Atoi(pStr); e == nil {
-				_ = space.EnsureTunnel(base, sp.Hub, p)
-			}
-		}
 		spaceStartExtras(base, sp)
 		return "", nil
 	}
@@ -227,7 +225,7 @@ func startSpace(sp *space.Space) (string, error) {
 	// Wait up to 90 s for the editor port inside the hub. One remote loop that looks twice a second:
 	// no ssh connection per check, and the editor is noticed within half a second of coming up.
 	ready := false
-	if checkCmd, err := space.HubSSH(base, sp.Hub, false, waitPortScript(sp.Port, 180)); err == nil {
+	if checkCmd, err := space.HubSSH(base, sp.Hub, false, waitPortScript(sp.Machine, sp.Port, 180)); err == nil {
 		ready = checkCmd.Run() == nil
 	}
 
@@ -238,13 +236,6 @@ func startSpace(sp *space.Space) (string, error) {
 	// Tunnel editor port to host
 	if err := space.EnsureTunnel(base, sp.Hub, sp.PortInt()); err != nil {
 		return "", ui.Die("%v", err)
-	}
-
-	// Forward any extra ports
-	for _, pStr := range strings.Fields(sp.Ports) {
-		if p, e := strconv.Atoi(pStr); e == nil {
-			_ = space.EnsureTunnel(base, sp.Hub, p)
-		}
 	}
 
 	spaceStartExtras(base, sp)
@@ -444,6 +435,7 @@ func cmdSpaceShell(args []string) error {
 	if err := hub.WaitMachine(base, sp.Hub, sp.Machine); err != nil {
 		return ui.Die("%v", err)
 	}
+	spaceBridgesUp(base, sp) // the machine may only just have started
 
 	u := hub.MachineUser(base, sp.Hub, sp.Machine)
 	if u == "" {
@@ -453,7 +445,10 @@ func cmdSpaceShell(args []string) error {
 		}
 	}
 
-	ab := fmt.Sprintf(`if [ -S "$SSH_AUTH_SOCK" ]; then sudo machinectl bind --mkdir %s "$SSH_AUTH_SOCK" /run/vmgen-agent.sock >/dev/null 2>&1; fi; `, sp.Machine)
+	ab := ""
+	if space.AgentForwardWanted() {
+		ab = fmt.Sprintf(`if [ -S "$SSH_AUTH_SOCK" ]; then sudo machinectl bind --mkdir %s "$SSH_AUTH_SOCK" /run/vmgen-agent.sock >/dev/null 2>&1; fi; `, sp.Machine)
+	}
 	ensureShims := fmt.Sprintf(`sudo machinectl shell root@%s /bin/sh -c %s >/dev/null 2>&1; `, sp.Machine, sh.Quote(fmt.Sprintf(`if [ ! -d /etc/vmgen/shims ] || [ ! -f /etc/profile.d/vmgen-space.sh ]; then %s; fi`, spaceToolShimsScript(sp.Tools))))
 	ab += ensureShims
 	ae := `[ -S /run/vmgen-agent.sock ] && export SSH_AUTH_SOCK=/run/vmgen-agent.sock; `
@@ -464,9 +459,8 @@ func cmdSpaceShell(args []string) error {
 		for i, a := range cmdArgs {
 			quotedArgs[i] = sh.Quote(a)
 		}
-		inner := fmt.Sprintf("[ -d /etc/vmgen/shims ] && export PATH=\"/etc/vmgen/shims:$PATH\"; %scd /workspace 2>/dev/null; exec \"$@\"", ae)
-		remoteShellCmd = fmt.Sprintf("%ssudo machinectl shell %s@%s /bin/bash -lc %s _ %s",
-			ab, u, sp.Machine, sh.Quote(inner), strings.Join(quotedArgs, " "))
+		inner := fmt.Sprintf("[ -d /etc/vmgen/shims ] && export PATH=\"/etc/vmgen/shims:$PATH\"; %scd /workspace 2>/dev/null; exec %s", ae, strings.Join(quotedArgs, " "))
+		remoteShellCmd = ab + "sudo " + sh.QuoteAll(space.MachineExec(sp.Machine, u, inner, true))
 	} else {
 		inner := fmt.Sprintf("%scd /workspace 2>/dev/null || cd ~; Z=$(command -v zsh 2>/dev/null) || Z=/bin/bash; exec \"$Z\" -l", ae)
 		remoteShellCmd = fmt.Sprintf("%ssudo machinectl shell %s@%s /bin/sh -lc %s", ab, u, sp.Machine, sh.Quote(inner))
@@ -479,7 +473,16 @@ func cmdSpaceShell(args []string) error {
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	return exitStatus(cmd.Run())
+}
+
+// exitStatus passes a remote command's exit status on as vmgen's own.
+func exitStatus(err error) error {
+	var ee *exec.ExitError
+	if errors.As(err, &ee) && ee.ExitCode() > 0 {
+		return &ui.Fatal{Code: ee.ExitCode()}
+	}
+	return err
 }
 
 func cmdSpaceRm(args []string) error {
@@ -570,7 +573,11 @@ func cmdSpaceRm(args []string) error {
 		if c, e := space.HubSudo(base, sp.Hub, false, "rm", "-rf", "/run/vmgen/"+sp.Name); e == nil && spaceNameOK(sp.Name) {
 			_ = c.Run()
 		}
-		space.StopTunnels(sp.PortInt(), sp.Ports)
+		gone := sp.Ports + " " + sp.SSHPort + " " + sp.DPort
+		for _, p := range space.SvcPairs(sp) {
+			gone += " " + p[1]
+		}
+		space.StopTunnels(sp.PortInt(), gone)
 		folder := sp.Folder
 		if err := sp.Remove(base); err != nil {
 			ui.Warn("failed to remove space %s: %v", spName, err)
@@ -619,7 +626,7 @@ func cmdSpaceUpgrade(args []string) error {
 	}
 
 	ui.Info("upgrading packages in %s...", spName)
-	cmd, err := space.HubSudo(base, sp.Hub, false, "machinectl", "shell", "root@"+sp.Machine, "/bin/bash", "-c", upCmd)
+	cmd, err := space.HubSudo(base, sp.Hub, false, space.MachineExec(sp.Machine, "root", upCmd, false)...)
 	if err != nil {
 		return ui.Die("%v", err)
 	}
@@ -655,7 +662,7 @@ func cmdSpaceEditor(args []string) error {
 	switch mode {
 	case "off":
 		_, _ = spaceRoot(base, sp, "systemctl disable --now code-server.service 2>/dev/null; true", false)
-		space.StopTunnels(sp.PortInt(), "")
+		spaceBridgeDown(base, sp, sp.PortInt())
 		sp.Editor = ""
 		if err := sp.Save(base); err != nil {
 			return ui.Die("%v", err)
@@ -687,6 +694,8 @@ func cmdSpaceEditor(args []string) error {
 	if err := sp.Save(base); err != nil {
 		return ui.Die("%v", err)
 	}
+	spaceBridgesUp(base, sp)
+	spaceForwardOne(base, sp, sp.PortInt())
 	ui.OK("the browser editor is on in %s: vmgen space open %s", spName, spName)
 	return nil
 }
@@ -743,7 +752,7 @@ func cmdSpacePkg(args []string) error {
 	}
 
 	ui.Info("installing %s in %s...", pkgList, spName)
-	cmd, err := space.HubSudo(base, sp.Hub, false, "machinectl", "shell", "root@"+sp.Machine, "/bin/bash", "-c", installCmd)
+	cmd, err := space.HubSudo(base, sp.Hub, false, space.MachineExec(sp.Machine, "root", installCmd, false)...)
 	if err != nil {
 		return ui.Die("%v", err)
 	}
@@ -814,7 +823,7 @@ func cmdSpaceExt(args []string) error {
 
 	for _, x := range exts {
 		cmdStr := fmt.Sprintf("runuser -l %s -c '/home/%s/.local/bin/code-server --install-extension %s'", u, u, x)
-		cmd, err := space.HubSudo(base, sp.Hub, false, "machinectl", "shell", "root@"+sp.Machine, "/bin/bash", "-c", cmdStr)
+		cmd, err := space.HubSudo(base, sp.Hub, false, space.MachineExec(sp.Machine, "root", cmdStr, false)...)
 		if err != nil {
 			return ui.Die("%v", err)
 		}
@@ -904,6 +913,7 @@ func cmdSpacePorts(args []string) error {
 			sp.Ports = strings.Join(cur, " ")
 			_ = sp.Save(base)
 		}
+		spaceBridgesUp(base, sp)
 		_ = space.EnsureTunnel(base, sp.Hub, p)
 		ui.OK("port %d of %s is forwarded: http://127.0.0.1:%d/", p, spName, p)
 		return nil
@@ -920,6 +930,9 @@ func cmdSpacePorts(args []string) error {
 		}
 		sp.Ports = strings.Join(cur, " ")
 		_ = sp.Save(base)
+		if n, err := strconv.Atoi(pStr); err == nil {
+			spaceBridgeDown(base, sp, n)
+		}
 		ui.OK("port %s no longer kept for %s", pStr, spName)
 		return nil
 	default:
@@ -1487,6 +1500,11 @@ func cmdSpaceCreate(args []string) error {
 	}
 
 	base := registry.Base()
+	if !baseOnly {
+		if err := checkProjectFolder(home, base, mountFolder); err != nil {
+			return ui.Die("%v", err)
+		}
+	}
 	if existing := space.ByFolder(base, mountFolder); existing != nil && !baseOnly {
 		return ui.Die("space '%s' already exists for folder %s (enter: vmgen space enter %s, open: vmgen space open %s)", existing.Name, existing.Folder, existing.Name, existing.Name)
 	}
@@ -1512,6 +1530,9 @@ func cmdSpaceCreate(args []string) error {
 	if kind == "mcu" {
 		if err := mcu.CheckTree(mcu.Dir()); err != nil { // fail before anything is built
 			return ui.Die("%v", err)
+		}
+		if !strings.Contains(" "+tools+" ", " node ") { // Ghostboard runs on Node, with --kind as with --profile
+			tools = strings.TrimSpace(tools + " node")
 		}
 	}
 
@@ -1692,7 +1713,7 @@ func cmdSpaceCreate(args []string) error {
 	}
 	_ = tmpScript.Close()
 
-	cmd, _ := space.HubSudo(base, resolvedHub, false, "sh", "-c", fmt.Sprintf("mkdir -p /run/vmgen/%s && chmod 777 /run/vmgen/%s", name, name))
+	cmd, _ := space.HubSudo(base, resolvedHub, false, "sh", "-c", space.RunDirScript(name))
 	if cmd != nil {
 		_ = cmd.Run()
 	}
@@ -1737,6 +1758,7 @@ func cmdSpaceCreate(args []string) error {
 	}
 
 	createOpts := hub.CreateOpts{
+		NoHost:     true, // a space sees its project folder, never the rest of your home
 		Hub:        resolvedHub,
 		Distro:     distro,
 		User:       u,
@@ -2053,6 +2075,7 @@ systemctl restart vmgen-sshd.service 2>/dev/null || true
 	}
 
 	_, _ = sshconf.Write(base, wakeScript())
+	spaceBridgesUp(base, sp)
 	return space.EnsureTunnel(base, sp.Hub, spPort)
 }
 
@@ -2153,11 +2176,11 @@ const CruxInstallScript = `command -v crux >/dev/null 2>&1 || [ -x "$HOME/.local
 
 // waitPortScript is a remote loop that succeeds as soon as something listens on the port, and fails after
 // tries checks (0.5 s apart). The port is a number: it is validated, never pasted as free text.
-func waitPortScript(port string, tries int) string {
+func waitPortScript(machine, port string, tries int) string {
 	if !spacePortRe.MatchString(port) {
 		return "exit 1"
 	}
-	return fmt.Sprintf("for i in $(seq 1 %d); do ss -ltn | grep -q ':%s ' && exit 0; sleep 0.5; done; exit 1", tries, port)
+	return fmt.Sprintf("for i in $(seq 1 %d); do sudo nsenter --net=/run/netns/vmg-%s ss -ltn | grep -q ':%s ' && exit 0; sleep 0.5; done; exit 1", tries, machine, port)
 }
 
 func mustLoadSpace(base, name string) *space.Space {

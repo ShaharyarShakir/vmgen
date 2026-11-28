@@ -48,3 +48,12 @@ func PkgList(s string) bool {
 
 // ExtID reports whether s is an editor extension id like ms-python.python (not starting with "-").
 func ExtID(s string) bool { return extWordRe.MatchString(s) }
+
+// QuoteAll quotes each word and joins them with spaces.
+func QuoteAll(words []string) string {
+	q := make([]string, len(words))
+	for i, w := range words {
+		q[i] = Quote(w)
+	}
+	return strings.Join(q, " ")
+}
