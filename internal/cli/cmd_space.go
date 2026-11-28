@@ -187,6 +187,11 @@ func cmdSpaceLs(args []string) error {
 	return nil
 }
 
+// machineThereScript prints "no" only when the machine's tree is certainly missing.
+func machineThereScript(machine string) string {
+	return "test -d " + sh.Quote("/var/lib/machines/"+machine) + " && echo yes || echo no"
+}
+
 func startSpace(sp *space.Space) (string, error) {
 	base := registry.Base()
 
@@ -202,6 +207,13 @@ func startSpace(sp *space.Space) (string, error) {
 		}
 	}
 
+	// A record can outlive its machine (the hub was rebuilt). Check before anything writes config for it.
+	if check, err := space.HubSudo(base, sp.Hub, false, "sh", "-c", machineThereScript(sp.Machine)); err == nil {
+		if out, _ := check.Output(); strings.TrimSpace(string(out)) == "no" {
+			return "", ui.Die("%s has no machine on %s (was the hub rebuilt?). Your folder is untouched; recreate it: vmgen space rm %s, then vmgen space new %s -n %s", sp.Name, sp.Hub, sp.Name, sh.Quote(sp.Folder), sp.Name)
+		}
+	}
+
 	// Ensure /run/vmgen/NAME exists in hub
 	cmd, err := space.HubSudo(base, sp.Hub, false, "sh", "-c", space.RunDirScript(sp.Name))
 	if err == nil {
@@ -214,7 +226,11 @@ func startSpace(sp *space.Space) (string, error) {
 	}
 	cmd, err = space.HubSudo(base, sp.Hub, false, "machinectl", "start", sp.Machine)
 	if err == nil {
-		_ = cmd.Run()
+		cmd.Stderr = os.Stderr
+		err = cmd.Run()
+	}
+	if err != nil {
+		return "", ui.Die("the machine of %s did not start: %v", sp.Name, err)
 	}
 
 	if !sp.HasEditor() {

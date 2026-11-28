@@ -140,12 +140,23 @@ func WaitSSH(m *registry.Meta) bool {
 	return false
 }
 
+// dropStaleShares unmounts what an earlier share list mounted and the current one does not have: at boot the
+// guest still follows its old fstab lines. The guest shell may be zsh, where "path" is not a free name.
+func dropStaleShares(fstab string, shares []registry.Share) string {
+	keep := []string{"''"}
+	for _, s := range shares {
+		keep = append(keep, sh.Quote(s.Tag+" "+s.GuestPath))
+	}
+	return `awk '/# vmgen-share$/{print $1" "$2}' ` + sh.Quote(fstab) + ` | while read -r tag mp; do case "$tag $mp" in ` +
+		strings.Join(keep, "|") + `) ;; *) sudo umount -l "$mp" </dev/null 2>/dev/null || true ;; esac; done; `
+}
+
 // ShareMount writes the guest's fstab lines for the shares and mounts them (with no shares it just removes the old lines).
 func ShareMount(base string, m *registry.Meta) {
 	if m.VMUser == "" {
 		return
 	}
-	script := `sudo sed -i "/# vmgen-share$/d" /etc/fstab; `
+	script := dropStaleShares("/etc/fstab", registry.Shares(base, m.Name)) + `sudo sed -i "/# vmgen-share$/d" /etc/fstab; sudo systemctl daemon-reload; `
 	n := 0
 	hasTools := false
 	hasCache := false
