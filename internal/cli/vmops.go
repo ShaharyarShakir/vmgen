@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"vmgen/internal/hub"
 	"vmgen/internal/sh"
 	"vmgen/internal/space"
 
@@ -245,7 +246,7 @@ func cmdSSH(args []string) error {
 		a = append(a, space.AgentArgs()...)
 	}
 	if m.Hub == "1" && len(args) == 0 {
-		targetDir := hubCwd(base, name)
+		targetDir := hub.HubCwd(base, name)
 		if targetDir != "" {
 			a = append(a, "-t", "-p", m.Port, "-i", m.KeyPath())
 			a = append(a, vmrun.SSHOpts...)
@@ -259,26 +260,6 @@ func cmdSSH(args []string) error {
 	a = append(a, m.VMUser+"@localhost")
 	a = append(a, args...)
 	return runnerExec("ssh", a)
-}
-
-func hubCwd(base, name string) string {
-	for _, s := range registry.Shares(base, name) {
-		if s.Tag == "host" {
-			pwd, err := os.Getwd()
-			if err != nil {
-				return ""
-			}
-			home, err := os.UserHomeDir()
-			if err != nil || home == "" {
-				return ""
-			}
-			if pwd == home || strings.HasPrefix(pwd, strings.TrimSuffix(home, "/")+"/") {
-				return "/mnt/host" + strings.TrimPrefix(pwd, home)
-			}
-			return ""
-		}
-	}
-	return ""
 }
 
 func runnerExec(name string, args []string) error {

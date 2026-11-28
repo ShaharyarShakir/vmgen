@@ -25,7 +25,7 @@
       <div class="field"><label class="fl" for="hb-cpus">CPUs</label><input id="hb-cpus" name="cpus" placeholder="4" inputmode="numeric"></div>
       <div class="field"><label class="fl" for="hb-size">Disk</label><input id="hb-size" name="size" placeholder="20G"></div>
       <div class="field"><label class="fl" for="hb-data">Machine storage</label><input id="hb-data" name="data" placeholder="60G"><span class="help">Space for the machines inside.</span></div>
-      <div class="field wide"><label class="check"><input type="checkbox" name="shared" value="1" checked>Share my home folder with the hub</label></div>
+      <div class="field wide"><label class="fl" for="hb-projects">Project folder the hub may see</label><input id="hb-projects" name="projects" placeholder="/home/you/code"><span class="help">Full path. Empty: none of your folders.</span></div>
     </div></div>
     <div class="dfoot"><button class="btn" type="button" data-close>Cancel</button><button class="btn pri" type="submit">Create hub</button></div>
   </form>
@@ -67,7 +67,7 @@
   <div class="cardbody"><dl class="kv">
     <dt>Image</dt><dd>{{.Image}}</dd>
     <dt>Resources</dt><dd>{{.CPUs}} CPU · {{.RAM}}{{if .DataDisk}} · {{.DataDisk}} for machines{{end}}</dd>
-    <dt>Home folder</dt><dd>{{if .HostMounted}}shared{{else}}<span class="faint">not shared</span>{{end}}</dd>
+    <dt>Your folders</dt><dd>{{if .HostMounted}}shared{{else}}<span class="faint">not shared</span>{{end}}</dd>
   </dl></div>
   <div class="tblwrap"><table class="tbl">
     <thead><tr><th>Machine</th><th>State</th><th>Image</th><th class="r">Actions</th></tr></thead>

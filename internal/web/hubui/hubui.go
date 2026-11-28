@@ -3,6 +3,7 @@ package hubui
 
 import (
 	"net/http"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -60,11 +61,8 @@ func getHubsOverview(base string) HubsOverview {
 			runningHubs++
 		}
 		hasHost := false
-		for _, s := range registry.Shares(base, h) {
-			if s.Tag == "host" {
-				hasHost = true
-				break
-			}
+		if len(hub.HostShares(registry.Shares(base, h))) > 0 {
+			hasHost = true
 		}
 		machs, _ := hub.MachineList(base, h)
 		totalMachines += len(machs)
@@ -195,8 +193,12 @@ func (h *handler) createHub(w http.ResponseWriter, r *http.Request) {
 			args = append(args, kv[0], kv[1])
 		}
 	}
-	if f("shared") == "" { // the checkbox is off: do not share the home folder
-		args = append(args, "--no-host")
+	if dir := strings.TrimSpace(f("projects")); dir != "" {
+		if !filepath.IsAbs(dir) || strings.ContainsAny(dir, "\x00\n\r") {
+			h.a.Fail(w, "Project folder: a full path such as /home/you/code.")
+			return
+		}
+		args = append(args, "--projects", dir)
 	}
 	h.done(w, "create hub "+name, name, args...)
 }

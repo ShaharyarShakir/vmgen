@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -1641,6 +1642,16 @@ func cmdSpaceCreate(args []string) error {
 	resolvedHub, err := hub.PickHub(base, targetHub)
 	if err != nil {
 		return err
+	}
+
+	if !baseOnly {
+		shares := registry.Shares(base, resolvedHub)
+		if _, ok := hub.HubPath(shares, mountFolder); !ok {
+			return ui.Die("hub %s does not see %s. Share a folder that holds it (name every folder you want):  vmgen hub projects %s DIR... --restart", resolvedHub, mountFolder, resolvedHub)
+		}
+		if home, _ := os.UserHomeDir(); slices.ContainsFunc(hub.HostShares(shares), func(s registry.Share) bool { return s.HostPath == home }) {
+			ui.Warn("hub %s still sees your whole home folder; narrow it:  vmgen hub projects %s DIR... --restart", resolvedHub, resolvedHub)
+		}
 	}
 
 	if port == "" {

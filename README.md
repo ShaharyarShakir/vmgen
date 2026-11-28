@@ -222,16 +222,22 @@ guest's listening ports every 2 s and forwards new ones to `127.0.0.1` on the sa
 Machines made with `vmgen machine create` share the hub's network, so a server in one shows up on `localhost` through auto port forwarding. Spaces do not: see "What a space can see".
 The data disk keeps the machines when the hub is rebuilt.
 
-**Your files, your account (like nsl).** This is about `vmgen machine`, not spaces: a space sees only its project folder. `hub create` shares your `$HOME` live over virtiofs at `/mnt/host` in the hub (no uid mapping)
-and every machine binds it. Machines get your username, uid and gid, so files made inside belong to you on the host, and
-`vmgen machine enter dev` / `machine run dev -- cmd` start in the matching folder when you run them from inside `$HOME`
-(`~/code/app` on the host is `/mnt/host/code/app` in the machine). Opt out with `--no-host` on `hub create` or `machine create`.
-Note that machines can read and write all of `$HOME` (including `~/.ssh`); for software you don't trust use a separate hub made with `--no-host`.
+**Your files, your account (like nsl).** A hub sees none of your folders unless you name them:
+
+    vmgen hub create --projects ~/code            # --projects may be repeated
+    vmgen hub projects hub ~/code ~/work --restart  # replace the list on an existing hub
+    vmgen hub projects                            # show it
+
+Each folder is shared live over virtiofs at `/mnt/host/<path below home>` (no uid mapping): `~/code/app` is
+`/mnt/host/code/app`. The home folder itself and hidden folders are refused. `space new` needs its folder to be in this
+list; the space sees only that folder. A `vmgen machine` sees every listed folder (opt out with `machine create --no-host`),
+gets your username, uid and gid, and `machine enter` / `machine run` start in the matching folder.
+After changing the list, spaces whose folder is no longer in it do not start.
 **Git and ssh keys.** Private keys are never copied into the VM, and your ssh-agent is **not** forwarded unless you ask: run one command with `VMGEN_FORWARD_AGENT=1` (for example `VMGEN_FORWARD_AGENT=1 vmgen machine enter dev`), or for a space use `vmgen space git NAME agent on`. The generated ssh-config no longer sets `ForwardAgent` (run `vmgen ssh-config --write` once to update yours). Your host git `user.name` and `user.email` are copied (as text) into a new hub's and machine's `~/.gitconfig`. While forwarded, root in the VM can use your keys.
 
 The hub user also gets your gid as its primary group at creation (virtiofsd runs without root and cannot write as a group your host user lacks); on an older hub run `sudo usermod -g $(stat -c %g /mnt/host) dev` and log in again. This assumes your host uid is 1000 (the hub user's uid); other uids are not handled yet.
 
-Hubs made before this change need `vmgen share add HUB ~ /mnt/host --tag host --raw --restart`, and machines made before it have to be re-created. Not covered yet: the web UI and declarative file for machines, Wayland apps.
+Hubs made earlier share your whole `$HOME` until you run `vmgen hub projects`. Not covered yet: the web UI and declarative file for machines, Wayland apps.
 
 ## Declarative VMs (`plan` / `apply`)
 

@@ -22,7 +22,7 @@ func home(t *testing.T) string {
 func TestPlanBindsNormal(t *testing.T) {
 	h := home(t)
 	conf, mk, err := planBinds(h, CreateOpts{Binds: []string{h + "/proj:/workspace"}, HubBinds: []string{"/run/vmgen/a:/run/vmgen"}}, true,
-		[]registry.Share{{Tag: "vmgen-tools"}, {Tag: "vmgen-cache"}, {Tag: "other"}})
+		append(wholeHome(h), registry.Share{Tag: "vmgen-tools"}, registry.Share{Tag: "vmgen-cache"}, registry.Share{Tag: "other"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func TestPlanBindsNormal(t *testing.T) {
 	if !strings.Contains(mk, `mkdir -p "$M/mnt/host"`) || !strings.Contains(mk, `mkdir -p "$M"'/workspace'`) {
 		t.Errorf("mkdirs: %s", mk)
 	}
-	if _, _, err := planBinds(h, CreateOpts{NoHost: true}, true, nil); err != nil {
+	if _, _, err := planBinds(h, CreateOpts{NoHost: true}, true, wholeHome(h)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -56,16 +56,16 @@ func TestPlanBindsRefusesEscapes(t *testing.T) {
 		h + "/proj",
 	}
 	for _, b := range bad {
-		if _, _, err := planBinds(h, CreateOpts{Binds: []string{b}}, false, nil); err == nil {
+		if _, _, err := planBinds(h, CreateOpts{Binds: []string{b}}, false, wholeHome(h)); err == nil {
 			t.Errorf("accepted %q", b)
 		}
 	}
 	for _, hb := range []string{"/a", "a:/b", "/a:b", "/a:/b\nBind=/:/x", "/a\n:/b"} {
-		if _, _, err := planBinds(h, CreateOpts{HubBinds: []string{hb}}, false, nil); err == nil {
+		if _, _, err := planBinds(h, CreateOpts{HubBinds: []string{hb}}, false, wholeHome(h)); err == nil {
 			t.Errorf("hub bind accepted %q", hb)
 		}
 	}
-	if _, _, err := planBinds("", CreateOpts{}, false, nil); err == nil {
+	if _, _, err := planBinds("", CreateOpts{}, false, wholeHome(h)); err == nil {
 		t.Error("an unknown home must be an error")
 	}
 }
@@ -73,7 +73,7 @@ func TestPlanBindsRefusesEscapes(t *testing.T) {
 func TestPlanBindsHostileDestinationStaysInertInShell(t *testing.T) {
 	h := home(t)
 	evil := `/w"$(touch /tmp/vmgen-pwned-binds)'x y`
-	conf, mk, err := planBinds(h, CreateOpts{Binds: []string{h + "/proj:" + evil}}, false, nil)
+	conf, mk, err := planBinds(h, CreateOpts{Binds: []string{h + "/proj:" + evil}}, false, wholeHome(h))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestPlanBindsHostileDestinationStaysInertInShell(t *testing.T) {
 func TestPlanBindsColonsAreEscaped(t *testing.T) {
 	h := home(t)
 	os.MkdirAll(filepath.Join(h, "a:b"), 0o755)
-	conf, _, err := planBinds(h, CreateOpts{Binds: []string{h + "/a:b:/in:side"}}, false, nil)
+	conf, _, err := planBinds(h, CreateOpts{Binds: []string{h + "/a:b:/in:side"}}, false, wholeHome(h))
 	// "a" + ":" splits at the first colon: source is h/a (missing), so this is refused, not mis-parsed
 	if err == nil {
 		t.Fatalf("ambiguous bind accepted: %s", conf)

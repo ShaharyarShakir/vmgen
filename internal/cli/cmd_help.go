@@ -46,7 +46,8 @@ usage: vmgen                        menu when VMs exist (else the create wizard)
        vmgen eject [NAME]            after an ISO install finishes: detach the installer so the VM boots from its disk
        vmgen idle [NAME MINUTES|off]  stop VMs nobody uses after N minutes; ssh/push/web UI start them again   (idle check | watch)
        vmgen autoforward [NAME on|off | run NAME]   forward ports the VM starts listening on (auto, like VS Code)
-       vmgen hub create [NAME]       one shared VM that runs many light machines (nspawn containers), like WSL
+       vmgen hub create [NAME] [--projects DIR]...   one shared VM that runs many light machines (nspawn containers), like WSL
+       vmgen hub projects [HUB] [DIR...] [--restart]  show or replace the only folders of yours the hub sees
        vmgen machine create|ls|distros|start|stop|rm|enter|run NAME   machines in the hub (Ubuntu 22.04-26.04, Fedora, Debian; cheap, no VM each)
        vmgen box create|ls|enter|run|stop|rm|export NAME   distrobox environments (share your home, display and ssh agent with the host)
        vmgen container run|ls|start|stop|rm|logs|exec NAME   plain podman/docker containers, published on 127.0.0.1 only
