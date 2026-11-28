@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestKeys(t *testing.T) {
@@ -47,5 +48,24 @@ func TestScrubHidesSecrets(t *testing.T) {
 	}
 	if Scrub("abc", "") != "abc" || Scrub("a b", "a") != "a b" {
 		t.Error("short or empty secrets must not mangle text")
+	}
+}
+
+func TestRunKeyExpires(t *testing.T) {
+	base := t.TempDir()
+	k, err := NewRunKey(base, "run-1", time.Hour)
+	if err != nil || !ValidKey(base, k) {
+		t.Fatal(k, err)
+	}
+	for _, when := range []string{time.Now().Add(-time.Second).UTC().Format(time.RFC3339), "garbage"} {
+		if err := changeKeys(base, func(l []KeyInfo) ([]KeyInfo, error) { l[0].Expires = when; return l, nil }); err != nil {
+			t.Fatal(err)
+		}
+		if ValidKey(base, k) {
+			t.Fatalf("key with expiry %q accepted", when)
+		}
+	}
+	if _, err := NewRunKey(base, "run-2", 0); err == nil {
+		t.Fatal("run key without a lifetime")
 	}
 }

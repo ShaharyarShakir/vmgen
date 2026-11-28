@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -24,6 +25,7 @@ type KeyInfo struct {
 	Hash    string `json:"hash"` // sha256 of the key
 	Label   string `json:"label"`
 	Created string `json:"created"`
+	Expires string `json:"expires,omitempty"` // RFC 3339; empty: until revoked
 }
 
 // KeyPrefix starts every gateway key, so it is easy to recognise.
@@ -48,11 +50,57 @@ func saveKeys(base string, l []KeyInfo) error {
 		return err
 	}
 	b, _ := json.MarshalIndent(l, "", "  ")
-	return os.WriteFile(keyFile(base), b, 0o600)
+	// replace the file in one step: the gateway reads it on every request
+	tmp, err := os.CreateTemp(filepath.Dir(keyFile(base)), "keys-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(b)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), keyFile(base))
+}
+
+// changeKeys rewrites the list under a lock that also holds across processes (the CLI and the web server both
+// write it; without the lock a revoked key could come back).
+func changeKeys(base string, change func([]KeyInfo) ([]KeyInfo, error)) error {
+	keyMu.Lock()
+	defer keyMu.Unlock()
+	if err := os.MkdirAll(filepath.Dir(keyFile(base)), 0o700); err != nil {
+		return err
+	}
+	lock, err := os.OpenFile(keyFile(base)+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		return err
+	}
+	l, err := change(loadKeys(base))
+	if err != nil {
+		return err
+	}
+	return saveKeys(base, l)
 }
 
 // NewKey makes a key for label. The key is returned once and cannot be read back later.
-func NewKey(base, label string) (string, error) {
+func NewKey(base, label string) (string, error) { return newKey(base, label, time.Time{}) }
+
+// NewRunKey makes a key that stops working after ttl, even if nothing revokes it (a crashed agent run).
+func NewRunKey(base, label string, ttl time.Duration) (string, error) {
+	if ttl <= 0 {
+		return "", errors.New("a run key needs a lifetime")
+	}
+	return newKey(base, label, time.Now().Add(ttl))
+}
+
+func newKey(base, label string, expires time.Time) (string, error) {
 	label = strings.TrimSpace(label)
 	if label == "" || len(label) > 60 {
 		return "", errors.New("give the key a short label, like 'dev-vm' (up to 60 characters)")
@@ -63,10 +111,20 @@ func NewKey(base, label string) (string, error) {
 	}
 	key := KeyPrefix + hex.EncodeToString(buf)
 	h := hashKey(key)
-	keyMu.Lock()
-	defer keyMu.Unlock()
-	l := append(loadKeys(base), KeyInfo{ID: h[:8], Hash: h, Label: label, Created: time.Now().Format("2006-01-02 15:04")})
-	return key, saveKeys(base, l)
+	info := KeyInfo{ID: h[:8], Hash: h, Label: label, Created: time.Now().Format("2006-01-02 15:04")}
+	if !expires.IsZero() {
+		info.Expires = expires.UTC().Format(time.RFC3339)
+	}
+	return key, changeKeys(base, func(l []KeyInfo) ([]KeyInfo, error) { return append(l, info), nil })
+}
+
+// expired is true for a key past its time, and for one whose time cannot be read.
+func (k KeyInfo) expired(now time.Time) bool {
+	if k.Expires == "" {
+		return false
+	}
+	t, err := time.Parse(time.RFC3339, k.Expires)
+	return err != nil || !now.Before(t)
 }
 
 // ValidKey reports whether key is an active gateway key.
@@ -77,7 +135,7 @@ func ValidKey(base, key string) bool {
 	h := hashKey(key)
 	ok := false
 	for _, k := range loadKeys(base) {
-		if subtle.ConstantTimeCompare([]byte(k.Hash), []byte(h)) == 1 {
+		if subtle.ConstantTimeCompare([]byte(k.Hash), []byte(h)) == 1 && !k.expired(time.Now()) {
 			ok = true
 		}
 	}
@@ -93,17 +151,16 @@ func Keys(base string) []KeyInfo {
 
 // RevokeKey removes the key with this ID.
 func RevokeKey(base, id string) error {
-	keyMu.Lock()
-	defer keyMu.Unlock()
-	l := loadKeys(base)
-	var out []KeyInfo
-	for _, k := range l {
-		if k.ID != id {
-			out = append(out, k)
+	return changeKeys(base, func(l []KeyInfo) ([]KeyInfo, error) {
+		var out []KeyInfo
+		for _, k := range l {
+			if k.ID != id {
+				out = append(out, k)
+			}
 		}
-	}
-	if len(out) == len(l) {
-		return errors.New("no such key")
-	}
-	return saveKeys(base, out)
+		if len(out) == len(l) {
+			return nil, errors.New("no such key")
+		}
+		return out, nil
+	})
 }
