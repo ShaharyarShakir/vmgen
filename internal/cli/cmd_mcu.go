@@ -157,7 +157,7 @@ func mcuRun(base string, sp *space.Space, env string) error {
 		return err
 	}
 	ui.Info("building with PlatformIO, then running in Ghostboard (Ctrl-C stops the run)")
-	cmd, err := space.HubSudo(base, sp.Hub, true, "machinectl", "shell", spaceUser()+"@"+sp.Machine, "/bin/bash", "-lc", mcu.RunScript(env))
+	cmd, err := space.HubSudo(base, sp.Hub, true, space.MachineExec(sp.Machine, spaceUser(), mcu.RunScript(env), true)...)
 	if err != nil {
 		return err
 	}

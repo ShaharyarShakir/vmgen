@@ -41,6 +41,9 @@ func Names(base string) []string {
 
 // Exists reports whether a VM with this name is registered.
 func Exists(base, name string) bool {
+	if name == "" || strings.ContainsAny(name, "/\\\x00") || strings.HasPrefix(name, ".") {
+		return false // a name from a web address must not walk out of the VM folder
+	}
 	_, err := os.Stat(filepath.Join(base, name+".meta"))
 	return err == nil
 }
