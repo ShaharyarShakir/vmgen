@@ -218,6 +218,11 @@ func WaitMachine(base, hubName, machineName string) error {
 		return fmt.Errorf("no machine '%s' in %s (see: vmgen machine ls)", machineName, hubName)
 	}
 
+	if strings.HasPrefix(machineName, "sp-") { // a space never starts without its private network
+		if err := PrepareSpace(base, hubName, machineName); err != nil {
+			return err
+		}
+	}
 	EnsureMachineBinds(base, hubName, machineName)
 
 	u := MachineUser(base, hubName, machineName)
@@ -327,6 +332,9 @@ func ExecMachine(base, hubName, machineName string, tty bool, command ...string)
 
 // ShareNet updates the machine's configuration in the hub to join the host network namespace.
 func ShareNet(base, hubName, machineName string) error {
+	if strings.HasPrefix(machineName, "sp-") {
+		return PrepareSpace(base, hubName, machineName)
+	}
 	nspawnPath := fmt.Sprintf("/etc/systemd/nspawn/%s.nspawn", machineName)
 	checkCmd, err := space.HubSSH(base, hubName, false, "sudo", "grep", "-qx", "NamespacePath=/proc/1/ns/net", nspawnPath)
 	if err == nil && checkCmd.Run() == nil {
@@ -385,6 +393,13 @@ func RemoveMachine(base, hubName, name string) error {
 	// --one-file-system keeps rm out of anything mounted inside the machine (such as your project folder).
 	script := `machinectl terminate "$1" 2>/dev/null || true
 for i in $(seq 1 40); do machinectl show "$1" >/dev/null 2>&1 || break; sleep 0.5; done
+systemctl stop "vmgen-net@$1.service" 2>/dev/null || true
+for s in /run/systemd/system/vmgen-in-*.socket /run/systemd/system/vmgen-out-"$1"-*.socket; do
+  [ "$(head -n1 "$s" 2>/dev/null)" = "# $1" ] || continue
+  systemctl stop "$(basename "$s")" 2>/dev/null || true
+  rm -f "$s" "${s%.socket}.service"
+done
+rm -f "/var/lib/machines/.vmgen/net/$1"
 # a machine copied from a base is a subvolume, and booting it can create more inside, which
 # "rm --one-file-system" would skip: delete those as subvolumes first
 btrfs subvolume delete --recursive "/var/lib/machines/$1" >/dev/null 2>&1 || true

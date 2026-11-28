@@ -57,14 +57,14 @@ func TestQuoteHostileSpaceNames(t *testing.T) {
 }
 
 func TestWaitPortScript(t *testing.T) {
-	s := waitPortScript("8800", 180)
+	s := waitPortScript("sp-a", "8800", 180)
 	if !strings.Contains(s, "seq 1 180") || !strings.Contains(s, "grep -q ':8800 '") {
 		t.Fatal(s)
 	}
 	if out, err := exec.Command("bash", "-n", "-c", s).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
-	if waitPortScript("80;id", 3) != "exit 1" || waitPortScript("", 3) != "exit 1" {
+	if waitPortScript("sp-a", "80;id", 3) != "exit 1" || waitPortScript("sp-a", "", 3) != "exit 1" {
 		t.Fatal("a bad port must never reach the script")
 	}
 }

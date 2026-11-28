@@ -17,6 +17,7 @@ import (
 	"vmgen/internal/vmrun"
 )
 
+var portRe = regexp.MustCompile(`^[0-9]{1,5}$`)
 var machineNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,30}$`)
 var envVarRegex = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*=`)
 

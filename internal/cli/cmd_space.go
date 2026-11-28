@@ -208,7 +208,7 @@ func startSpace(sp *space.Space) (string, error) {
 	}
 
 	// Start container
-	if err := hub.DropHomeBind(base, sp.Hub, sp.Machine); err != nil {
+	if err := hub.PrepareSpace(base, sp.Hub, sp.Machine); err != nil {
 		return "", ui.Die("%v", err)
 	}
 	cmd, err = space.HubSudo(base, sp.Hub, false, "machinectl", "start", sp.Machine)
@@ -218,11 +218,6 @@ func startSpace(sp *space.Space) (string, error) {
 
 	if !sp.HasEditor() {
 		// no browser editor in this space: nothing to wait for or to forward (VS Code and Zed use ssh)
-		for _, pStr := range strings.Fields(sp.Ports) {
-			if p, e := strconv.Atoi(pStr); e == nil {
-				_ = space.EnsureTunnel(base, sp.Hub, p)
-			}
-		}
 		spaceStartExtras(base, sp)
 		return "", nil
 	}
@@ -230,7 +225,7 @@ func startSpace(sp *space.Space) (string, error) {
 	// Wait up to 90 s for the editor port inside the hub. One remote loop that looks twice a second:
 	// no ssh connection per check, and the editor is noticed within half a second of coming up.
 	ready := false
-	if checkCmd, err := space.HubSSH(base, sp.Hub, false, waitPortScript(sp.Port, 180)); err == nil {
+	if checkCmd, err := space.HubSSH(base, sp.Hub, false, waitPortScript(sp.Machine, sp.Port, 180)); err == nil {
 		ready = checkCmd.Run() == nil
 	}
 
@@ -241,13 +236,6 @@ func startSpace(sp *space.Space) (string, error) {
 	// Tunnel editor port to host
 	if err := space.EnsureTunnel(base, sp.Hub, sp.PortInt()); err != nil {
 		return "", ui.Die("%v", err)
-	}
-
-	// Forward any extra ports
-	for _, pStr := range strings.Fields(sp.Ports) {
-		if p, e := strconv.Atoi(pStr); e == nil {
-			_ = space.EnsureTunnel(base, sp.Hub, p)
-		}
 	}
 
 	spaceStartExtras(base, sp)
@@ -444,12 +432,10 @@ func cmdSpaceShell(args []string) error {
 	if space.MachineState(base, sp.Hub, sp.Machine) != "running" {
 		ui.Info("starting %s...", spName)
 	}
-	if err := hub.DropHomeBind(base, sp.Hub, sp.Machine); err != nil {
-		return ui.Die("%v", err)
-	}
 	if err := hub.WaitMachine(base, sp.Hub, sp.Machine); err != nil {
 		return ui.Die("%v", err)
 	}
+	spaceBridgesUp(base, sp) // the machine may only just have started
 
 	u := hub.MachineUser(base, sp.Hub, sp.Machine)
 	if u == "" {
@@ -579,7 +565,11 @@ func cmdSpaceRm(args []string) error {
 		if c, e := space.HubSudo(base, sp.Hub, false, "rm", "-rf", "/run/vmgen/"+sp.Name); e == nil && spaceNameOK(sp.Name) {
 			_ = c.Run()
 		}
-		space.StopTunnels(sp.PortInt(), sp.Ports)
+		gone := sp.Ports + " " + sp.SSHPort + " " + sp.DPort
+		for _, p := range space.SvcPairs(sp) {
+			gone += " " + p[1]
+		}
+		space.StopTunnels(sp.PortInt(), gone)
 		folder := sp.Folder
 		if err := sp.Remove(base); err != nil {
 			ui.Warn("failed to remove space %s: %v", spName, err)
@@ -913,6 +903,7 @@ func cmdSpacePorts(args []string) error {
 			sp.Ports = strings.Join(cur, " ")
 			_ = sp.Save(base)
 		}
+		spaceBridgesUp(base, sp)
 		_ = space.EnsureTunnel(base, sp.Hub, p)
 		ui.OK("port %d of %s is forwarded: http://127.0.0.1:%d/", p, spName, p)
 		return nil
@@ -929,6 +920,12 @@ func cmdSpacePorts(args []string) error {
 		}
 		sp.Ports = strings.Join(cur, " ")
 		_ = sp.Save(base)
+		if n, err := strconv.Atoi(pStr); err == nil {
+			if script, err := hub.StopInBridgeScript(sp.Machine, n); err == nil {
+				_, _ = hubSudoRun(base, sp.Hub, "bash", "-c", script)
+				space.StopTunnels(n, "")
+			}
+		}
 		ui.OK("port %s no longer kept for %s", pStr, spName)
 		return nil
 	default:
@@ -2068,6 +2065,7 @@ systemctl restart vmgen-sshd.service 2>/dev/null || true
 	}
 
 	_, _ = sshconf.Write(base, wakeScript())
+	spaceBridgesUp(base, sp)
 	return space.EnsureTunnel(base, sp.Hub, spPort)
 }
 
@@ -2168,11 +2166,11 @@ const CruxInstallScript = `command -v crux >/dev/null 2>&1 || [ -x "$HOME/.local
 
 // waitPortScript is a remote loop that succeeds as soon as something listens on the port, and fails after
 // tries checks (0.5 s apart). The port is a number: it is validated, never pasted as free text.
-func waitPortScript(port string, tries int) string {
+func waitPortScript(machine, port string, tries int) string {
 	if !spacePortRe.MatchString(port) {
 		return "exit 1"
 	}
-	return fmt.Sprintf("for i in $(seq 1 %d); do ss -ltn | grep -q ':%s ' && exit 0; sleep 0.5; done; exit 1", tries, port)
+	return fmt.Sprintf("for i in $(seq 1 %d); do sudo nsenter --net=/run/netns/vmg-%s ss -ltn | grep -q ':%s ' && exit 0; sleep 0.5; done; exit 1", tries, machine, port)
 }
 
 func mustLoadSpace(base, name string) *space.Space {

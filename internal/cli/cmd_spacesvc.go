@@ -138,8 +138,67 @@ func spaceForwardOne(base string, sp *space.Space, port int) {
 	}
 }
 
+// spaceBridges lists the ports that cross between the hub and the space's private network.
+func spaceBridges(sp *space.Space) []hub.Bridge {
+	var out []hub.Bridge
+	seen := map[int]bool{}
+	port := func(s string) int {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 1 || n > 65535 {
+			return 0
+		}
+		return n
+	}
+	add := func(b hub.Bridge) {
+		if b.Port > 0 && !seen[b.Port] {
+			seen[b.Port] = true
+			out = append(out, b)
+		}
+	}
+	// services and a linked cluster are reached from inside the space
+	for _, p := range space.SvcPairs(sp) {
+		add(hub.Bridge{Port: port(p[1]), Out: true})
+		if d, ok := space.SvcLookup(p[0]); ok {
+			add(hub.Bridge{Port: d.XPort, Out: true})
+		}
+	}
+	if n := port(sp.KubePort); n > 0 {
+		add(hub.Bridge{Port: n, Out: true, Target: fmt.Sprintf("10.0.2.2:%d", n)})
+	}
+	if sp.HasEditor() {
+		add(hub.Bridge{Port: port(sp.Port)})
+	}
+	add(hub.Bridge{Port: port(sp.SSHPort)})
+	for _, w := range strings.Fields(sp.Ports) {
+		add(hub.Bridge{Port: port(w)})
+	}
+	if sp.Display == "vnc" {
+		add(hub.Bridge{Port: port(sp.DPort)})
+	}
+	return out
+}
+
+func spaceBridgesUp(base string, sp *space.Space) {
+	script, err := hub.BridgeScript(sp.Machine, spaceBridges(sp))
+	if err != nil {
+		ui.Warn("%v", err)
+		return
+	}
+	out, err := hubRun(base, sp.Hub, "echo "+b64(script)+" | base64 -d | sudo bash")
+	if err != nil {
+		ui.Warn("could not connect the ports of %s: %s", sp.Name, out)
+		return
+	}
+	for _, l := range strings.Split(out, "\n") {
+		if p, ok := strings.CutPrefix(strings.TrimSpace(l), "VMGEN:BUSY="); ok {
+			ui.Warn("port %s is already used by something else in the hub: %s is not connected on it", p, sp.Name)
+		}
+	}
+}
+
 // SpaceForwardAll forwards the declared ports, the services' ports and the desktop to this computer.
 func SpaceForwardAll(base string, sp *space.Space) {
+	spaceBridgesUp(base, sp)
 	for _, w := range strings.Fields(sp.Ports) {
 		if p, err := strconv.Atoi(w); err == nil {
 			spaceForwardOne(base, sp, p)
@@ -389,6 +448,7 @@ func SpaceSvcAdd(base string, sp *space.Space, svc string) error {
 		svcForget(base, sp, svc)
 		return err
 	}
+	spaceBridgesUp(base, sp)
 	spaceForwardOne(base, sp, p)
 	if err := spaceEnvPush(base, sp); err != nil {
 		ui.Warn("could not write the variables into %s", sp.Name)
@@ -877,7 +937,7 @@ func spaceDisplay(base string, sp *space.Space, args []string) error {
 
 var kubeServerRE = regexp.MustCompile(`(?m)^( *)server: https://(127\.0\.0\.1|localhost):([0-9]+)`)
 
-// SpaceKubeLink writes a kubeconfig into the space as ~/.kube/config. The space sees this computer's loopback as 10.0.2.2.
+// SpaceKubeLink writes a kubeconfig into the space as ~/.kube/config. Only that API port of this computer is bridged in.
 func SpaceKubeLink(base string, sp *space.Space, cluster, file string) error {
 	var src, cl string
 	if file != "" {
@@ -902,7 +962,11 @@ func SpaceKubeLink(base string, sp *space.Space, cluster, file string) error {
 	if err != nil {
 		return ui.Die("%v", err)
 	}
-	cfg := kubeServerRE.ReplaceAllString(string(data), "${1}server: https://10.0.2.2:${3}\n${1}tls-server-name: localhost")
+	m := kubeServerRE.FindStringSubmatch(string(data))
+	if m == nil {
+		return ui.Die("%s has no server on 127.0.0.1", src)
+	}
+	cfg := kubeServerRE.ReplaceAllString(string(data), "${1}server: https://127.0.0.1:${3}\n${1}tls-server-name: localhost")
 	if !strings.Contains(cfg, "server:") {
 		return ui.Die("%s does not look like a kubeconfig", src)
 	}
@@ -911,8 +975,11 @@ func SpaceKubeLink(base string, sp *space.Space, cluster, file string) error {
 	if _, err := spaceRoot(base, sp, script, false); err != nil {
 		return ui.Die("could not write the kubeconfig into %s", sp.Name)
 	}
-	sp.Kube = cl
+	sp.Kube, sp.KubePort = cl, m[3]
 	saveSpace(base, sp)
+	if space.MachineState(base, sp.Hub, sp.Machine) == "running" {
+		spaceBridgesUp(base, sp)
+	}
 	ui.OK("cluster %s is linked into %s (~/.kube/config); run kubectl get nodes in its terminal", cl, sp.Name)
 	return nil
 }
@@ -922,7 +989,10 @@ func SpaceKubeUnlink(base string, sp *space.Space) error {
 	if _, err := spaceRoot(base, sp, "rm -f /home/"+u+"/.kube/config", false); err != nil {
 		return ui.Die("could not remove the kubeconfig")
 	}
-	sp.Kube = ""
+	if n, err := strconv.Atoi(sp.KubePort); err == nil {
+		_, _ = hubSudoRun(base, sp.Hub, "systemctl", "stop", fmt.Sprintf("vmgen-out-%s-%d.socket", sp.Machine, n))
+	}
+	sp.Kube, sp.KubePort = "", ""
 	saveSpace(base, sp)
 	ui.OK("no cluster is linked to %s any more", sp.Name)
 	return nil
@@ -1006,9 +1076,6 @@ func spaceGUI(base string, sp *space.Space, args []string) error {
 	if os.Getenv("DISPLAY") == "" {
 		return ui.Die("no DISPLAY on this computer: run this from a graphical session (Wayland desktops work through XWayland)")
 	}
-	if err := hub.DropHomeBind(base, sp.Hub, sp.Machine); err != nil {
-		return ui.Die("%v", err)
-	}
 	if err := hub.WaitMachine(base, sp.Hub, sp.Machine); err != nil {
 		return ui.Die("%v", err)
 	}
@@ -1032,8 +1099,13 @@ func spaceGUI(base string, sp *space.Space, args []string) error {
 	for _, a := range args {
 		q = append(q, sh.Quote(a))
 	}
+	xBridge, err := hub.BridgeScript(sp.Machine, []hub.Bridge{{Port: 6999, Out: true}}) // 6999 stands for 6000+display
+	if err != nil {
+		return ui.Die("%v", err)
+	}
 	remote := "d=/run/vmgen/" + sp.Name + `; [ -n "$DISPLAY" ] || { echo 'X11 forwarding is not active in the hub (is X11Forwarding on in its sshd?)' >&2; exit 97; }; rm -f $d/xauth; ` +
 		`xauth nlist "$DISPLAY" | sed -e 's/^..../ffff/' | xauth -f $d/xauth nmerge - 2>/dev/null; chmod 644 $d/xauth; ` +
+		`n=${DISPLAY##*:}; n=${n%%.*}; echo ` + b64(xBridge) + ` | base64 -d | sed "s/6999/$((6000+n))/g" | sudo bash >/dev/null; ` +
 		"sudo machinectl shell " + u + "@" + sp.Machine + " /bin/bash -c " + sh.Quote(inner) + ` _ "$DISPLAY" ` + strings.Join(q, " ")
 	hm, err := registry.Load(base, sp.Hub)
 	if err != nil {
