@@ -213,6 +213,12 @@ func spaceBridgeDown(base string, sp *space.Space, ports ...int) {
 // SpaceForwardAll forwards the declared ports, the services' ports and the desktop to this computer.
 func SpaceForwardAll(base string, sp *space.Space) {
 	spaceBridgesUp(base, sp)
+	// ssh (VS Code, Zed, T3 Code): the tunnel from this computer is gone after a reboot or a hub restart
+	if n := sp.SSHPortInt(); n > 0 {
+		if err := space.EnsureTunnel(base, sp.Hub, n); err != nil {
+			ui.Warn("ssh to %s is not connected: %v", sp.Name, err)
+		}
+	}
 	for _, w := range strings.Fields(sp.Ports) {
 		if p, err := strconv.Atoi(w); err == nil {
 			spaceForwardOne(base, sp, p)
