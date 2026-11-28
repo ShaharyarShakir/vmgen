@@ -233,14 +233,13 @@ func WaitMachine(base, hubName, machineName string) error {
 		}
 	}
 
-	_ = SyncMachineGitConfig(base, hubName, machineName, u)
-
 	cmd, _ := space.HubSudo(base, hubName, false, "machinectl", "start", machineName)
 	if cmd != nil {
 		_ = cmd.Run()
 	}
 
 	_ = EnsureMachineBus(base, hubName, machineName)
+	_ = SyncMachineGitConfig(base, hubName, machineName, u)
 
 	for i := 0; i < 60; i++ {
 		checkCmd, err := space.HubSudo(base, hubName, false, "machinectl", "shell", u+"@"+machineName, "/bin/true")

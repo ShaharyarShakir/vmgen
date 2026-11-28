@@ -233,6 +233,9 @@ Each folder is shared live over virtiofs at `/mnt/host/<path below home>` (no ui
 list; the space sees only that folder. A `vmgen machine` sees every listed folder (opt out with `machine create --no-host`),
 gets your username, uid and gid, and `machine enter` / `machine run` start in the matching folder.
 After changing the list, spaces whose folder is no longer in it do not start.
+Your host `~/.gitconfig` is copied to `~/.gitconfig.vmgen-host` in a space on every start and included first, so
+settings made inside the space stay and win.
+
 **Git and ssh keys.** Private keys are never copied into the VM, and your ssh-agent is **not** forwarded unless you ask: run one command with `VMGEN_FORWARD_AGENT=1` (for example `VMGEN_FORWARD_AGENT=1 vmgen machine enter dev`), or for a space use `vmgen space git NAME agent on`. The generated ssh-config no longer sets `ForwardAgent` (run `vmgen ssh-config --write` once to update yours). Your host git `user.name` and `user.email` are copied (as text) into a new hub's and machine's `~/.gitconfig`. While forwarded, root in the VM can use your keys.
 
 The hub user also gets your gid as its primary group at creation (virtiofsd runs without root and cannot write as a group your host user lacks); on an older hub run `sudo usermod -g $(stat -c %g /mnt/host) dev` and log in again. This assumes your host uid is 1000 (the hub user's uid); other uids are not handled yet.

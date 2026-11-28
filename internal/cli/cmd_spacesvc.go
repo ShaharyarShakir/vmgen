@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -639,6 +640,14 @@ func findAgentSock() string {
 	return ""
 }
 
+// agentEmpty: the agent answers but holds no key (ssh-add -l exits 1).
+func agentEmpty(sock string) bool {
+	c := exec.Command("ssh-add", "-l")
+	c.Env = append(os.Environ(), "SSH_AUTH_SOCK="+sock)
+	var ee *exec.ExitError
+	return errors.As(c.Run(), &ee) && ee.ExitCode() == 1
+}
+
 // spaceAgentUp opens the tunnel that gives the space your ssh-agent (no private key leaves this computer).
 func spaceAgentUp(base string, sp *space.Space) {
 	if sp.SSHAgent != "1" {
@@ -653,6 +662,9 @@ func spaceAgentUp(base string, sp *space.Space) {
 	hm, err := registry.Load(base, sp.Hub)
 	if err != nil {
 		return
+	}
+	if agentEmpty(sock) {
+		ui.Warn("your ssh-agent has no keys, so git push in %s will be refused: run  ssh-add  on this computer", sp.Name)
 	}
 	ctl := filepath.Join(space.Dir(base), sp.Name+".ctl")
 	dir := "/run/vmgen/" + sp.Name
@@ -703,12 +715,13 @@ func hostGitConfigB64() string {
 }
 
 func spaceGitIdentity(base string, sp *space.Space) {
-	g := hostGitConfigB64()
-	if g == "" {
-		return
+	// a machine that was only just started does not take commands yet
+	if wait, err := space.HubSSH(base, sp.Hub, false, machineReadyScript(sp.Machine)); err == nil {
+		_ = wait.Run()
 	}
-	u := spaceMachineUser(base, sp)
-	_, _ = spaceRoot(base, sp, fmt.Sprintf("echo %s | base64 -d > /home/%s/.gitconfig; chown %s: /home/%s/.gitconfig", g, u, u, u), false)
+	if err := hub.SyncMachineGitConfig(base, sp.Hub, sp.Machine, spaceMachineUser(base, sp)); err != nil {
+		ui.Warn("your git settings were not copied into %s: %v", sp.Name, err)
+	}
 }
 
 // spaceBindEnsure adds the agent folder bind to a machine made before git support.
@@ -782,7 +795,6 @@ func spaceGit(base string, sp *space.Space, args []string) error {
 		fmt.Println(out)
 		return err
 	case "identity":
-		_, _ = spaceRoot(base, sp, "rm -f /home/"+u+"/.gitconfig", false)
 		spaceGitIdentity(base, sp)
 		ui.OK("git identity copied into %s", sp.Name)
 		return nil
