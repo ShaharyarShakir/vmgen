@@ -159,15 +159,19 @@ ${4:+NetworkNamespacePath=$4}"
 	return b.String(), nil
 }
 
-// StopInBridgeScript closes the hub side of one forwarded port of a machine.
-func StopInBridgeScript(machine string, port int) (string, error) {
+// StopBridgeScript closes one port of a machine, in either direction. The socket and the proxy process are both
+// stopped: the process holds the listening socket, so stopping only the socket unit leaves the port open.
+// VMGEN_UNITS overrides /run/systemd/system (tests).
+func StopBridgeScript(machine string, port int) (string, error) {
 	if !machineNameRe.MatchString(machine) || port < 1 || port > 65535 {
 		return "", fmt.Errorf("bad bridge")
 	}
-	return fmt.Sprintf(`s=/run/systemd/system/vmgen-in-%[1]d.socket
-[ "$(head -n1 "$s" 2>/dev/null)" = "# %[2]s" ] || exit 0
-systemctl stop vmgen-in-%[1]d.socket vmgen-in-%[1]d.service 2>/dev/null
-rm -f "$s" /run/systemd/system/vmgen-in-%[1]d.service
-systemctl daemon-reload
+	return fmt.Sprintf(`D=${VMGEN_UNITS:-/run/systemd/system}
+for u in vmgen-in-%[1]d vmgen-out-%[2]s-%[1]d; do
+  [ "$(head -n1 "$D/$u.socket" 2>/dev/null)" = "# %[2]s" ] || continue
+  systemctl stop "$u.socket" "$u.service" 2>/dev/null
+  rm -f "$D/$u.socket" "$D/$u.service"
+  systemctl daemon-reload
+done
 `, port, machine), nil
 }

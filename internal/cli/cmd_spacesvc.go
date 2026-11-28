@@ -196,6 +196,20 @@ func spaceBridgesUp(base string, sp *space.Space) {
 	}
 }
 
+// spaceBridgeDown closes ports of a space in the hub and on this computer.
+func spaceBridgeDown(base string, sp *space.Space, ports ...int) {
+	for _, p := range ports {
+		script, err := hub.StopBridgeScript(sp.Machine, p)
+		if err != nil {
+			continue // 0: the space never had this port
+		}
+		if space.MachineState(base, sp.Hub, sp.Machine) == "running" {
+			_, _ = hubRun(base, sp.Hub, "echo "+b64(script)+" | base64 -d | sudo bash")
+		}
+		space.StopTunnels(p, "")
+	}
+}
+
 // SpaceForwardAll forwards the declared ports, the services' ports and the desktop to this computer.
 func SpaceForwardAll(base string, sp *space.Space) {
 	spaceBridgesUp(base, sp)
@@ -462,7 +476,11 @@ func svcForget(base string, sp *space.Space, svc string) {
 	for _, p := range space.SvcPairs(sp) {
 		if p[0] != svc {
 			keep = append(keep, p)
+			continue
 		}
+		port, _ := strconv.Atoi(p[1])
+		d, _ := space.SvcLookup(p[0])
+		spaceBridgeDown(base, sp, port, d.XPort)
 	}
 	space.SetSvcPairs(sp, keep)
 	saveSpace(base, sp)
@@ -898,6 +916,7 @@ func SpaceDisplayOn(base string, sp *space.Space) error {
 		return ui.Die("could not start the desktop")
 	}
 	_ = spaceEnvPush(base, sp)
+	spaceBridgesUp(base, sp)
 	spaceForwardOne(base, sp, dp)
 	ui.OK("desktop on: %s   (GUI programs started in the space's terminal appear there: DISPLAY is set)", space.DisplayURL(sp))
 	return nil
@@ -908,6 +927,7 @@ func SpaceDisplayOff(base string, sp *space.Space) error {
 	_, _ = spaceRoot(base, sp, "systemctl disable --now vmgen-novnc vmgen-vnc vmgen-wm vmgen-xvfb 2>/dev/null; true", false)
 	sp.Display = ""
 	saveSpace(base, sp)
+	spaceBridgeDown(base, sp, sp.DPortInt())
 	_ = spaceEnvPush(base, sp)
 	ui.OK("desktop off")
 	return nil
@@ -989,9 +1009,8 @@ func SpaceKubeUnlink(base string, sp *space.Space) error {
 	if _, err := spaceRoot(base, sp, "rm -f /home/"+u+"/.kube/config", false); err != nil {
 		return ui.Die("could not remove the kubeconfig")
 	}
-	if n, err := strconv.Atoi(sp.KubePort); err == nil {
-		_, _ = hubSudoRun(base, sp.Hub, "systemctl", "stop", fmt.Sprintf("vmgen-out-%s-%d.socket", sp.Machine, n))
-	}
+	n, _ := strconv.Atoi(sp.KubePort)
+	spaceBridgeDown(base, sp, n)
 	sp.Kube, sp.KubePort = "", ""
 	saveSpace(base, sp)
 	ui.OK("no cluster is linked to %s any more", sp.Name)

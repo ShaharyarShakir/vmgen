@@ -654,7 +654,7 @@ func cmdSpaceEditor(args []string) error {
 	switch mode {
 	case "off":
 		_, _ = spaceRoot(base, sp, "systemctl disable --now code-server.service 2>/dev/null; true", false)
-		space.StopTunnels(sp.PortInt(), "")
+		spaceBridgeDown(base, sp, sp.PortInt())
 		sp.Editor = ""
 		if err := sp.Save(base); err != nil {
 			return ui.Die("%v", err)
@@ -686,6 +686,8 @@ func cmdSpaceEditor(args []string) error {
 	if err := sp.Save(base); err != nil {
 		return ui.Die("%v", err)
 	}
+	spaceBridgesUp(base, sp)
+	spaceForwardOne(base, sp, sp.PortInt())
 	ui.OK("the browser editor is on in %s: vmgen space open %s", spName, spName)
 	return nil
 }
@@ -921,10 +923,7 @@ func cmdSpacePorts(args []string) error {
 		sp.Ports = strings.Join(cur, " ")
 		_ = sp.Save(base)
 		if n, err := strconv.Atoi(pStr); err == nil {
-			if script, err := hub.StopInBridgeScript(sp.Machine, n); err == nil {
-				_, _ = hubSudoRun(base, sp.Hub, "bash", "-c", script)
-				space.StopTunnels(n, "")
-			}
+			spaceBridgeDown(base, sp, n)
 		}
 		ui.OK("port %s no longer kept for %s", pStr, spName)
 		return nil

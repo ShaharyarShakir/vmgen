@@ -137,3 +137,25 @@ func TestBridgeScript(t *testing.T) {
 		t.Error("bad machine accepted")
 	}
 }
+
+func TestStopBridge(t *testing.T) {
+	units, log := t.TempDir(), filepath.Join(t.TempDir(), "log")
+	bin := fakeTools(t, log, "systemctl")
+	for f, head := range map[string]string{"vmgen-in-80": "# sp-other", "vmgen-out-sp-a-80": "# sp-a", "vmgen-in-81": "# sp-a"} {
+		os.WriteFile(filepath.Join(units, f+".socket"), []byte(head+"\n"), 0o644)
+		os.WriteFile(filepath.Join(units, f+".service"), nil, 0o644)
+	}
+	s, err := StopBridgeScript("sp-a", 80)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(t, s, bin, "VMGEN_UNITS="+units)
+	left, _ := filepath.Glob(filepath.Join(units, "*.socket"))
+	if len(left) != 2 { // another space's port 80 and our port 81 stay
+		t.Fatalf("%v", left)
+	}
+	l, _ := os.ReadFile(log)
+	if !strings.Contains(string(l), "stop vmgen-out-sp-a-80.socket vmgen-out-sp-a-80.service") {
+		t.Fatalf("the proxy process must be stopped too: %s", l)
+	}
+}
