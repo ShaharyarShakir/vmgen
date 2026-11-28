@@ -53,6 +53,7 @@ usage: vmgen                        menu when VMs exist (else the create wizard)
        vmgen container run|ls|start|stop|rm|logs|exec NAME   plain podman/docker containers, published on 127.0.0.1 only
        vmgen mvm setup|create|ls|start|stop|ssh|console|rm   native microVMs: Firecracker on this machine's own KVM (one sudo step for networking)
        vmgen doctor [--fix]   check the host, hubs and spaces and repair what can be
+       vmgen agent new "TASK" [FOLDER] | ls | logs | attach | stop | rm ID   a coding agent in a space of its own
        vmgen space create|open|zed|ls|start|stop|shell|ssh|enter|rm|upgrade|pkg|tools|git|svc|ports|display|backup|rebuild|resume   a project folder + a hub machine + VS Code in the browser (like Codespaces)
        vmgen kernel boards|setup|fetch|build|rootfs|run|gdb|module|new-module   Linux kernel, driver and embedded work on QEMU boards, inside a space
        vmgen tools add|ls|rm|update|prune|caches   manage shared read-only toolchains (Node, Go, Rust, Zig, C/C++, Java) and package caches

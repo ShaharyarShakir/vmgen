@@ -239,6 +239,23 @@ The hub user also gets your gid as its primary group at creation (virtiofsd runs
 
 Hubs made earlier share your whole `$HOME` until you run `vmgen hub projects`. Not covered yet: the web UI and declarative file for machines, Wayland apps.
 
+## Agent runs
+
+    vmgen agent new "add tests for the parser" ~/code/app --budget 30m
+    vmgen agent ls | logs ID | attach ID | stop ID | rm ID
+
+Each run gets a space of its own with only that folder at `/workspace`; the agent changes your real files. It has no
+ssh agent, no keys or dotfiles of yours and no sudo, is limited to 2 GB of memory, 2 CPUs and 1024 processes, and at
+most 3 run at once. It reaches the vmgen AI gateway with a key made for the run, which expires and is revoked when the
+run ends. The machine is powered off when the agent exits; `rm` removes it.
+
+- Agents: `claude` (needs an Anthropic API key in the key vault on the web UI's AI page; your own login is never
+  copied in) and `shell` (runs the task as a command, to check the sandbox). Codex, OpenCode and Antigravity do not
+  run yet.
+- The web service must be running (`vmgen service install`): it is the gateway.
+- **Not a security boundary for untrusted code.** Internet access is not limited yet, the package cache is writable,
+  and an agent can send what it sees to any server. There is no sandboxed copy yet: changes are made directly.
+
 ## Declarative VMs (`plan` / `apply`)
 
 Describe your VMs in one file (`examples/vmgen.toml`), and `vmgen apply` makes reality match it, like Terraform or

@@ -127,6 +127,9 @@ func (k KeyInfo) expired(now time.Time) bool {
 	return err != nil || !now.Before(t)
 }
 
+// KeyID is the safe-to-show name of a key, as listed by Keys and taken by RevokeKey.
+func KeyID(key string) string { return hashKey(key)[:8] }
+
 // ValidKey reports whether key is an active gateway key.
 func ValidKey(base, key string) bool {
 	if !strings.HasPrefix(key, KeyPrefix) {
