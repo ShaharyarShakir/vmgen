@@ -2,6 +2,7 @@ package agent
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,6 +19,7 @@ type fake struct {
 	status  Status
 	statErr error
 	job     Job
+	export  []byte
 }
 
 func (f *fake) step(s string) error {
@@ -35,6 +37,10 @@ func (f *fake) Status(*Run) (Status, error)     { return f.status, f.statErr }
 func (f *fake) Logs(*Run) (string, error)       { return "output\n", nil }
 func (f *fake) Stop(*Run) error                 { return f.step("stop") }
 func (f *fake) Remove(*Run) error               { return f.step("remove") }
+func (f *fake) Export(_ *Run, w io.Writer) error {
+	_, err := w.Write(f.export)
+	return err
+}
 
 type fakeKeys struct{ live map[string]bool }
 

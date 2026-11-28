@@ -30,7 +30,8 @@ production**. Report problems to the owner.
 12. The internet is open to spaces: there is no list of allowed hosts.
 
 Agent runs (`vmgen agent`) add: no sudo, no ssh agent, memory and process limits, a per-run gateway key. Gaps 1,
-5 and 12 apply to them, and they change the project folder directly.
+5 and 12 apply to them. Without `--sandbox` they change the project folder directly. With it, the hub still
+holds the real folder read-write: the sandbox limits the agent, not an escape from its space.
 
 ## Not audited in the last pass
 Web file manager, labs, containers, k8s, microVMs, cloud-init scripts, and the AI gateway beyond its access check.

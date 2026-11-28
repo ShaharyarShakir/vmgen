@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -17,8 +18,11 @@ import (
 
 func init() { register(cmdAgent, "agent") }
 
-const agentUsage = `usage: vmgen agent new "TASK" [FOLDER] [--agent claude|shell] [--model M] [--budget 30m]
+const agentUsage = `usage: vmgen agent new "TASK" [FOLDER] [--agent claude|shell] [--model M] [--budget 30m] [--sandbox] [--no-git]
        vmgen agent ls | logs ID | attach ID | stop ID | rm ID
+       vmgen agent diff ID | approve ID [--all | PATH...] | discard ID        (sandbox runs)
+
+--sandbox: the agent works on a copy-on-write view of FOLDER; your files change only when you approve.
 
 An agent run is a space of its own: it sees FOLDER (default: the current one) at /workspace and works on your
 real files. No ssh agent, no keys of yours, a temporary AI gateway key, 2 GB of memory. Its internet access is
@@ -96,6 +100,37 @@ func cmdAgent(args []string) error {
 		}
 		ui.OK("run %s removed (your folder is untouched)", id)
 		return nil
+	case "diff":
+		id, err := one()
+		if err != nil {
+			return err
+		}
+		_, _ = m.Refresh(id)
+		p, err := m.Diff(id)
+		if err != nil {
+			return ui.Die("%v", err)
+		}
+		agentDiff(os.Stdout, p)
+		return nil
+	case "approve":
+		return agentApprove(m, args)
+	case "discard":
+		id, err := one()
+		if err != nil {
+			return err
+		}
+		r, err := m.Load(id)
+		if err != nil {
+			return ui.Die("%v", err)
+		}
+		if !r.Sandbox {
+			return ui.Die("run %s was not sandboxed: there is nothing to discard (it changed your files directly)", id)
+		}
+		if err := m.Remove(id); err != nil {
+			return ui.Die("%v", err)
+		}
+		ui.OK("run %s and its changes are gone (your folder is untouched)", id)
+		return nil
 	case "supervise": // started by "agent new": ends the run when the agent exits or its time is up
 		id, err := one()
 		if err != nil {
@@ -124,6 +159,14 @@ func parseAgentNew(args []string) (agent.Spec, error) {
 		}
 		if !strings.HasPrefix(a, "-") {
 			pos = append(pos, a)
+			continue
+		}
+		if a == "--sandbox" {
+			s.Sandbox = true
+			continue
+		}
+		if a == "--no-git" {
+			s.NoGit = true
 			continue
 		}
 		if a != "--agent" && a != "--model" && a != "--budget" {
@@ -204,13 +247,92 @@ func agentNew(m *agent.Manager, args []string) error {
 	return nil
 }
 
+// listChanges prints one line per change.
+func listChanges(w io.Writer, changes []agent.Change) {
+	for _, c := range changes {
+		note := ""
+		if c.Protected != "" {
+			note += "  [protected: " + c.Protected + "]"
+		}
+		if c.Conflict {
+			note += "  [CONFLICT: your file changed since the run started]"
+		}
+		if c.Link != "" {
+			note += "  -> " + string(agent.Printable([]byte(c.Link)))
+		}
+		fmt.Fprintf(w, "  %-6s %s%s\n", c.Kind, agent.Printable([]byte(c.Path)), note)
+	}
+}
+
+func agentDiff(w io.Writer, p *agent.Pending) {
+	if len(p.Changes) == 0 {
+		fmt.Fprintln(w, "no changes")
+	}
+	listChanges(w, p.Changes)
+	for kind, n := range p.Layer.Skipped {
+		fmt.Fprintf(w, "  left out: %d entries under %s\n", n, agent.Printable([]byte(kind)))
+	}
+	for _, c := range p.Changes {
+		if c.Link != "" {
+			continue
+		}
+		old, new := filepath.Join(p.Run.Folder, c.Path), filepath.Join(p.Layer.Dir, c.Path)
+		if st, err := os.Lstat(old); err != nil || !st.Mode().IsRegular() || c.Conflict && c.Kind == "add" {
+			old = os.DevNull
+		}
+		if c.Kind == "delete" {
+			new = os.DevNull
+		}
+		out, err := exec.Command("diff", "-u", "--label", "a/"+c.Path, "--label", "b/"+c.Path, "--", old, new).Output() // exit 1 means "differs"
+		if err != nil && len(out) == 0 {
+			fmt.Fprintf(w, "  (no diff for %s: %v)\n", agent.Printable([]byte(c.Path)), err)
+		}
+		_, _ = w.Write(agent.Printable(out))
+	}
+}
+
+func agentApprove(m *agent.Manager, args []string) error {
+	var id string
+	var paths []string
+	all := false
+	for _, a := range args {
+		switch {
+		case a == "--all":
+			all = true
+		case strings.HasPrefix(a, "-"):
+			return ui.Die("unknown option: %s", a)
+		case id == "":
+			id = a
+		default:
+			paths = append(paths, a)
+		}
+	}
+	if id == "" {
+		return ui.Die("usage: vmgen agent approve ID [--all | PATH...]")
+	}
+	_, _ = m.Refresh(id)
+	applied, left, err := m.Approve(id, all, paths)
+	if err != nil {
+		return ui.Die("%v", err)
+	}
+	ui.OK("applied %d change(s) to %s", len(applied), left.Run.Folder)
+	listChanges(os.Stdout, applied)
+	if len(left.Changes) > 0 {
+		ui.Info("not applied (name a protected file to approve it):")
+		listChanges(os.Stdout, left.Changes)
+	} else {
+		ui.Info("nothing left; remove the run with: vmgen agent rm %s", id)
+	}
+	return nil
+}
+
 func agentLs(m *agent.Manager) error {
 	runs := m.List()
 	if len(runs) == 0 {
 		ui.Info(`no agent runs (start one: vmgen agent new "TASK" FOLDER)`)
 		return nil
 	}
-	rows := [][]string{{"ID", "STATE", "AGENT", "FOLDER", "TASK"}}
+	rows := [][]string{{"ID", "STATE", "AGENT", "MODE", "FOLDER", "TASK"}}
 	for _, r := range runs {
 		if r.State == agent.Running {
 			if fresh, err := m.Refresh(r.ID); err == nil {
@@ -221,7 +343,11 @@ func agentLs(m *agent.Manager) error {
 		if len(task) > 40 {
 			task = append(task[:39], '…')
 		}
-		rows = append(rows, []string{r.ID, r.State, r.Agent, r.Folder, string(task)})
+		mode := "direct"
+		if r.Sandbox {
+			mode = "sandbox"
+		}
+		rows = append(rows, []string{r.ID, r.State, r.Agent, mode, r.Folder, string(task)})
 	}
 	ui.Table(rows)
 	return nil

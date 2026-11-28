@@ -9,9 +9,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -36,21 +38,23 @@ const MaxBudget = 12 * time.Hour
 
 // Run is what is kept about one run, in $BASE/agents/ID/run.json.
 type Run struct {
-	ID       string        `json:"id"`
-	Task     string        `json:"task"`
-	Agent    string        `json:"agent"`
-	Model    string        `json:"model,omitempty"`
-	Folder   string        `json:"folder"`
-	State    string        `json:"state"`
-	Error    string        `json:"error,omitempty"`
-	Budget   time.Duration `json:"budget"`
-	Created  time.Time     `json:"created"`
-	Finished time.Time     `json:"finished,omitzero"`
-	ExitCode *int          `json:"exit_code,omitempty"`
-	KeyID    string        `json:"key_id,omitempty"`
-	Hub      string        `json:"hub,omitempty"` // filled in by the target
-	Machine  string        `json:"machine"`
-	Port     int           `json:"gateway_port,omitempty"`
+	ID        string        `json:"id"`
+	Task      string        `json:"task"`
+	Agent     string        `json:"agent"`
+	Model     string        `json:"model,omitempty"`
+	Folder    string        `json:"folder"`
+	State     string        `json:"state"`
+	Error     string        `json:"error,omitempty"`
+	Budget    time.Duration `json:"budget"`
+	Created   time.Time     `json:"created"`
+	Finished  time.Time     `json:"finished,omitzero"`
+	ExitCode  *int          `json:"exit_code,omitempty"`
+	KeyID     string        `json:"key_id,omitempty"`
+	Hub       string        `json:"hub,omitempty"` // filled in by the target
+	Machine   string        `json:"machine"`
+	Sandbox   bool          `json:"sandbox,omitempty"` // changes stay in a layer until approved
+	Unstarted bool          `json:"unstarted,omitempty"`
+	Port      int           `json:"gateway_port,omitempty"`
 }
 
 // Active reports whether the run may still be using memory.
@@ -81,6 +85,7 @@ type Target interface {
 	Logs(r *Run) (string, error)
 	Stop(r *Run) error // end the job and free memory, keep the disk
 	Remove(r *Run) error
+	Export(r *Run, w io.Writer) error // the sandbox's upper layer, as ReadLayer expects it
 }
 
 // Keys hands out and takes back gateway keys.
@@ -172,6 +177,7 @@ func (m *Manager) List() []*Run {
 // Spec is what the user asked for.
 type Spec struct {
 	Task, Folder, Agent, Model string
+	Sandbox, NoGit             bool
 	Budget                     time.Duration
 }
 
@@ -192,13 +198,16 @@ func (m *Manager) New(s Spec) (*Run, error) {
 	if s.Budget < time.Minute || s.Budget > MaxBudget {
 		return nil, fmt.Errorf("the budget must be between 1m and %s", MaxBudget)
 	}
-	r, err := m.reserve(&Run{Task: task, Agent: a.Name, Model: s.Model, Folder: s.Folder, Budget: s.Budget}, a)
+	if s.Sandbox && !s.NoGit && inGit(s.Folder) {
+		return nil, errors.New("this folder is in a git repository, and the git worktree sandbox is not built yet: add --no-git to sandbox it with an overlay (changes to .git are then thrown away)")
+	}
+	r, err := m.reserve(&Run{Task: task, Agent: a.Name, Model: s.Model, Folder: s.Folder, Budget: s.Budget, Sandbox: s.Sandbox}, a)
 	if err != nil {
 		return nil, err
 	}
 	if err := m.start(r, a); err != nil {
 		cleanup := errors.Join(m.revoke(r), m.Target.Remove(r))
-		r.State, r.Error, r.Finished = Failed, err.Error(), m.now()
+		r.State, r.Error, r.Finished, r.Unstarted = Failed, err.Error(), m.now(), true
 		if cleanup != nil {
 			r.Error += "; cleanup also failed (run: vmgen agent rm " + r.ID + "): " + cleanup.Error()
 		}
@@ -246,6 +255,19 @@ func (m *Manager) reserve(r *Run, a Adapter) (*Run, error) {
 }
 
 func (m *Manager) start(r *Run, a Adapter) error {
+	if r.Sandbox { // before the agent can touch anything
+		snap, err := Snapshot(r.Folder)
+		if err != nil {
+			return fmt.Errorf("record the folder: %w", err)
+		}
+		b, err := json.Marshal(snap)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(m.dir(r.ID), "manifest.json"), b, 0o600); err != nil {
+			return err
+		}
+	}
 	if err := m.Target.Prepare(r, a); err != nil {
 		return err
 	}
@@ -364,6 +386,95 @@ func (m *Manager) Remove(id string) error {
 		return os.RemoveAll(m.dir(r.ID))
 	})
 	return err
+}
+
+// inGit reports whether the folder or one above it is a git work tree.
+func inGit(folder string) bool {
+	for d := filepath.Clean(folder); ; d = filepath.Dir(d) {
+		if _, err := os.Lstat(filepath.Join(d, ".git")); err == nil {
+			return true
+		}
+		if d == filepath.Dir(d) {
+			return false
+		}
+	}
+}
+
+// Pending is what a sandbox run would change in the real folder now.
+type Pending struct {
+	Run     *Run
+	Layer   *Layer
+	Changes []Change
+}
+
+func (m *Manager) pending(r *Run) (*Pending, error) {
+	if !r.Sandbox {
+		return nil, fmt.Errorf("run %s was not sandboxed: it changed %s directly", r.ID, r.Folder)
+	}
+	if r.State == Preparing || r.Unstarted {
+		return nil, fmt.Errorf("run %s never started", r.ID)
+	}
+	b, err := os.ReadFile(filepath.Join(m.dir(r.ID), "manifest.json"))
+	if err != nil {
+		return nil, fmt.Errorf("run %s has no record of the folder: %w", r.ID, err)
+	}
+	var start Manifest
+	if err := json.Unmarshal(b, &start); err != nil {
+		return nil, err
+	}
+	pr, pw := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		err := m.Target.Export(r, pw)
+		pw.CloseWithError(err)
+		done <- err
+	}()
+	layer, err := ReadLayer(pr, filepath.Join(m.dir(r.ID), "changes"))
+	_, _ = io.Copy(io.Discard, pr) // the tar's padding
+	if xerr := <-done; xerr != nil {
+		return nil, fmt.Errorf("could not read the sandbox: %w", xerr)
+	}
+	if err != nil {
+		return nil, err
+	}
+	changes, err := Changes(r.Folder, start, layer)
+	return &Pending{r, layer, changes}, err
+}
+
+// Diff reads the sandbox. It works while the agent runs, as a view of that moment.
+func (m *Manager) Diff(id string) (*Pending, error) {
+	var p *Pending
+	_, err := m.change(id, func(r *Run) (err error) {
+		p, err = m.pending(r)
+		return err
+	})
+	return p, err
+}
+
+// Approve applies chosen changes of a finished run to the real folder.
+func (m *Manager) Approve(id string, all bool, paths []string) (applied []Change, left *Pending, err error) {
+	_, err = m.change(id, func(r *Run) error {
+		if r.Active() {
+			return fmt.Errorf("run %s is still %s: wait, or stop it first", r.ID, r.State)
+		}
+		p, err := m.pending(r)
+		if err != nil {
+			return err
+		}
+		chosen, err := Select(p.Changes, all, paths)
+		if err != nil {
+			return err
+		}
+		if err := Apply(r.Folder, p.Layer, chosen); err != nil {
+			return err
+		}
+		applied, left = chosen, p
+		p.Changes = slices.DeleteFunc(p.Changes, func(c Change) bool {
+			return slices.ContainsFunc(chosen, func(o Change) bool { return o.Path == c.Path })
+		})
+		return nil
+	})
+	return applied, left, err
 }
 
 // Logs returns the agent's output: from the target while it runs, from the saved copy afterwards.

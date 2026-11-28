@@ -17,7 +17,7 @@ func TestParseAgentNew(t *testing.T) {
 	if err != nil || s.Task != "-x; y" || s.Folder != "/p" || s.Agent != "shell" || s.Budget != 2*time.Hour {
 		t.Fatal(s, err)
 	}
-	for _, bad := range [][]string{{}, {"a", "b", "c"}, {"--budget", "soon", "x"}, {"--sandbox", "x"}, {"x", "--model"}} {
+	for _, bad := range [][]string{{}, {"a", "b", "c"}, {"--budget", "soon", "x"}, {"--nope", "x"}, {"x", "--model"}} {
 		if _, err := parseAgentNew(bad); err == nil {
 			t.Errorf("accepted %q", bad)
 		}

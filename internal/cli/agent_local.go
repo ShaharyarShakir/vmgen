@@ -105,10 +105,25 @@ func (t localTarget) Prepare(r *agent.Run, a agent.Adapter) error {
 	if user == "" || user == "root" {
 		return fmt.Errorf("agents never run as root: set USER to your user name")
 	}
+	bind := hub.CreateOpts{Binds: []string{r.Folder + ":/workspace"}}
+	if r.Sandbox { // the machine gets the overlay's merged view, never the folder itself
+		lower, ok := hub.HubPath(registry.Shares(t.base, r.Hub), r.Folder)
+		if !ok {
+			return fmt.Errorf("hub %s does not see %s", r.Hub, r.Folder)
+		}
+		script, err := overlayScript(r.ID, lower)
+		if err != nil {
+			return err
+		}
+		if _, err := t.hubRoot(r, script); err != nil {
+			return fmt.Errorf("could not set up the sandbox: %w", err)
+		}
+		bind = hub.CreateOpts{HubBinds: []string{overlayDir(r.ID) + "/merged:/workspace"}}
+	}
 	if err := hub.Create(t.base, r.Machine, hub.CreateOpts{
 		Hub: r.Hub, Distro: suite.Distro, User: user, NoHost: true, NoDotfiles: true,
 		Packages: pkgs, BasePackages: pkgs, Fast: true,
-		Binds: []string{r.Folder + ":/workspace"},
+		Binds: bind.Binds, HubBinds: bind.HubBinds,
 	}); err != nil {
 		return err
 	}
@@ -312,6 +327,9 @@ machinectl terminate "$M" || true
 for i in $(seq 1 40); do machinectl show "$M" >/dev/null 2>&1 || exit 0; sleep 0.5; done
 exit 1
 `, sh.Quote(r.Machine)))
+	if err == nil && r.Sandbox {
+		_, err = t.hubRoot(r, unmountScript(r.ID))
+	}
 	return err
 }
 
@@ -329,7 +347,14 @@ func (t localTarget) Remove(r *agent.Run) error {
 			return err
 		}
 	}
-	return hub.RemoveMachine(t.base, r.Hub, r.Machine)
+	if err := hub.RemoveMachine(t.base, r.Hub, r.Machine); err != nil {
+		return err
+	}
+	if r.Sandbox {
+		_, err := t.hubRoot(r, unmountScript(r.ID)+"rm -rf --one-file-system "+sh.Quote(overlayDir(r.ID))+"\n")
+		return err
+	}
+	return nil
 }
 
 // attach opens a shell as the run's user in its project folder. Nothing of yours is forwarded.

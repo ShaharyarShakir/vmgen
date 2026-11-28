@@ -249,12 +249,18 @@ ssh agent, no keys or dotfiles of yours and no sudo, is limited to 2 GB of memor
 most 3 run at once. It reaches the vmgen AI gateway with a key made for the run, which expires and is revoked when the
 run ends. The machine is powered off when the agent exits; `rm` removes it.
 
+- **`--sandbox`**: the agent works on a copy-on-write view of the folder (overlayfs in the hub); your files change
+  only when you approve. `vmgen agent diff ID`, then `approve ID --all` or `approve ID PATH...`, or `discard ID`.
+  Files that changed on your side since the start are refused. CI files, build files, editor and agent settings,
+  shell files, symlinks and new executables are never covered by `--all`: name each one. Changes to `.git`, and
+  new `node_modules`, `target`, `__pycache__`, `.venv` and cache folders, are left out. In a git repository add
+  `--no-git` (the git worktree sandbox is not built yet).
 - Agents: `claude` (needs an Anthropic API key in the key vault on the web UI's AI page; your own login is never
   copied in) and `shell` (runs the task as a command, to check the sandbox). Codex, OpenCode and Antigravity do not
   run yet.
 - The web service must be running (`vmgen service install`): it is the gateway.
 - **Not a security boundary for untrusted code.** Internet access is not limited yet, the package cache is writable,
-  and an agent can send what it sees to any server. There is no sandboxed copy yet: changes are made directly.
+  and an agent can send what it sees to any server. Without `--sandbox`, changes are made directly.
 
 ## Declarative VMs (`plan` / `apply`)
 
