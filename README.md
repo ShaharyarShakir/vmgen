@@ -14,7 +14,7 @@ vmgen ls --json | info NAME --json   # stable machine-readable output, no secret
 vmgen create ... --script setup.sh --env KEY=VALUE    vmgen provision NAME script.sh
 vmgen plan | apply [-f vmgen.toml] [--prune] [--replace]    vmgen export > vmgen.toml    vmgen resize NAME --ram 8G
 vmgen forward add|ls|rm NAME HOST:GUEST [--restart]    # open ports after creation
-vmgen serve                  # web UI + API + terminals on http://127.0.0.1:8765
+vmgen serve                  # web UI + API + terminals on http://vmgen.localhost:8765
 vmgen releases               vmgen --help
 ```
 
@@ -121,7 +121,7 @@ Per-VM **Logs** (live, filterable, pausable): the QEMU/quickemu output, each vir
 
 
 The web UI has four pages: Machines (tiles, filter, kind badges, create form with an image picker), Images, Declarative, and a per-VM Console
-(a VNC client in the browser, for installers and for VMs without ssh). `vmgen serve` prints a URL like `http://127.0.0.1:8765/?token=...`; open it once (the token is traded for a cookie).
+(a VNC client in the browser, for installers and for VMs without ssh). `vmgen serve` prints a URL like `http://vmgen.localhost:8765/?token=...`; open it once (the token is traded for a cookie, set only for that name: cookies on `127.0.0.1` would also reach every program listening there, including servers forwarded from spaces).
 You get the machine list (live), start / stop / delete, a create form, a jobs panel with the CLI output, and a
 per-VM detail pages, and terminals that open in their own browser tab. **Detail page** (click a machine's name): overview and clone, live metrics (QEMU CPU and memory from the host's `/proc`,
 guest load/memory/disk/uptime over ssh, sparklines while the page is open), port forwards (add/remove), shared folders
