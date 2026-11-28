@@ -262,6 +262,16 @@ run ends. The machine is powered off when the agent exits; `rm` removes it.
 - **Not a security boundary for untrusted code.** Internet access is not limited yet, the package cache is writable,
   and an agent can send what it sees to any server. Without `--sandbox`, changes are made directly.
 
+## Coding agents in your own spaces (T3 Code, editors over ssh)
+
+    vmgen login claude                      # once: paste the token printed by "claude setup-token"
+    vmgen space new ~/code/app --agents     # Claude Code and OpenCode, your login, ssh
+    vmgen space agents NAME on|off          # for a space you already have
+
+Then add `space-NAME` as an SSH environment in T3 Code. The token is kept in `~/.vms/.logins/` and copied only into
+spaces you name; it is never given to `vmgen agent` runs. **Anything running in such a space can read it.**
+Only Claude's login is saved so far. Codex, OpenCode and Antigravity still sign in inside each space.
+
 ## Declarative VMs (`plan` / `apply`)
 
 Describe your VMs in one file (`examples/vmgen.toml`), and `vmgen apply` makes reality match it, like Terraform or

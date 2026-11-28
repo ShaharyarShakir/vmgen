@@ -96,7 +96,7 @@ func cmdSpace(args []string) error {
 		if ok, err := cmdSpaceMore(sub, subArgs); ok {
 			return err
 		}
-		return ui.Die("usage: vmgen space ls|start|stop|shell|ssh|enter|rm|snapshot|snapshots|rollback|warm|profiles|wizard|add|tools|upgrade|editor|pkg|ext|ports|zed|vscode|open|create|git|svc|env|display|kube|gui|backup|backups|restore|resume|rebuild|repair|autostart [NAME]")
+		return ui.Die("usage: vmgen space ls|start|stop|shell|ssh|enter|rm|snapshot|snapshots|rollback|warm|profiles|wizard|add|tools|upgrade|editor|pkg|ext|ports|zed|vscode|open|create|agents|git|svc|env|display|kube|gui|backup|backups|restore|resume|rebuild|repair|autostart [NAME]")
 	}
 }
 
@@ -1346,6 +1346,7 @@ func cmdSpaceCreate(args []string) error {
 	var timing, noBase, yes, openAfter bool
 	var kind, arch, profile string
 	baseOnly, wantSSH, wantEditor, extras := false, false, false, false
+	wantAgents := false
 	skipDetect := false
 	started := time.Now()
 
@@ -1375,6 +1376,8 @@ func cmdSpaceCreate(args []string) error {
 			i++
 		case "--ssh":
 			wantSSH = true
+		case "--agents":
+			wantAgents = true
 		case "--editor":
 			wantEditor = true
 		case "--extras":
@@ -1466,7 +1469,7 @@ func cmdSpaceCreate(args []string) error {
 		case "--no-spec":
 			noSpec = true
 		case "-h", "--help":
-			fmt.Println("usage: vmgen space new [FOLDER] [-n NAME] [-d DISTRO] [-t tools] [--lsp gopls,pyright|auto] [--svc postgres,redis] [-p \"pkgs\"] [-x \"exts\"] [--hub H] [--profile web|go|rust|python|c|kernel|mcu] [--ssh] [--editor] [--extras]")
+			fmt.Println("usage: vmgen space new [FOLDER] [-n NAME] [-d DISTRO] [-t tools] [--lsp gopls,pyright|auto] [--svc postgres,redis] [-p \"pkgs\"] [-x \"exts\"] [--hub H] [--profile web|go|rust|python|c|kernel|mcu] [--ssh] [--agents] [--editor] [--extras]")
 			fmt.Println("                       [-y] [--open] [--timing] [--no-base]")
 			fmt.Println()
 			fmt.Println("  FOLDER    the project folder (default: the current one)")
@@ -1479,6 +1482,7 @@ func cmdSpaceCreate(args []string) error {
 			fmt.Println("  --editor  also run the browser editor (code-server); without it use VS Code or Zed over ssh: vmgen space vscode|zed NAME")
 			fmt.Println("  --extras  also install ripgrep, fzf, neovim, gcc, make and unzip")
 			fmt.Println("  --ssh     set up ssh at creation (vmgen space vscode|zed does it later when needed)")
+			fmt.Println("  --agents  install Claude Code and OpenCode and hand the space your saved logins (vmgen login), with ssh")
 			fmt.Println("  --no-base build the machine from scratch instead of from the shared base (slow)")
 			return nil
 		default:
@@ -1866,6 +1870,16 @@ func cmdSpaceCreate(args []string) error {
 		// "Host space-NAME" block that VS Code Remote-SSH and ssh read. Off by default: not every space needs it.
 		if err := prepareSpaceSSH(name, false); err != nil {
 			ui.Warn("ssh entry not ready: %v (retry: vmgen space vscode %s)", err, name)
+		}
+	}
+	if wantAgents && !wantSSH { // T3 Code and editors reach the agents over ssh
+		if err := prepareSpaceSSH(name, false); err != nil {
+			ui.Warn("ssh entry not ready: %v (retry: vmgen space vscode %s)", err, name)
+		}
+	}
+	if wantAgents {
+		if err := spaceAgents(base, mustLoadSpace(base, name), []string{"on"}); err != nil {
+			ui.Warn("%v (retry: vmgen space agents %s on)", err, name)
 		}
 	}
 	_ = cmdSSHConfig([]string{"--write"})

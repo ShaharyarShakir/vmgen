@@ -1157,6 +1157,11 @@ func spaceStartExtras(base string, sp *space.Space) {
 	spaceBindEnsure(base, sp)
 	spaceAgentUp(base, sp)
 	spaceGitIdentity(base, sp)
+	if sp.Agents == "1" {
+		if err := spaceAgentsApply(base, sp); err != nil {
+			ui.Warn("agents in %s are not set up: %v", sp.Name, err)
+		}
+	}
 	if len(space.SvcPairs(sp)) > 0 {
 		SpaceSvcResume(base, sp)
 	}
@@ -1237,7 +1242,7 @@ func spaceRebuild(base string, sp *space.Space, yes bool) error {
 // cmdSpaceMore routes git, svc, env, display, kube, gui, rebuild and repair; ok says whether sub was one of them.
 func cmdSpaceMore(sub string, args []string) (bool, error) {
 	switch sub {
-	case "git", "svc", "services", "display", "kube", "gui", "env", "rebuild", "repair":
+	case "agents", "git", "svc", "services", "display", "kube", "gui", "env", "rebuild", "repair":
 	default:
 		return false, nil
 	}
@@ -1254,6 +1259,8 @@ func cmdSpaceMore(sub string, args []string) (bool, error) {
 		return true, err
 	}
 	switch sub {
+	case "agents":
+		return true, spaceAgents(base, sp, args)
 	case "git":
 		return true, spaceGit(base, sp, args)
 	case "svc", "services":
