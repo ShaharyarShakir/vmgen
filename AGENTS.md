@@ -127,3 +127,8 @@ editor, ssh, hub restart and removal, desktop (vnc), cluster link (with a stand-
 mcu new/open and `pio run` on a Ghostboard example. NOT run: `space gui`, `mcu run`, other hub distros.
 Never use `machinectl shell` to run a command whose result matters: it exits 0 regardless (space.MachineExec). Anything that must cross hub and space needs a bridge (spaceBridges).
 Known security gaps: SECURITY.md.
+
+## Worktrees
+- Do each piece of work in its own WorkTrunk worktree: `wt switch --create NAME --no-cd`. Do not check out a branch in place.
+- Name it after the work (`hardening`, `agent-environments`). No codes like `P0` or `P0M0`, also not when talking about phases.
+- Only the owner merges.
