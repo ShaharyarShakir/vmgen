@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -213,6 +214,12 @@ func spaceBridgeDown(base string, sp *space.Space, ports ...int) {
 // SpaceForwardAll forwards the declared ports, the services' ports and the desktop to this computer.
 func SpaceForwardAll(base string, sp *space.Space) {
 	spaceBridgesUp(base, sp)
+	// ssh (VS Code, Zed, T3 Code): the tunnel from this computer is gone after a reboot or a hub restart
+	if n := sp.SSHPortInt(); n > 0 {
+		if err := space.EnsureTunnel(base, sp.Hub, n); err != nil {
+			ui.Warn("ssh to %s is not connected: %v", sp.Name, err)
+		}
+	}
 	for _, w := range strings.Fields(sp.Ports) {
 		if p, err := strconv.Atoi(w); err == nil {
 			spaceForwardOne(base, sp, p)
@@ -633,6 +640,14 @@ func findAgentSock() string {
 	return ""
 }
 
+// agentEmpty: the agent answers but holds no key (ssh-add -l exits 1).
+func agentEmpty(sock string) bool {
+	c := exec.Command("ssh-add", "-l")
+	c.Env = append(os.Environ(), "SSH_AUTH_SOCK="+sock)
+	var ee *exec.ExitError
+	return errors.As(c.Run(), &ee) && ee.ExitCode() == 1
+}
+
 // spaceAgentUp opens the tunnel that gives the space your ssh-agent (no private key leaves this computer).
 func spaceAgentUp(base string, sp *space.Space) {
 	if sp.SSHAgent != "1" {
@@ -647,6 +662,9 @@ func spaceAgentUp(base string, sp *space.Space) {
 	hm, err := registry.Load(base, sp.Hub)
 	if err != nil {
 		return
+	}
+	if agentEmpty(sock) {
+		ui.Warn("your ssh-agent has no keys, so git push in %s will be refused: run  ssh-add  on this computer", sp.Name)
 	}
 	ctl := filepath.Join(space.Dir(base), sp.Name+".ctl")
 	dir := "/run/vmgen/" + sp.Name
@@ -697,12 +715,13 @@ func hostGitConfigB64() string {
 }
 
 func spaceGitIdentity(base string, sp *space.Space) {
-	g := hostGitConfigB64()
-	if g == "" {
-		return
+	// a machine that was only just started does not take commands yet
+	if wait, err := space.HubSSH(base, sp.Hub, false, machineReadyScript(sp.Machine)); err == nil {
+		_ = wait.Run()
 	}
-	u := spaceMachineUser(base, sp)
-	_, _ = spaceRoot(base, sp, fmt.Sprintf("echo %s | base64 -d > /home/%s/.gitconfig; chown %s: /home/%s/.gitconfig", g, u, u, u), false)
+	if err := hub.SyncMachineGitConfig(base, sp.Hub, sp.Machine, spaceMachineUser(base, sp)); err != nil {
+		ui.Warn("your git settings were not copied into %s: %v", sp.Name, err)
+	}
 }
 
 // spaceBindEnsure adds the agent folder bind to a machine made before git support.
@@ -776,7 +795,6 @@ func spaceGit(base string, sp *space.Space, args []string) error {
 		fmt.Println(out)
 		return err
 	case "identity":
-		_, _ = spaceRoot(base, sp, "rm -f /home/"+u+"/.gitconfig", false)
 		spaceGitIdentity(base, sp)
 		ui.OK("git identity copied into %s", sp.Name)
 		return nil
@@ -1151,6 +1169,11 @@ func spaceStartExtras(base string, sp *space.Space) {
 	spaceBindEnsure(base, sp)
 	spaceAgentUp(base, sp)
 	spaceGitIdentity(base, sp)
+	if sp.Agents == "1" {
+		if err := spaceAgentsApply(base, sp); err != nil {
+			ui.Warn("agents in %s are not set up: %v", sp.Name, err)
+		}
+	}
 	if len(space.SvcPairs(sp)) > 0 {
 		SpaceSvcResume(base, sp)
 	}
@@ -1231,7 +1254,7 @@ func spaceRebuild(base string, sp *space.Space, yes bool) error {
 // cmdSpaceMore routes git, svc, env, display, kube, gui, rebuild and repair; ok says whether sub was one of them.
 func cmdSpaceMore(sub string, args []string) (bool, error) {
 	switch sub {
-	case "git", "svc", "services", "display", "kube", "gui", "env", "rebuild", "repair":
+	case "agents", "git", "svc", "services", "display", "kube", "gui", "env", "rebuild", "repair":
 	default:
 		return false, nil
 	}
@@ -1248,6 +1271,8 @@ func cmdSpaceMore(sub string, args []string) (bool, error) {
 		return true, err
 	}
 	switch sub {
+	case "agents":
+		return true, spaceAgents(base, sp, args)
 	case "git":
 		return true, spaceGit(base, sp, args)
 	case "svc", "services":

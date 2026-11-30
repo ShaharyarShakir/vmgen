@@ -38,6 +38,38 @@ Other features get bug fixes only.
   `Co-Authored-By: Claude <noreply@anthropic.com>`
 - Finish each task with: what changed, what is verified, what is not.
 
+## Where things stand (paused 2026-11-28)
+The owner paused here to save tokens. Do not start new work until asked.
+
+**Branches (unmerged, only the owner merges), in order:** `projects-folder-share`, then `agent-environments`
+(stacked on it, holds everything below). `worktree-instructions` is separate. The installed vmgen is built from
+`agent-environments`.
+
+**Spaces, done and run on the real host:** hubs share only `--projects` folders; `space start` refuses a space with
+no machine and reopens its ssh tunnel; npm works in new spaces; `space new --ssh` no longer races the boot;
+T3 Code desktop connects to a space over ssh (host needed gnome-keyring).
+
+**AI part, done:** `vmgen agent new/ls/logs/attach/stop/rm`, `--sandbox` with diff/approve/discard and protected
+paths (run on the real hub with the `shell` agent only); `vmgen login claude` and `space new --agents` /
+`space agents` (made-up token only).
+
+**Spaces, open (no AI):**
+- Real host never ran: `space gui`, `mcu run`, hub distros other than fedora; most other space subcommands have
+  no recorded real-host run. The 2-3 s creation goal was not met (4.3 s measured).
+- ssh hosts of spaces do not wake an idle-stopped hub.
+- The records `ai-engineering` and `linux-kernel-driver-dev` have no machines (older than the current hub).
+- Unexplained "database refused on first shell"; false cloud-init warning.
+- Audit: AUDIT-PROMPTS.md 1-5 except 1b done; open gaps in SECURITY.md (no user namespaces, shared folders are
+  read-write in the hub, code-server without password, curl|sh installs, ssh host keys, open internet). Not
+  audited: web file manager, labs, containers, k8s, microVMs, cloud-init scripts, AI gateway internals, and the
+  code added on 2026-11-28 (shares, agent runs, sandbox, logins).
+
+**AI part, left for later (master plan order):** git worktree sandbox backend (git repos need `--no-git` today);
+egress proxy and private network; checkpoint/rollback; `agent review` and web page; microvm isolation; real
+claude run (needs an Anthropic API key); codex/opencode/antigravity in agent runs; saved logins for those three;
+T3 linking/phone, GitHub, kernel loop, software factory, remote targets. Rotate nothing into agent runs: they
+never get the owner's logins.
+
 ## NOT verified on a real host (treat as suspect)
 - Spaces fast path, the btrfs data disk (HubDataDiskScript), the 2 to 3 second goal
 - Kernel build, rootfs, run, gdb scripts; crux install in a space; --lsp tool names in mise

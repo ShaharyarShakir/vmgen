@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -95,7 +96,7 @@ func cmdSpace(args []string) error {
 		if ok, err := cmdSpaceMore(sub, subArgs); ok {
 			return err
 		}
-		return ui.Die("usage: vmgen space ls|start|stop|shell|ssh|enter|rm|snapshot|snapshots|rollback|warm|profiles|wizard|add|tools|upgrade|editor|pkg|ext|ports|zed|vscode|open|create|git|svc|env|display|kube|gui|backup|backups|restore|resume|rebuild|repair|autostart [NAME]")
+		return ui.Die("usage: vmgen space ls|start|stop|shell|ssh|enter|rm|snapshot|snapshots|rollback|warm|profiles|wizard|add|tools|upgrade|editor|pkg|ext|ports|zed|vscode|open|create|agents|git|svc|env|display|kube|gui|backup|backups|restore|resume|rebuild|repair|autostart [NAME]")
 	}
 }
 
@@ -186,6 +187,11 @@ func cmdSpaceLs(args []string) error {
 	return nil
 }
 
+// machineThereScript prints "no" only when the machine's tree is certainly missing.
+func machineThereScript(machine string) string {
+	return "test -d " + sh.Quote("/var/lib/machines/"+machine) + " && echo yes || echo no"
+}
+
 func startSpace(sp *space.Space) (string, error) {
 	base := registry.Base()
 
@@ -201,6 +207,13 @@ func startSpace(sp *space.Space) (string, error) {
 		}
 	}
 
+	// A record can outlive its machine (the hub was rebuilt). Check before anything writes config for it.
+	if check, err := space.HubSudo(base, sp.Hub, false, "sh", "-c", machineThereScript(sp.Machine)); err == nil {
+		if out, _ := check.Output(); strings.TrimSpace(string(out)) == "no" {
+			return "", ui.Die("%s has no machine on %s (was the hub rebuilt?). Your folder is untouched; recreate it: vmgen space rm %s, then vmgen space new %s -n %s", sp.Name, sp.Hub, sp.Name, sh.Quote(sp.Folder), sp.Name)
+		}
+	}
+
 	// Ensure /run/vmgen/NAME exists in hub
 	cmd, err := space.HubSudo(base, sp.Hub, false, "sh", "-c", space.RunDirScript(sp.Name))
 	if err == nil {
@@ -213,7 +226,11 @@ func startSpace(sp *space.Space) (string, error) {
 	}
 	cmd, err = space.HubSudo(base, sp.Hub, false, "machinectl", "start", sp.Machine)
 	if err == nil {
-		_ = cmd.Run()
+		cmd.Stderr = os.Stderr
+		err = cmd.Run()
+	}
+	if err != nil {
+		return "", ui.Die("the machine of %s did not start: %v", sp.Name, err)
 	}
 
 	if !sp.HasEditor() {
@@ -1247,7 +1264,15 @@ func spaceToolShimsScript(tools string) string {
 				primary = t
 			}
 
-			if b == "cc" || b == "gcc" {
+			if b == "npm" || b == "npx" {
+				// npm's launcher finds node from the path it was called by, so a symlink breaks it
+				sb.WriteString(fmt.Sprintf(`p=$(ls -d /opt/vmgen-tools/installs/%s/*/bin/%s 2>/dev/null | tail -1)
+if [ -f "$p" ]; then
+  printf '#!/bin/sh\nexec "%%s" "$@"\n' "$p" > /etc/vmgen/shims/%s
+  chmod 755 /etc/vmgen/shims/%s
+fi
+`, primary, b, b, b))
+			} else if b == "cc" || b == "gcc" {
 				sb.WriteString("ln -sf clang /etc/vmgen/shims/" + b + "\n")
 			} else if b == "c++" || b == "g++" {
 				sb.WriteString("ln -sf clang++ /etc/vmgen/shims/" + b + "\n")
@@ -1321,6 +1346,7 @@ func cmdSpaceCreate(args []string) error {
 	var timing, noBase, yes, openAfter bool
 	var kind, arch, profile string
 	baseOnly, wantSSH, wantEditor, extras := false, false, false, false
+	wantAgents := false
 	skipDetect := false
 	started := time.Now()
 
@@ -1350,6 +1376,8 @@ func cmdSpaceCreate(args []string) error {
 			i++
 		case "--ssh":
 			wantSSH = true
+		case "--agents":
+			wantAgents = true
 		case "--editor":
 			wantEditor = true
 		case "--extras":
@@ -1441,7 +1469,7 @@ func cmdSpaceCreate(args []string) error {
 		case "--no-spec":
 			noSpec = true
 		case "-h", "--help":
-			fmt.Println("usage: vmgen space new [FOLDER] [-n NAME] [-d DISTRO] [-t tools] [--lsp gopls,pyright|auto] [--svc postgres,redis] [-p \"pkgs\"] [-x \"exts\"] [--hub H] [--profile web|go|rust|python|c|kernel|mcu] [--ssh] [--editor] [--extras]")
+			fmt.Println("usage: vmgen space new [FOLDER] [-n NAME] [-d DISTRO] [-t tools] [--lsp gopls,pyright|auto] [--svc postgres,redis] [-p \"pkgs\"] [-x \"exts\"] [--hub H] [--profile web|go|rust|python|c|kernel|mcu] [--ssh] [--agents] [--editor] [--extras]")
 			fmt.Println("                       [-y] [--open] [--timing] [--no-base]")
 			fmt.Println()
 			fmt.Println("  FOLDER    the project folder (default: the current one)")
@@ -1454,6 +1482,7 @@ func cmdSpaceCreate(args []string) error {
 			fmt.Println("  --editor  also run the browser editor (code-server); without it use VS Code or Zed over ssh: vmgen space vscode|zed NAME")
 			fmt.Println("  --extras  also install ripgrep, fzf, neovim, gcc, make and unzip")
 			fmt.Println("  --ssh     set up ssh at creation (vmgen space vscode|zed does it later when needed)")
+			fmt.Println("  --agents  install Claude Code and OpenCode and hand the space your saved logins (vmgen login), with ssh")
 			fmt.Println("  --no-base build the machine from scratch instead of from the shared base (slow)")
 			return nil
 		default:
@@ -1641,6 +1670,16 @@ func cmdSpaceCreate(args []string) error {
 	resolvedHub, err := hub.PickHub(base, targetHub)
 	if err != nil {
 		return err
+	}
+
+	if !baseOnly {
+		shares := registry.Shares(base, resolvedHub)
+		if _, ok := hub.HubPath(shares, mountFolder); !ok {
+			return ui.Die("hub %s does not see %s. Share a folder that holds it (name every folder you want):  vmgen hub projects %s DIR... --restart", resolvedHub, mountFolder, resolvedHub)
+		}
+		if home, _ := os.UserHomeDir(); slices.ContainsFunc(hub.HostShares(shares), func(s registry.Share) bool { return s.HostPath == home }) {
+			ui.Warn("hub %s still sees your whole home folder; narrow it:  vmgen hub projects %s DIR... --restart", resolvedHub, resolvedHub)
+		}
 	}
 
 	if port == "" {
@@ -1833,6 +1872,16 @@ func cmdSpaceCreate(args []string) error {
 			ui.Warn("ssh entry not ready: %v (retry: vmgen space vscode %s)", err, name)
 		}
 	}
+	if wantAgents && !wantSSH { // T3 Code and editors reach the agents over ssh
+		if err := prepareSpaceSSH(name, false); err != nil {
+			ui.Warn("ssh entry not ready: %v (retry: vmgen space vscode %s)", err, name)
+		}
+	}
+	if wantAgents {
+		if err := spaceAgents(base, mustLoadSpace(base, name), []string{"on"}); err != nil {
+			ui.Warn("%v (retry: vmgen space agents %s on)", err, name)
+		}
+	}
 	_ = cmdSSHConfig([]string{"--write"})
 	if timing {
 		ui.Info("total: %.1fs", time.Since(started).Seconds())
@@ -1952,6 +2001,11 @@ func findZedBinary() string {
 	return ""
 }
 
+// machineReadyScript waits (up to 30 s) until commands can be run in the machine.
+func machineReadyScript(machine string) string {
+	return "for i in $(seq 60); do sudo systemd-run -q -M " + sh.Quote(machine) + " --pipe --wait true 2>/dev/null && exit 0; sleep 0.5; done; exit 1"
+}
+
 func prepareSpaceSSH(name string, setup bool) error {
 	base := registry.Base()
 	sp, err := space.Load(base, name)
@@ -2062,6 +2116,12 @@ systemctl restart vmgen-sshd.service 2>/dev/null || true
 		runCmd := fmt.Sprintf("sudo systemd-run -M %s --pipe --wait bash -s", sp.Machine)
 		if space.MachineState(base, sp.Hub, sp.Machine) != "running" {
 			runCmd = fmt.Sprintf("sudo systemd-nspawn -q -D /var/lib/machines/%s --pipe bash -s", sp.Machine)
+		}
+		// a machine that was only just started does not take commands yet
+		if strings.HasPrefix(runCmd, "sudo systemd-run") {
+			if wait, err := space.HubSSH(base, sp.Hub, false, machineReadyScript(sp.Machine)); err == nil {
+				_ = wait.Run()
+			}
 		}
 		cmd, err := space.HubSSH(base, sp.Hub, false, runCmd)
 		if err != nil {

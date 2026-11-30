@@ -44,6 +44,8 @@ type Space struct {
 	SSHAgent string
 	// KubePort is the API port of the linked cluster on this computer, bridged into the space.
 	KubePort string
+	// Agents "1": the space has the coding agents and your saved logins for them (vmgen space agents NAME on).
+	Agents string
 }
 
 func (s *Space) PortInt() int {
@@ -88,7 +90,7 @@ func (s *Space) save(base string, exclusive bool) error {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
-	for _, v := range []string{s.Name, s.Folder, s.Hub, s.Machine, s.Distro, s.Port, s.Tools, s.Packages, s.Extensions, s.Services, s.SvcPorts, s.Ports, s.Display, s.DPort, s.Autostart, s.Dotfiles, s.SSHPort, s.Kube, s.Editor, s.SSHAgent, s.KubePort} {
+	for _, v := range []string{s.Name, s.Folder, s.Hub, s.Machine, s.Distro, s.Port, s.Tools, s.Packages, s.Extensions, s.Services, s.SvcPorts, s.Ports, s.Display, s.DPort, s.Autostart, s.Dotfiles, s.SSHPort, s.Kube, s.Editor, s.SSHAgent, s.KubePort, s.Agents} {
 		if strings.ContainsAny(v, "\n\r\x00") {
 			return fmt.Errorf("space %q: a value contains a line break, which the .env file cannot hold", s.Name)
 		}
@@ -96,8 +98,8 @@ func (s *Space) save(base string, exclusive bool) error {
 	if strings.ContainsAny(s.Name, "/\\") || s.Name == "" || strings.HasPrefix(s.Name, ".") {
 		return fmt.Errorf("bad space name %q", s.Name)
 	}
-	content := fmt.Sprintf("folder=%s\nhub=%s\nmachine=%s\ndistro=%s\nport=%s\ntools=%s\npackages=%s\nextensions=%s\nservices=%s\nsvcports=%s\nports=%s\ndisplay=%s\ndport=%s\nautostart=%s\ndotfiles=%s\nsshport=%s\nkube=%s\neditor=%s\nsshagent=%s\nkubeport=%s\n",
-		s.Folder, s.Hub, s.Machine, s.Distro, s.Port, s.Tools, s.Packages, s.Extensions, s.Services, s.SvcPorts, s.Ports, s.Display, s.DPort, s.Autostart, s.Dotfiles, s.SSHPort, s.Kube, s.Editor, s.SSHAgent, s.KubePort)
+	content := fmt.Sprintf("folder=%s\nhub=%s\nmachine=%s\ndistro=%s\nport=%s\ntools=%s\npackages=%s\nextensions=%s\nservices=%s\nsvcports=%s\nports=%s\ndisplay=%s\ndport=%s\nautostart=%s\ndotfiles=%s\nsshport=%s\nkube=%s\neditor=%s\nsshagent=%s\nkubeport=%s\nagents=%s\n",
+		s.Folder, s.Hub, s.Machine, s.Distro, s.Port, s.Tools, s.Packages, s.Extensions, s.Services, s.SvcPorts, s.Ports, s.Display, s.DPort, s.Autostart, s.Dotfiles, s.SSHPort, s.Kube, s.Editor, s.SSHAgent, s.KubePort, s.Agents)
 	path := filepath.Join(dir, s.Name+".env")
 	if !exclusive {
 		return os.WriteFile(path, []byte(content), 0644)
@@ -217,6 +219,8 @@ func Load(base, name string) (*Space, error) {
 			sp.Autostart = val
 		case "kubeport":
 			sp.KubePort = val
+		case "agents":
+			sp.Agents = val
 		case "sshagent":
 			sp.SSHAgent = val
 		case "dotfiles":

@@ -85,7 +85,26 @@ func HostGitConfigB64() string {
 	return base64.StdEncoding.EncodeToString(b)
 }
 
-// SyncMachineGitConfig writes the host's global git config into the machine container's user home.
+// gitSyncScript runs inside the machine as its user. The host's settings go into their own file, which
+// ~/.gitconfig includes first: what is set inside the machine (a token helper, another email) stays and wins.
+func gitSyncScript(b64cfg string) string {
+	return fmt.Sprintf(`set -eu
+umask 022
+h="$HOME/.gitconfig.vmgen-host"
+c="$HOME/.gitconfig"
+echo %s | base64 -d >"$h.new"
+mv "$h.new" "$h"
+if ! grep -qsF .gitconfig.vmgen-host "$c"; then
+  # earlier versions copied the host file over ~/.gitconfig: an unchanged copy is dropped
+  if cmp -s "$c" "$h"; then : >"$c"; fi
+  { printf '[include]\n\tpath = ~/.gitconfig.vmgen-host\n'; cat "$c" 2>/dev/null || true; } >"$c.new"
+  mv "$c.new" "$c"
+fi
+`, sh.Quote(b64cfg))
+}
+
+// SyncMachineGitConfig gives a running machine's user the host's global git settings. It runs inside the
+// machine as that user, never as root from the hub, where a link made in the machine could lead outside it.
 func SyncMachineGitConfig(base, hubName, machineName, user string) error {
 	b64cfg := HostGitConfigB64()
 	if b64cfg == "" {
@@ -95,25 +114,18 @@ func SyncMachineGitConfig(base, hubName, machineName, user string) error {
 		user = MachineUser(base, hubName, machineName)
 		if user == "" {
 			user = sh.EnvUser()
-			if user == "" {
-				user = "user"
-			}
 		}
 	}
-
-	var targetPath string
-	if user == "root" {
-		targetPath = fmt.Sprintf("/var/lib/machines/%s/root/.gitconfig", machineName)
+	argv := []string{"systemd-run", "--quiet", "--wait", "--collect", "--pipe", "-M", machineName}
+	if user != "" && user != "root" {
+		argv = append(argv, "--uid="+user)
 	} else {
-		targetPath = fmt.Sprintf("/var/lib/machines/%s/home/%s/.gitconfig", machineName, user)
+		argv = append(argv, "--setenv=HOME=/root")
 	}
-	refDir := filepath.Dir(targetPath)
-	script := fmt.Sprintf("mkdir -p %s && echo '%s' | base64 -d > %s && chown --reference=%s %s 2>/dev/null || true",
-		sh.Quote(refDir), b64cfg, sh.Quote(targetPath), sh.Quote(refDir), sh.Quote(targetPath))
-
-	cmd, err := space.HubSudo(base, hubName, false, "bash", "-c", script)
+	cmd, err := space.HubSudo(base, hubName, false, append(argv, "/bin/sh", "-s")...)
 	if err != nil {
 		return err
 	}
+	cmd.Stdin = strings.NewReader(gitSyncScript(b64cfg))
 	return cmd.Run()
 }

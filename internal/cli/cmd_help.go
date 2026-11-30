@@ -46,12 +46,15 @@ usage: vmgen                        menu when VMs exist (else the create wizard)
        vmgen eject [NAME]            after an ISO install finishes: detach the installer so the VM boots from its disk
        vmgen idle [NAME MINUTES|off]  stop VMs nobody uses after N minutes; ssh/push/web UI start them again   (idle check | watch)
        vmgen autoforward [NAME on|off | run NAME]   forward ports the VM starts listening on (auto, like VS Code)
-       vmgen hub create [NAME]       one shared VM that runs many light machines (nspawn containers), like WSL
+       vmgen hub create [NAME] [--projects DIR]...   one shared VM that runs many light machines (nspawn containers), like WSL
+       vmgen hub projects [HUB] [DIR...] [--restart]  show or replace the only folders of yours the hub sees
        vmgen machine create|ls|distros|start|stop|rm|enter|run NAME   machines in the hub (Ubuntu 22.04-26.04, Fedora, Debian; cheap, no VM each)
        vmgen box create|ls|enter|run|stop|rm|export NAME   distrobox environments (share your home, display and ssh agent with the host)
        vmgen container run|ls|start|stop|rm|logs|exec NAME   plain podman/docker containers, published on 127.0.0.1 only
        vmgen mvm setup|create|ls|start|stop|ssh|console|rm   native microVMs: Firecracker on this machine's own KVM (one sudo step for networking)
        vmgen doctor [--fix]   check the host, hubs and spaces and repair what can be
+       vmgen login claude|ls|rm      save a coding agent login once; "space new --agents" and "space agents NAME on" use it
+       vmgen agent new "TASK" [FOLDER] | ls | logs | attach | stop | rm ID   a coding agent in a space of its own
        vmgen space create|open|zed|ls|start|stop|shell|ssh|enter|rm|upgrade|pkg|tools|git|svc|ports|display|backup|rebuild|resume   a project folder + a hub machine + VS Code in the browser (like Codespaces)
        vmgen kernel boards|setup|fetch|build|rootfs|run|gdb|module|new-module   Linux kernel, driver and embedded work on QEMU boards, inside a space
        vmgen tools add|ls|rm|update|prune|caches   manage shared read-only toolchains (Node, Go, Rust, Zig, C/C++, Java) and package caches

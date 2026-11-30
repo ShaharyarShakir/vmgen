@@ -8,6 +8,7 @@ import (
 
 	"vmgen/internal/hub"
 	"vmgen/internal/registry"
+	"vmgen/internal/space"
 	"vmgen/internal/ui"
 	"vmgen/internal/vmrun"
 )
@@ -28,12 +29,15 @@ func cmdHub(args []string) error {
 		return cmdHubLs(args)
 	case "create":
 		return cmdHubCreate(args)
+	case "projects":
+		return cmdHubProjects(args)
 	case "-h", "--help":
-		fmt.Println("usage: vmgen hub create [NAME] [-d DISTRO] [-r RAM] [-c CPUS] [-s SIZE] [--data 60G] [--no-idle] [--no-host]")
+		fmt.Println("usage: vmgen hub create [NAME] [-d DISTRO] [-r RAM] [-c CPUS] [-s SIZE] [--data 60G] [--no-idle] [--projects DIR]...")
+		fmt.Println("       vmgen hub projects [HUB] [DIR...] [--restart]   show or replace the folders the hub sees")
 		fmt.Println("       vmgen hub ls")
 		return nil
 	default:
-		return ui.Die("usage: vmgen hub create|ls")
+		return ui.Die("usage: vmgen hub create|ls|projects")
 	}
 }
 
@@ -77,7 +81,7 @@ func cmdHubCreate(args []string) error {
 	size := "20G"
 	data := "60G"
 	idle := []string{"--idle", "30"}
-	host := true
+	var projects []string
 
 	i := 0
 	for i < len(args) {
@@ -115,8 +119,14 @@ func cmdHubCreate(args []string) error {
 			i++
 		case "--no-idle":
 			idle = nil
-		case "--no-host":
-			host = false
+		case "--no-host": // the default: nothing is shared without --projects
+			projects = nil
+		case "--projects":
+			if i+1 >= len(args) {
+				return ui.Die("--projects requires a folder")
+			}
+			projects = append(projects, args[i+1])
+			i++
 		default:
 			if strings.HasPrefix(a, "-") {
 				return ui.Die("unknown option: %s", a)
@@ -142,6 +152,12 @@ func cmdHubCreate(args []string) error {
 		return ui.Die("a hub can be fedora, arch, ubuntu or debian: -d fedora (default), -d arch, -d ubuntu:26.04, -d debian:13")
 	}
 
+	// check the folders before the VM is built
+	hostShares, err := hub.ProjectShares(os.Getenv("HOME"), registry.Base(), projects)
+	if err != nil {
+		return ui.Die("%v", err)
+	}
+
 	createArgs := []string{
 		"-n", hn,
 		"-d", dist,
@@ -160,15 +176,84 @@ func cmdHubCreate(args []string) error {
 		return err
 	}
 
-	if host {
-		home := os.Getenv("HOME")
-		if home != "" {
-			ui.Info("sharing %s at /mnt/host (restarting %s once to attach it)", home, hn)
-			if err := cmdShare([]string{"add", hn, home, "/mnt/host", "--tag", "host", "--raw", "--restart"}); err != nil {
-				ui.Warn("could not add host share: %v", err)
+	if len(hostShares) == 0 {
+		ui.Info("%s sees none of your folders. Spaces need one: vmgen hub projects %s DIR --restart", hn, hn)
+		return nil
+	}
+	if err := setHostShares(registry.Base(), hn, hostShares, true); err != nil {
+		ui.Warn("could not add the project folders: %v", err)
+	}
+	return nil
+}
+
+// setHostShares replaces the folders of this computer that a hub sees, keeping its other shares.
+func setHostShares(base, hn string, hostShares []registry.Share, restart bool) error {
+	m, err := registry.Load(base, hn)
+	if err != nil {
+		return err
+	}
+	list := hostShares
+	for _, s := range registry.Shares(base, hn) {
+		if len(hub.HostShares([]registry.Share{s})) == 0 {
+			list = append(list, s)
+		}
+	}
+	if err := registry.WriteShares(base, hn, list); err != nil {
+		return err
+	}
+	if err := registry.WriteConf(base, m, m.Forwards()); err != nil {
+		return err
+	}
+	for _, s := range hostShares {
+		ui.OK("%s sees %s at %s", hn, s.HostPath, s.GuestPath)
+	}
+	return restartIfRunning(base, m, restart)
+}
+
+// vmgen hub projects [HUB] [DIR...] [--restart]
+func cmdHubProjects(args []string) error {
+	base := registry.Base()
+	var pos []string
+	restart := false
+	for _, a := range args {
+		switch {
+		case a == "--restart":
+			restart = true
+		case strings.HasPrefix(a, "-"):
+			return ui.Die("unknown option: %s", a)
+		default:
+			pos = append(pos, a)
+		}
+	}
+	named := ""
+	if len(pos) > 0 && registry.Exists(base, pos[0]) {
+		named, pos = pos[0], pos[1:]
+	}
+	hn, err := hub.PickHub(base, named)
+	if err != nil {
+		return err
+	}
+	if len(pos) == 0 {
+		shares := hub.HostShares(registry.Shares(base, hn))
+		if len(shares) == 0 {
+			ui.Info("%s sees none of your folders", hn)
+		}
+		for _, s := range shares {
+			fmt.Printf("%s -> %s\n", s.HostPath, s.GuestPath)
+		}
+		return nil
+	}
+	shares, err := hub.ProjectShares(os.Getenv("HOME"), base, pos)
+	if err != nil {
+		return ui.Die("%v", err)
+	}
+	// a space whose folder is no longer shared would not start again
+	for _, n := range space.Names(base) {
+		if sp, err := space.Load(base, n); err == nil && sp.Hub == hn {
+			if _, ok := hub.HubPath(shares, sp.Folder); !ok {
+				ui.Warn("space %s uses %s, which the hub will no longer see: it will not start", sp.Name, sp.Folder)
 			}
 		}
 	}
-
-	return nil
+	return setHostShares(base, hn, shares, restart)
 }

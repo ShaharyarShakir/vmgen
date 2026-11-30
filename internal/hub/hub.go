@@ -233,14 +233,13 @@ func WaitMachine(base, hubName, machineName string) error {
 		}
 	}
 
-	_ = SyncMachineGitConfig(base, hubName, machineName, u)
-
 	cmd, _ := space.HubSudo(base, hubName, false, "machinectl", "start", machineName)
 	if cmd != nil {
 		_ = cmd.Run()
 	}
 
 	_ = EnsureMachineBus(base, hubName, machineName)
+	_ = SyncMachineGitConfig(base, hubName, machineName, u)
 
 	for i := 0; i < 60; i++ {
 		checkCmd, err := space.HubSudo(base, hubName, false, "machinectl", "shell", u+"@"+machineName, "/bin/true")
@@ -257,25 +256,14 @@ func WaitMachine(base, hubName, machineName string) error {
 	return fmt.Errorf("%s did not come up within a minute (inspect: vmgen ssh %s then sudo machinectl status %s)", machineName, hubName, machineName)
 }
 
-// HubCwd returns matching container path for current host working directory if inside $HOME and shared.
+// HubCwd returns where the current host folder is inside the hub, or "" when the hub does not share it.
 func HubCwd(base, hubName string) string {
-	for _, s := range registry.Shares(base, hubName) {
-		if s.Tag == "host" {
-			pwd, err := os.Getwd()
-			if err != nil {
-				return ""
-			}
-			home, err := os.UserHomeDir()
-			if err != nil || home == "" {
-				return ""
-			}
-			if pwd == home || strings.HasPrefix(pwd, strings.TrimSuffix(home, "/")+"/") {
-				return "/mnt/host" + strings.TrimPrefix(pwd, home)
-			}
-			return ""
-		}
+	pwd, err := os.Getwd()
+	if err != nil {
+		return ""
 	}
-	return ""
+	p, _ := HubPath(registry.Shares(base, hubName), pwd)
+	return p
 }
 
 // ExecMachine opens an interactive login shell or executes a command inside the machine container.

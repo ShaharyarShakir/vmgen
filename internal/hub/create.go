@@ -290,11 +290,8 @@ func Create(base, name string, opts CreateOpts) error {
 
 	// Hub features
 	hubHasHost := false
-	for _, s := range registry.Shares(base, targetHub) {
-		if s.Tag == "host" {
-			hubHasHost = true
-			break
-		}
+	if len(HostShares(registry.Shares(base, targetHub))) > 0 {
+		hubHasHost = true
 	}
 
 	hostHome, _ := os.UserHomeDir()
@@ -538,7 +535,7 @@ func underDir(p, dir string) bool {
 
 // planBinds turns the requested binds into the [Files] lines of the .nspawn file and the mkdir lines that
 // prepare the mount points inside the machine. Every path is cleaned and checked: a bind must stay inside
-// the home folder (the only part of the host the hub can see) even through "..", a sibling prefix such as
+// a folder the hub shares (see HostShares) even through "..", a sibling prefix such as
 // /home/user2, or a symlink; no control characters, so a path cannot add lines to the .nspawn file.
 func planBinds(hostHome string, opts CreateOpts, hubHasHost bool, shares []registry.Share) (conf, mkdirs string, err error) {
 	var c, m strings.Builder
@@ -572,7 +569,16 @@ func planBinds(hostHome string, opts CreateOpts, hubHasHost bool, shares []regis
 		if real, e := filepath.EvalSymlinks(src); e != nil || !underDir(real, realHome) {
 			return "", "", fmt.Errorf("%s leads outside your home folder (symlink)", src)
 		}
-		c.WriteString(fmt.Sprintf("Bind=/mnt/host%s:%s\n", nspawnPath(strings.TrimPrefix(src, home)), nspawnPath(dst)))
+		inHub, ok := HubPath(shares, src)
+		if !ok {
+			return "", "", fmt.Errorf("the hub does not share %s (add its parent: vmgen hub projects DIR... --restart)", src)
+		}
+		if real, e := filepath.EvalSymlinks(src); e != nil {
+			return "", "", e
+		} else if _, ok := HubPath(shares, real); !ok {
+			return "", "", fmt.Errorf("%s leads outside the folders the hub shares (symlink)", src)
+		}
+		c.WriteString(fmt.Sprintf("Bind=%s:%s\n", nspawnPath(inHub), nspawnPath(dst)))
 		m.WriteString(`mkdir -p "$M"` + sh.Quote(dst) + "\n")
 	}
 	for _, hb := range opts.HubBinds {
