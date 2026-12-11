@@ -53,12 +53,19 @@ func powerDown(base, name string) bool {
 	return true
 }
 
+// isShareDaemon reports whether pid still serves a socket in this VM's folder. A pid file outlives a
+// reboot, and its number may by then belong to another process, or to one of our own threads.
+func isShareDaemon(pid int, dir string) bool {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
+	return err == nil && strings.Contains(string(b), "--socket-path="+dir+"/vfs-")
+}
+
 // ShareDaemonsStop stops the virtiofsd processes of a VM's shared folders.
 func ShareDaemonsStop(base, name string) {
 	pids, _ := filepath.Glob(filepath.Join(base, name, "vfs-*.pid"))
 	for _, p := range pids {
 		if b, err := os.ReadFile(p); err == nil {
-			if n, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && n > 0 {
+			if n, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && n > 0 && isShareDaemon(n, filepath.Join(base, name)) {
 				syscall.Kill(n, syscall.SIGTERM)
 			}
 		}
