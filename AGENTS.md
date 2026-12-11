@@ -45,13 +45,22 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - `internal/toolchain`: the shared mise store and cache folders. `internal/nixenv`: host programs on NixOS.
 
 ## Verified on the real host (2026-12-11, `vmgen doctor` and by hand)
-Base build 1.5-2 min; `new` 2.4-3.6 s with tools already in the store; start 2.3 s; stop 2.5 s; ssh command 0.3 s.
-Node from the store, rust `cargo new` + build, `--apt jq`, port forward to 127.0.0.1, files owned by the host user,
-idle stop after 1 minute, ssh through `vmgen ssh-config` waking a stopped environment (2.5 s), interactive shell.
-About 240 MiB used inside an idle 1 GiB machine; QEMU RSS about 390 MB.
+- Base build 1.5-2 min; `new` 2.3-3.6 s with tools already in the store; start 2.3 s; stop 2.5-3.6 s (power button
+  through QMP); ssh command 0.3 s; interactive shell; `run` passes exit codes.
+- Sets: node; rust (`cargo new` + build); python (prebuilt, ssl ok) with uv; ethereum (`forge test`, anvil reached
+  from the host); solana (`anchor build` made the .so, `solana-test-validator` answered). First download of a set
+  takes 1-6 min; Solana's platform-tools are shared through the cache after that.
+- `vmgen set`: tools and packages added to a running machine, memory with --restart, rollback on a failed install.
+- Port forward on 127.0.0.1, files owned by the host user, idle stop, ssh (`NAME.vmgen`) waking a stopped machine.
+- VS Code Remote connected through `vmgen code` and installed its server inside.
+- Memory: four idle 2 GiB environments use about 310 MiB each; 1.5 GiB used in one came back within 15 s.
+- Dashboard in a terminal emulator (pyte over a pty): pages, buttons, console log. `nix build .#vmgen` and
+  `nix flake check` pass.
 
-## Not verified
-- The ethereum and solana sets with mise (foundry, github:anza-xyz/agave, github:solana-foundation/anchor).
-- VS Code Remote and Zed through `ssh NAME.vmgen` (plain ssh works).
-- Many environments at once on 8 GB; balloon return under real load in this setup (measured earlier by hand only).
-- `nix build .#vmgen` and the flake check after the strip.
+## Not verified / open
+- Zed: it connects, then fails on its side: the nixpkgs Zed 1.3.6 asks for a remote-server release that
+  Zed does not publish, and nixpkgs' own server needs /nix/store. An official Zed build probably works (not tried).
+- Once two running machines stopped answering at the same moment (QEMU had paused both vCPUs; no disk-full,
+  no log message). Not reproduced since. `vmgen ls` now shows QEMU's state, so a repeat will say why.
+- Several environments building at once on 8 GB (only a warning exists; not run, to spare the desktop).
+- aarch64.

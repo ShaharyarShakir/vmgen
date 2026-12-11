@@ -9,6 +9,8 @@ vmgen new web ~/projects/web --with node -p 3000     # about 2.5 s once the base
 vmgen shell web                                      # a shell in the project folder inside
 vmgen run web -- pnpm test                           # one command; its exit code comes back
 vmgen ls | stop web | start web | rm web
+vmgen set web --with rust --apt libpq-dev -p 3000,5432   # change it later (tools apply at once)
+vmgen log web                                        # its console, when something does not start
 vmgen code web | vmgen zed web                       # the project inside, in VS Code or Zed
 vmgen ssh-config --install                           # "ssh web.vmgen" for anything else (scp, rsync, other editors)
 vmgen                                                # full-screen dashboard
