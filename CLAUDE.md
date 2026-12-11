@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Project rules, owner preferences and the unverified-on-real-host list live in AGENTS.md:
+Project rules, owner preferences and what is verified live in AGENTS.md:
 
 @AGENTS.md
 
@@ -12,61 +12,36 @@ Project rules, owner preferences and the unverified-on-real-host list live in AG
 
 ```
 nix develop --command sh -c 'go vet ./... && go test ./... && gofmt -l cmd internal'
-nix develop --command go test ./internal/hub -run TestName -v      # one test
-nix develop --command make install                                 # vet, build, install to ~/.local
+nix develop --command go test ./internal/envs -run TestName -v      # one test
 ```
 
-**After every change to the code or `dotfiles-vmgen/`, build and install before reporting the task done**,
-so the owner always runs the new binary:
+**After every code change, build and install before reporting the task done**, so the owner always runs the
+new binary:
 
 ```
 nix develop --command sh -c 'make build && make install'
 ```
 
-The `vmgen` on PATH is a copy at `~/.local/share/vmgen/vmgen`, so a source fix does nothing there until this
-has run. If the build or install fails, say so. A running `vmgen serve` keeps the old binary until restarted
-(`vmgen service restart`). Existing spaces keep scripts written when they were made (see below).
-
-## Which docs are current
-
-The code is Go only. Parts of the repo still describe the old bash version: README.md sections "Layout",
-"Adding a command", "Tests" and "Go rewrite"; vmgen.md below its first paragraph (including "no tests are wanted",
-which is no longer true); the package comment in `internal/cli/cli.go`. Trust the code and AGENTS.md over them.
+The `vmgen` on PATH is a copy at `~/.local/share/vmgen/vmgen`. If the build or install fails, say so.
+After changing `internal/envs`, run `vmgen doctor` on the host (about 30 s, or 2 min when the base rebuilds).
 
 ## Architecture
 
 **CLI.** `cmd/vmgen` picks the Bubble Tea or plain `internal/prompt` implementation, then calls `cli.Main`.
-Commands are the `native` map in `internal/cli/cli.go` (plus `register()` from a file's `init()`).
-`internal/cli` holds `cmd_*.go`; reusable logic lives in the other `internal/` packages. Help text is `cmd_help.go`.
+Commands register from `init()` in `internal/cli/cmd_*.go`; no arguments at a terminal opens `internal/dash`.
 
-**State is files.** VMs are `NAME.meta` / `NAME.conf` / `NAME.shares` plus a `NAME/` folder under
-`$VMGEN_HOME` (default `~/.vms`), handled by `internal/registry`. Spaces are recorded under `$BASE/.spaces/`
-(`internal/space`). "Running" means the VM's ssh port is listening.
+**State is files** under `$VMGEN_HOME` (default `~/.vms`): `envs/NAME/env.json` and the disk, base disks in
+`envs/.bases`, the shared mise store in `.tools`, caches in `.cache`. "Running" means the pid file names a
+QEMU process whose command line holds the environment's disk.
 
-**Three layers for a space.** Host, then a hub VM (quickemu), then an nspawn machine `sp-NAME` inside the hub.
-Nothing runs in a space directly from the host: `space.HubSSH` / `space.HubSudo` reach the hub, and
-`machinectl shell` (`spaceRoot` in `cmd_spacesvc.go`) enters the machine. Most behaviour is therefore bash
-generated as Go strings, which `go test` checks only as text or against fake runners. Distro and security
-differences (SELinux on Fedora hubs, tools missing on Arch) show up only on a real hub.
+**Inside the machine.** Everything that runs there is in `internal/envs/guest.go` as Go strings: setup (run
+once over the serial console while the base is built, with bash as PID 1), `vmgen-boot` (applies the
+environment's settings from the read-only `vmgen` share before ssh starts), `vmgen-idle`, `vmgen-packages`.
+`go test` checks them only as text; `vmgen doctor` runs them. Their text is part of the base key, so any change
+rebuilds the base on the next `new` and existing environments keep the base they were made on.
 
-**Where space scripts live.**
-- `internal/hub/hub.go`, `create.go`: machine create/remove. `fast.go`: shared base per `BaseKey`, then a
-  reflink copy per space; changing the base script changes the key and rebuilds the base.
-- `internal/cli/cmd_space.go`, `cmd_spacesvc.go`, `cmd_spaceadd.go`: create, start/services/ssh-agent, add later.
-- The mise/PATH profile text exists twice: `profileEnvTmpl` in `hub/fast.go` and the profile in
-  `spaceEditorScript` in `cmd_space.go`. Change both.
-- Existing spaces keep the profile written when they were made.
-
-**Shared tool store.** `internal/toolchain` installs with mise on the host into `$BASE/.tools`, which hubs
-share and spaces see read-only at `/opt/vmgen-tools`; package caches are `/var/cache/vmgen`. Installs cannot
-happen from inside a space. `/etc/vmgen/shims` in each machine decides which tools are on PATH, and
-`$BASE/.tools/pins/sp-NAME.toml` (`toolchain/pins.go`) decides versions. Owner's model: install once, use
-everywhere; vmgen's files stay out of the project folder.
-
-**Web.** `internal/web`: `server.go` mounts `app.Module` implementations (`Nav`, `Mount`), one package per
-area; `guard.go` is the security layer; templates and static files are embedded in `web/view`. Long actions
-run as `internal/jobs`, which re-runs the vmgen binary.
+**Reaching a machine.** ssh to a random 127.0.0.1 port with vmgen's own key (`envs/.ssh`) and a known_hosts per
+environment; `vmgen _proxy NAME` is the ProxyCommand that starts a stopped environment for editors.
 
 **Dependencies.** Vendored in `vendor/` (flake `vendorHash = null`). Host programs come from
-`internal/nixenv` (`Packages` list) on NixOS and `internal/hostdeps` elsewhere; the flake's `runtimeDeps`
-is a separate list. `vmgen` looks for `dotfiles-vmgen/` next to its own binary.
+`internal/nixenv` (`Packages`) on NixOS; the flake's `runtimeDeps` is a separate list.

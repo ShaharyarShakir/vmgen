@@ -16,7 +16,8 @@ func testModel(t *testing.T) *model {
 	t.Helper()
 	m := newModel(t.TempDir(), "/bin/echo")
 	m.snap = snapshot{
-		spaces:    []row{{name: "alpha", cells: []string{"alpha", "stopped"}}, {name: "beta", running: true, cells: []string{"beta", "running"}}},
+		envs: []row{{name: "alpha", cells: []string{"alpha", "stopped", "-", "node", "/p"}},
+			{name: "beta", running: true, cells: []string{"beta", "running", "300M", "rust", "/q"}}},
 		installed: map[string]string{"node": "22"},
 	}
 	m.tools = [][2]string{{"foundry", "aqua:foundry-rs/foundry"}, {"node", "core:node"}, {"zig", "core:zig"}}
@@ -49,7 +50,7 @@ func TestViewFillsTheTerminalExactly(t *testing.T) {
 			for _, withForm := range []bool{false, true} {
 				m.page, m.form = page, nil
 				if withForm {
-					m.form = newSpaceForm(nil)
+					m.form = newEnvForm(nil)
 				}
 				lines := strings.Split(m.View(), "\n")
 				if len(lines) != m.h {
@@ -65,19 +66,20 @@ func TestViewFillsTheTerminalExactly(t *testing.T) {
 	}
 }
 
-func TestSpaceFormBuildsTheCommand(t *testing.T) {
-	f := newSpaceForm([]string{"foundry", "node"})
+func TestEnvFormBuildsTheCommand(t *testing.T) {
+	f := newEnvForm([]string{"foundry", "node"})
 	if _, wrong := f.args(f); wrong == "" {
-		t.Fatal("accepted an empty folder")
+		t.Fatal("accepted an empty name")
 	}
-	f.fields[0].value = "--all"
+	f.fields[0].value = "web"
+	f.fields[1].value = "--all"
 	if _, wrong := f.args(f); wrong == "" {
 		t.Fatal("accepted a folder that reads as a flag")
 	}
-	f.fields[0].value = "/p"
-	f.fields[5].change(1) // SSH
+	f.fields[1].value = "/p"
+	f.fields[4].value = "3000"
 	got, wrong := f.args(f)
-	want := []string{"space", "new", "/p", "-y", "-d", "fedora", "-t", "foundry,node", "--ssh"}
+	want := []string{"new", "web", "/p", "-m", "2048", "--with", "foundry,node", "-p", "3000"}
 	if wrong != "" || !slices.Equal(got, want) {
 		t.Fatalf("got %v %q", got, wrong)
 	}
@@ -85,7 +87,7 @@ func TestSpaceFormBuildsTheCommand(t *testing.T) {
 
 func TestDeleteAsksFirst(t *testing.T) {
 	m := testModel(t)
-	press(m, "3", "d")
+	press(m, "2", "d")
 	if m.confirm == nil || len(m.jobs) != 0 {
 		t.Fatal("delete did not wait for an answer")
 	}
@@ -94,14 +96,14 @@ func TestDeleteAsksFirst(t *testing.T) {
 		t.Fatal("no should do nothing")
 	}
 	press(m, "d", "y")
-	if len(m.jobs) != 1 || m.jobs[0].title != "vmgen space rm alpha -y" {
+	if len(m.jobs) != 1 || m.jobs[0].title != "vmgen rm -y alpha" {
 		t.Fatalf("jobs %+v", m.jobs)
 	}
 }
 
 func TestToolSearchAndPick(t *testing.T) {
 	m := testModel(t)
-	press(m, "6")
+	press(m, "3")
 	if got := m.toolRows()[0][0]; got != "node" {
 		t.Fatalf("installed tool should come first, got %s", got)
 	}
@@ -113,10 +115,10 @@ func TestToolSearchAndPick(t *testing.T) {
 
 func TestClickSelectsARow(t *testing.T) {
 	m := testModel(t)
-	m.w, m.h, m.page = 120, 32, pageSpaces
+	m.w, m.h, m.page = 120, 32, pageEnvs
 	m.View()
 	m.Update(tea.MouseMsg{X: 30, Y: 4, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
-	if m.cursor[pageSpaces] != 1 {
-		t.Fatalf("cursor %d", m.cursor[pageSpaces])
+	if m.cursor[pageEnvs] != 1 {
+		t.Fatalf("cursor %d", m.cursor[pageEnvs])
 	}
 }

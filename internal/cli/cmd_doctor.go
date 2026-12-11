@@ -2,160 +2,129 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
+	"time"
 
-	"vmgen/internal/hostdeps"
-	"vmgen/internal/k8s"
-	"vmgen/internal/nixenv"
+	"vmgen/internal/envs"
 	"vmgen/internal/registry"
-	"vmgen/internal/space"
 	"vmgen/internal/ui"
 )
 
-// vmgen doctor [--host] [--fix]
+// cmdDoctor runs a real environment end to end and says what works, with timings.
 func cmdDoctor(args []string) error {
-	hostOnly := false
-	for _, a := range args {
-		if a == "--host" {
-			hostOnly = true
-		}
-	}
-
-	nixenv.Ensure()
+	keep := len(args) > 0 && args[0] == "--keep"
 	base := registry.Base()
-
-	fmt.Println("## host")
-	bad := 0
-	for _, c := range hostdeps.Checks(base) {
-		text := c.Text
-		if c.Fix != "" {
-			text += "  -> " + c.Fix
-		}
-		switch c.Status {
-		case hostdeps.OK:
-			ui.OK("%s", text)
-		case hostdeps.Info:
-			ui.Info("%s", text)
-		case hostdeps.Warn:
-			ui.Warn("%s", text)
-		case hostdeps.Bad:
-			bad++
-			ui.Warn("%s", text)
+	for _, p := range []string{"qemu-system-x86_64", "qemu-img", "virtiofsd", "sfdisk", "ssh", "ssh-keygen"} {
+		if _, err := exec.LookPath(p); err != nil {
+			return ui.Die("%s is not on PATH", p)
 		}
 	}
-
-	if hostOnly {
-		if bad > 0 {
-			ui.Warn("%d host problem(s) block vmgen from working properly", bad)
-			return &ui.Fatal{Code: 1}
-		}
-		return nil
-	}
-
-	if os.Getenv("SSH_AUTH_SOCK") != "" {
-		ui.OK("ssh-agent with a key (git push from spaces)")
+	if f, err := os.OpenFile("/dev/kvm", os.O_RDWR, 0); err != nil {
+		return ui.Die("cannot open /dev/kvm: %v", err)
 	} else {
-		ui.Warn("ssh-agent with a key (git push from spaces)  -> start your agent and run ssh-add")
+		f.Close()
+	}
+	failed := 0
+	check := func(what string, ok bool, detail string) {
+		mark := "ok  "
+		if !ok {
+			mark, failed = "FAIL", failed+1
+		}
+		fmt.Printf("%s %-34s %s\n", mark, what, detail)
+	}
+	timed := func(what string, fn func() error) bool {
+		t := time.Now()
+		err := fn()
+		d := time.Since(t).Round(10 * time.Millisecond).String()
+		if err != nil {
+			d += "  " + err.Error()
+		}
+		check(what, err == nil, d)
+		return err == nil
 	}
 
-	var hubs []string
-	for _, n := range registry.Names(base) {
-		if m, err := registry.Load(base, n); err == nil && m.Hub == "1" {
-			hubs = append(hubs, n)
-		}
+	if !timed("base disk", func() error { _, err := envs.EnsureBase(base, io.Discard); return err }) {
+		return ui.Die("doctor stopped")
 	}
-
-	if len(hubs) == 0 {
-		ui.Info("no hub yet (vmgen hub create)")
+	name := "vmgen-doctor"
+	if old, err := envs.Load(base, name); err == nil {
+		_ = envs.Remove(base, old)
 	}
-
-	for _, h := range hubs {
-		fmt.Printf("## hub %s\n", h)
-		m, _ := registry.Load(base, h)
-		if !registry.Listening(m.PortInt()) {
-			ui.Info("  not running (it starts when needed; vmgen start %s)", h)
-			continue
-		}
-
-		if cmd, err := space.HubSSH(base, h, false, "true"); err == nil && cmd.Run() == nil {
-			ui.OK("  reachable over ssh")
-		} else {
-			ui.Warn("  reachable over ssh  -> vmgen ssh %s", h)
-			bad++
-		}
-
-		if cmd, err := space.HubSSH(base, h, false, "mountpoint", "-q", "/var/lib/machines"); err == nil && cmd.Run() == nil {
-			ui.OK("  machine disk mounted at /var/lib/machines")
-		} else {
-			ui.Warn("  machine disk mounted at /var/lib/machines  -> the hub's data disk is missing")
-			bad++
-		}
-
-		sv := 0
-		if cmd, err := space.HubSSH(base, h, false, "systemd-nspawn", "--version"); err == nil {
-			if out, err := cmd.Output(); err == nil {
-				fields := strings.Fields(string(out))
-				if len(fields) >= 2 {
-					part := strings.Split(fields[1], ".")[0]
-					sv, _ = strconv.Atoi(part)
-				}
-			}
-		}
-		if sv >= 230 {
-			ui.OK("  systemd %d (needs 230+)", sv)
-		} else if sv > 0 {
-			ui.Warn("  systemd %d (needs 230+)", sv)
-			bad++
-		}
-
-		for _, sn := range space.Names(base) {
-			sp, err := space.Load(base, sn)
-			if err != nil || sp.Hub != h {
-				continue
-			}
-			st := space.MachineState(base, h, sp.Machine)
-			if st != "running" {
-				ui.Info("  space %s: stopped", sn)
-				continue
-			}
-			if !sp.HasEditor() {
-				ui.OK("  space %s: running (no browser editor)", sn)
-				continue
-			}
-			if cmd, err := space.HubSSH(base, h, false, fmt.Sprintf("sudo nsenter --net=/run/netns/vmg-%s ss -ltn | grep -q ':%d '", sp.Machine, sp.PortInt())); err == nil && cmd.Run() == nil {
-				ui.OK("  space %s: editor listening", sn)
-			} else {
-				ui.Warn("  space %s: editor listening  -> vmgen space repair %s", sn, sn)
-				bad++
-			}
-			if registry.Listening(sp.PortInt()) {
-				ui.OK("  space %s: editor reachable on this computer", sn)
-			} else {
-				ui.Warn("  space %s: editor reachable on this computer  -> vmgen space repair %s", sn, sn)
-				bad++
-			}
-		}
+	folder := filepath.Join(envs.Dir(base), ".doctor-project")
+	_ = os.RemoveAll(folder)
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return err
 	}
-
-	fmt.Println("## clusters")
-	names := k8s.Names(base)
-	for _, kName := range names {
-		swSock := filepath.Join(k8s.Dir(base, kName), "sw.sock")
-		if st, err := os.Stat(swSock); err == nil && st.Mode()&os.ModeSocket != 0 {
-			ui.OK("cluster %s: network switch running", kName)
-		} else {
-			ui.Warn("cluster %s: network switch not running  -> vmgen k8s start %s", kName, kName)
-			bad++
+	var e *envs.Env
+	ok := timed("new (node, first boot)", func() error {
+		var err error
+		e, err = envs.Create(base, envs.Options{Name: name, Folder: folder, Sets: []string{"node"},
+			Memory: 1024, CPUs: 2}, io.Discard)
+		return err
+	})
+	if !ok {
+		if e != nil {
+			fmt.Println("console:", e.ConsoleLog(base))
 		}
+		return ui.Die("doctor stopped")
 	}
-
-	if bad > 0 {
-		ui.Warn("%d thing(s) to look at", bad)
-		return &ui.Fatal{Code: 1}
+	in := func(cmd string) (string, error) {
+		c := e.SSH(base, false, cmd)
+		c.Stdin = nil
+		b, err := c.CombinedOutput()
+		return strings.TrimSpace(string(b)), err
 	}
-	ui.OK("everything looks fine")
+	t := time.Now()
+	out, err := in("true")
+	check("ssh command", err == nil, time.Since(t).Round(time.Millisecond).String()+" "+out)
+	out, err = in("node --version && npm --version")
+	check("node from the tool store", err == nil, strings.ReplaceAll(out, "\n", " "))
+	out, err = in("id -u")
+	check("same user id as here", err == nil && out == strconv.Itoa(os.Getuid()), out)
+	_, err = in("cd /workspace && echo hi > made-inside")
+	if st, serr := os.Stat(filepath.Join(folder, "made-inside")); err == nil && serr == nil {
+		uid := st.Sys().(*syscall.Stat_t).Uid
+		check("file made inside is yours here", int(uid) == os.Getuid(), "uid "+strconv.Itoa(int(uid)))
+	} else {
+		check("file made inside is yours here", false, fmt.Sprint(err, serr))
+	}
+	_, err = in("test -w /var/cache/vmgen/cargo && ! touch /opt/vmgen-tools/.x 2>/dev/null")
+	check("cache writable, tools read-only", err == nil, "")
+	out, err = in("getent hosts deb.debian.org | head -1")
+	check("DNS", err == nil && out != "", out)
+	out, err = in("free -m | awk '/Mem:/{print $3\" MiB used of \"$2}'")
+	check("memory inside", err == nil, out)
+	if pid := e.PID(base); pid != 0 {
+		check("memory here (QEMU RSS)", true, rss(pid))
+	}
+	timed("stop", func() error { return envs.Stop(base, e) })
+	check("stopped", e.PID(base) == 0, "")
+	timed("start again", func() error { return envs.Start(base, e, io.Discard) })
+	if keep {
+		ui.Info("kept %s (vmgen shell %s; vmgen rm -y %s)", name, name, name)
+	} else {
+		timed("rm", func() error { return envs.Remove(base, e) })
+		_ = os.RemoveAll(folder)
+	}
+	if failed > 0 {
+		return ui.Die("%d checks failed", failed)
+	}
+	ui.OK("all checks passed")
 	return nil
+}
+
+func rss(pid int) string {
+	b, _ := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
+	for _, l := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(l, "VmRSS:") {
+			return strings.TrimSpace(strings.TrimPrefix(l, "VmRSS:"))
+		}
+	}
+	return "?"
 }

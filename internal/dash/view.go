@@ -116,7 +116,7 @@ func (m *model) View() string {
 		"   RAM " + meter(last(m.mem), 10) + " " + gib(m.cur.memUsed) + "/" + gib(m.cur.memTotal) +
 		"   Disk " + meter(diskUsed, 10) + " " + gib(m.cur.diskFree) + " free"
 
-	counts := []int{0, len(m.snap.envs), len(m.snap.spaces), len(m.snap.vms), len(m.snap.mvms), len(m.snap.installed), 0}
+	counts := []int{0, len(m.snap.envs), len(m.snap.installed), 0}
 	for _, j := range m.jobs {
 		if !j.done {
 			counts[pageActivity]++
@@ -216,11 +216,9 @@ func (m *model) viewOverview(w, h int) []string {
 	}
 
 	var running []string
-	for p, rows := range [][]row{m.snap.envs, m.snap.spaces, m.snap.vms, m.snap.mvms} {
-		for _, r := range rows {
-			if r.running {
-				running = append(running, cGood.Render("● ")+fit(r.name, 24)+cMuted.Render(pageNames[pageEnvs+p]))
-			}
+	for _, r := range m.snap.envs {
+		if r.running {
+			running = append(running, cGood.Render("● ")+fit(r.name, 24)+cMuted.Render(r.cells[2]))
 		}
 	}
 	if len(running) == 0 {
@@ -255,10 +253,7 @@ func (m *model) window(n, visible int) int {
 }
 
 var tableHead = map[int][]string{
-	pageEnvs:   {"NAME", "STATE", "MEMORY", "LAYERS", "FOLDER"},
-	pageSpaces: {"NAME", "STATE", "DISTRO", "TOOLS", "FOLDER"},
-	pageVMs:    {"NAME", "STATE", "MEMORY", "SSH PORT", "USER"},
-	pageMVMs:   {"NAME", "STATE", "MEMORY", "RAM", "IMAGE"},
+	pageEnvs: {"NAME", "STATE", "MEMORY", "WITH", "FOLDER"},
 }
 
 // rowClicks makes the visible rows of a list selectable; top is the screen line of the first one.

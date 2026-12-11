@@ -8,49 +8,165 @@ import (
 	"testing"
 )
 
-// These check the generated text and argument lists. They do not build an image or boot anything.
+// These tests check text and arguments only. They do not boot a machine, run mise or reach Debian's
+// mirrors; `vmgen doctor` does that on a real host.
 
-func TestContainerfileFromSpecs(t *testing.T) {
-	base := t.TempDir()
-	os.Mkdir(LayersDir(base), 0o755)
-	os.WriteFile(filepath.Join(LayersDir(base), "mine.layer"), []byte("RUN echo mine\n"), 0o644)
-	f, err := Containerfile(base, []string{"ethereum", "node", "apt:jq", "image:docker.io/library/golang:1.25=/usr/local/go", "mine"})
+func TestExpandSetsAndSpecs(t *testing.T) {
+	tools, pkgs, err := expand([]string{"node,c", "zig@0.13", "node", "github:owner/repo"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"RUN mise use -g foundry\n", "install-recommends jq\n",
-		"COPY --from=docker.io/library/golang:1.25 /usr/local/go /usr/local/go\n", "RUN echo mine\n"} {
-		if !strings.Contains(f, want) {
-			t.Errorf("missing %q", want)
-		}
+	want := []string{"node@22", "pnpm@latest", "zig@0.13", "github:owner/repo@latest"}
+	if !slices.Equal(tools, want) {
+		t.Fatalf("tools %v", tools)
 	}
-	if n := strings.Count(f, "mise use -g node@22"); n != 1 {
-		t.Errorf("node added %d times", n)
+	if !slices.Contains(pkgs, "clang") {
+		t.Fatalf("pkgs %v", pkgs)
 	}
-}
-
-func TestContainerfileRefusesShellInSpecs(t *testing.T) {
-	for _, bad := range []string{"apt:jq;rm", "apt:-y", "mise:a b", "mise:x$(id)", "mise:--help", "image:a=b", "image:a=/x y", "../x", "nope", "pip:x", "apt:jq\nRUN id"} {
-		if _, err := Containerfile(t.TempDir(), []string{bad}); err == nil {
-			t.Errorf("accepted %q", bad)
+	for _, bad := range []string{"-rf", "a;b", "$(x)"} {
+		if _, _, err := expand([]string{bad}); err == nil {
+			t.Fatalf("accepted %q", bad)
 		}
 	}
 }
 
-func TestPortsAreForwardedOnLoopbackOnly(t *testing.T) {
-	e := &Env{Name: "a", Ports: []int{8545}, Memory: 512, CPUs: 1}
-	args := qemuArgs("/b", e, "/k", "/s", "", 24, 80)
-	if !slices.Contains(args, "user,id=n,hostfwd=tcp:127.0.0.1:8545-:8545") {
-		t.Fatal(args)
+func TestToolConfigQuotesNames(t *testing.T) {
+	got := renderToolConfig([]string{"node@22", "github:anza-xyz/agave@latest"})
+	for _, w := range []string{`"node" = "22"`, `"github:anza-xyz/agave" = "latest"`} {
+		if !strings.Contains(got, w) {
+			t.Fatalf("missing %s in\n%s", w, got)
+		}
 	}
 }
 
-func TestStalePidIsNotRunning(t *testing.T) {
+func TestGuestVarsRewriteTheStore(t *testing.T) {
+	store := t.TempDir()
+	vars := map[string]string{
+		"PATH":             store + "/installs/node/22.1.0/bin:/usr/bin:" + store + "/cargo/bin",
+		"GOROOT":           store + "/installs/go/1.25",
+		"RUSTUP_TOOLCHAIN": "1.90.0",
+		"MISE_SHELL":       "bash",
+		"HOME":             "/home/x",
+	}
+	got := guestVars(store, vars)
+	if got["PATH"] != ToolsMount+"/installs/node/22.1.0/bin:"+ToolsMount+"/cargo/bin" {
+		t.Fatalf("PATH %q", got["PATH"])
+	}
+	if got["GOROOT"] != ToolsMount+"/installs/go/1.25" || got["RUSTUP_TOOLCHAIN"] != "1.90.0" {
+		t.Fatalf("got %v", got)
+	}
+	if _, ok := got["HOME"]; ok {
+		t.Fatal("kept a variable that does not point into the store")
+	}
+	if _, ok := got["MISE_SHELL"]; ok {
+		t.Fatal("kept a mise variable")
+	}
+}
+
+func TestGuestFilesPutCachesLast(t *testing.T) {
+	env, prof, err := guestFiles(map[string]string{"PATH": ToolsMount + "/x/bin", "CARGO_HOME": ToolsMount + "/cargo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(env, `CARGO_HOME="/var/cache/vmgen/cargo"`) {
+		t.Fatalf("cargo home must be the writable cache:\n%s", env)
+	}
+	if !strings.Contains(prof, `export PATH="/var/cache/vmgen/cargo/bin:/var/cache/vmgen/pnpm:`+ToolsMount+`/x/bin:/usr/local/sbin`) {
+		t.Fatalf("profile:\n%s", prof)
+	}
+	if _, _, err := guestFiles(map[string]string{"X": "a$(b)"}); err == nil {
+		t.Fatal("accepted a value with $")
+	}
+}
+
+func TestOptionsCheck(t *testing.T) {
+	ok := Options{Name: "web", Memory: 2048, CPUs: 2, Idle: 30, Ports: []int{3000}, Packages: []string{"libpq-dev"}}
+	if err := ok.check(); err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range []Options{
+		{Name: "Web", Memory: 2048, CPUs: 2},
+		{Name: "-x", Memory: 2048, CPUs: 2},
+		{Name: "web", Memory: 100, CPUs: 2},
+		{Name: "web", Memory: 2048, CPUs: 2, Ports: []int{22}},
+		{Name: "web", Memory: 2048, CPUs: 2, Packages: []string{"-y"}},
+		{Name: "web", Memory: 2048, CPUs: 2, Packages: []string{"a;b"}},
+	} {
+		if err := o.check(); err == nil {
+			t.Fatalf("accepted %+v", o)
+		}
+	}
+}
+
+func TestProjectFolderRefusesHomeAndOddPaths(t *testing.T) {
+	home, _ := os.UserHomeDir()
+	for _, f := range []string{"/", home, "/no/such/folder"} {
+		if _, err := projectFolder(f); err == nil {
+			t.Fatalf("accepted %s", f)
+		}
+	}
+	odd := filepath.Join(t.TempDir(), "a$b")
+	if err := os.Mkdir(odd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := projectFolder(odd); err == nil {
+		t.Fatal("accepted a path with $")
+	}
+	if _, err := projectFolder(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestQemuArgs(t *testing.T) {
 	base := t.TempDir()
-	e := &Env{Name: "a"}
-	os.MkdirAll(e.dir(base), 0o755)
-	os.WriteFile(filepath.Join(e.dir(base), "pid"), []byte("1"), 0o600)
-	if e.Running(base) != 0 {
-		t.Fatal("an unrelated process counts as running")
+	e := &Env{Name: "web", Folder: "/p", Memory: 1024, CPUs: 2, Ports: []int{3000}}
+	args := strings.Join(e.qemuArgs(base, "/k", "/run/x", 40022), " ")
+	for _, w := range []string{
+		"hostfwd=tcp:127.0.0.1:40022-:22", "hostfwd=tcp:127.0.0.1:3000-:3000", "free-page-reporting=on",
+		"tag=vmgen", "tag=tools", "tag=cache", "tag=project", "memory-backend-memfd,id=mem,share=on,size=1024M",
+		"root=/dev/vda1", "systemd.firstboot=off",
+	} {
+		if !strings.Contains(args, w) {
+			t.Fatalf("missing %s in %s", w, args)
+		}
+	}
+	if strings.Contains(args, "0.0.0.0") {
+		t.Fatal("a port is open beyond 127.0.0.1")
+	}
+}
+
+func TestBaseKeyFollowsUserAndImage(t *testing.T) {
+	u := guestUser{"me", 1000, 100}
+	a := baseKey("img1", u)
+	if a == baseKey("img2", u) || a == baseKey("img1", guestUser{"me", 1001, 100}) || a != baseKey("img1", u) {
+		t.Fatal("base key does not follow its inputs")
+	}
+}
+
+func TestScriptsUseEnvBash(t *testing.T) {
+	for _, s := range []string{bootScript, packagesScript, idleScript} {
+		if !strings.HasPrefix(s, "#!/usr/bin/env bash\n") {
+			t.Fatalf("script starts with %q", strings.SplitN(s, "\n", 2)[0])
+		}
+	}
+}
+
+func TestListAndLoad(t *testing.T) {
+	base := t.TempDir()
+	e := &Env{Name: "web", Folder: "/p", Memory: 1024, CPUs: 1}
+	if err := os.MkdirAll(e.dir(base), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.save(base); err != nil {
+		t.Fatal(err)
+	}
+	if l := List(base); len(l) != 1 || l[0].Name != "web" {
+		t.Fatalf("list %v", l)
+	}
+	if _, err := Load(base, "../x"); err == nil {
+		t.Fatal("loaded a path")
+	}
+	if e.PID(base) != 0 {
+		t.Fatal("a stopped environment has a pid")
 	}
 }

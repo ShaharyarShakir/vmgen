@@ -7,7 +7,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"vmgen/internal/envs"
-	"vmgen/internal/space"
 )
 
 const (
@@ -39,108 +38,43 @@ func (f *form) get(label string) string {
 	return ""
 }
 
-func newSpaceForm(picked []string) *form {
-	profiles := []string{"none"}
-	for _, p := range space.Profiles() {
-		profiles = append(profiles, p.Name)
-	}
-	toggle := func(label, hint string) field {
-		return field{label: label, value: "no", hint: hint, kind: fieldToggle}
-	}
+func newEnvForm(picked []string) *form {
 	return &form{
-		title: "New space",
+		title: "New environment",
 		fields: []field{
-			{label: "Folder", hint: "project folder to open inside the space"},
-			{label: "Name", hint: "empty: the folder's name"},
-			{label: "Distro", value: "fedora", kind: fieldChoice, choices: []string{"fedora", "ubuntu:24.04", "debian:13", "arch"}},
-			{label: "Profile", value: "none", kind: fieldChoice, choices: profiles},
-			{label: "Tools", value: strings.Join(picked, ","), hint: "comma separated; or pick them on the Toolchains page"},
-			toggle("SSH", "for VS Code Remote and Zed"),
-			toggle("Editor", "code-server in the browser"),
-			toggle("Extras", "ripgrep, fzf, neovim, gcc, make"),
+			{label: "Name", hint: "small letters, digits and -"},
+			{label: "Folder", hint: "project folder; the same path inside"},
+			{label: "With", value: strings.Join(picked, ","), hint: strings.Join(envs.SetNames(), ", ") + ", or any mise tool"},
+			{label: "Debian packages", hint: "extra, comma separated"},
+			{label: "Ports", hint: "to reach from this computer, e.g. 3000,8545"},
+			{label: "RAM", value: "2048", kind: fieldChoice, choices: []string{"1024", "2048", "4096", "8192"}, hint: "MiB at most"},
 		},
-		args: spaceArgs,
+		args: envArgs,
 	}
 }
 
-func spaceArgs(f *form) ([]string, string) {
-	folder := f.get("Folder")
+func envArgs(f *form) ([]string, string) {
+	name, folder := f.get("Name"), f.get("Folder")
+	if !envs.ValidName(name) {
+		return nil, "name: small letters, digits and -, starting with a letter"
+	}
 	if folder == "" || strings.HasPrefix(folder, "-") {
 		return nil, "give a project folder"
 	}
 	if strings.HasPrefix(folder, "~/") {
 		folder = filepath.Join(homeDir(), folder[2:])
 	}
-	args := []string{"space", "new", folder, "-y", "-d", f.get("Distro")}
-	if n := f.get("Name"); n != "" {
-		args = append(args, "-n", n)
-	}
-	if p := f.get("Profile"); p != "none" {
-		args = append(args, "--profile", p)
-	}
-	if t := f.get("Tools"); t != "" {
-		args = append(args, "-t", t)
-	}
-	for label, flag := range map[string]string{"SSH": "--ssh", "Editor": "--editor", "Extras": "--extras"} {
-		if f.get(label) == "yes" {
-			args = append(args, flag)
+	args := []string{"new", name, folder, "-m", f.get("RAM")}
+	for _, lf := range [][2]string{{"With", "--with"}, {"Debian packages", "--apt"}, {"Ports", "-p"}} {
+		label, flag := lf[0], lf[1]
+		if v := strings.ReplaceAll(f.get(label), " ", ""); v != "" {
+			if strings.HasPrefix(v, "-") {
+				return nil, label + " cannot start with -"
+			}
+			args = append(args, flag, v)
 		}
 	}
 	return args, ""
-}
-
-func newEnvForm(base string) *form {
-	var names []string
-	for _, l := range envs.Known(base) {
-		names = append(names, l[0])
-	}
-	return &form{
-		title: "New environment",
-		fields: []field{
-			{label: "Name", hint: "small letters, digits and -"},
-			{label: "Folder", hint: "project folder, shown at /workspace"},
-			{label: "Layers", hint: strings.Join(names, ", ") + ", apt:X, mise:X"},
-			{label: "Ports", hint: "to reach from this computer, e.g. 8545"},
-			{label: "RAM", value: "2048", kind: fieldChoice, choices: []string{"1024", "2048", "4096"}, hint: "MiB"},
-		},
-		args: func(f *form) ([]string, string) {
-			name, folder, layers := f.get("Name"), f.get("Folder"), strings.ReplaceAll(f.get("Layers"), " ", "")
-			if name == "" || strings.HasPrefix(name, "-") {
-				return nil, "give a name"
-			}
-			if folder == "" || strings.HasPrefix(folder, "-") {
-				return nil, "give a project folder"
-			}
-			if layers == "" {
-				return nil, "give at least one layer"
-			}
-			if strings.HasPrefix(folder, "~/") {
-				folder = filepath.Join(homeDir(), folder[2:])
-			}
-			args := []string{"env", "new", name, folder, "-l", layers, "-m", f.get("RAM")}
-			if p := strings.ReplaceAll(f.get("Ports"), " ", ""); p != "" {
-				args = append(args, "-p", p)
-			}
-			return args, ""
-		},
-	}
-}
-
-func newMVMForm() *form {
-	return &form{
-		title: "New microVM",
-		fields: []field{
-			{label: "Name", hint: "letters, digits and -"},
-			{label: "Image", value: "alpine", kind: fieldChoice, choices: []string{"alpine", "ubuntu", "debian", "fedora"}},
-			{label: "RAM", value: "512M", kind: fieldChoice, choices: []string{"512M", "1G", "2G", "4G"}},
-		},
-		args: func(f *form) ([]string, string) {
-			if n := f.get("Name"); n == "" || strings.HasPrefix(n, "-") {
-				return nil, "give a name"
-			}
-			return []string{"mvm", "create", f.get("Name"), "-i", f.get("Image"), "-r", f.get("RAM"), "--start"}, ""
-		},
-	}
 }
 
 // change turns a choice or toggle by d steps.

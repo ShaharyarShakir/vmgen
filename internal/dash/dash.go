@@ -19,14 +19,11 @@ import (
 const (
 	pageOverview = iota
 	pageEnvs
-	pageSpaces
-	pageVMs
-	pageMVMs
 	pageTools
 	pageActivity
 )
 
-var pageNames = []string{"Overview", "Environments", "Spaces", "VMs", "MicroVMs", "Toolchains", "Activity"}
+var pageNames = []string{"Overview", "Environments", "Tools", "Activity"}
 
 type job struct {
 	title string
@@ -183,12 +180,6 @@ func (m *model) rows() []row {
 	switch m.page {
 	case pageEnvs:
 		return m.snap.envs
-	case pageSpaces:
-		return m.snap.spaces
-	case pageVMs:
-		return m.snap.vms
-	case pageMVMs:
-		return m.snap.mvms
 	}
 	return nil
 }
@@ -240,17 +231,11 @@ func (m *model) move(d int) {
 func (m *model) buttons() []button {
 	switch m.page {
 	case pageEnvs:
-		return []button{{"enter", "shell"}, {"c", "new"}, {"d", "delete"}}
-	case pageSpaces:
-		return []button{{"enter", "shell"}, {"c", "new"}, {"s", "start/stop"}, {"e", "editor url"}, {"d", "delete"}}
-	case pageVMs:
-		return []button{{"enter", "ssh"}, {"c", "new"}, {"s", "start/stop"}, {"i", "info"}, {"d", "delete"}}
-	case pageMVMs:
-		return []button{{"enter", "ssh"}, {"c", "new"}, {"s", "start/stop"}, {"l", "console log"}, {"d", "delete"}}
+		return []button{{"enter", "shell"}, {"c", "new"}, {"s", "start/stop"}, {"d", "delete"}}
 	case pageTools:
-		return []button{{"/", "search"}, {"space", "pick"}, {"enter", "install"}, {"n", "new space with picked"}, {"x", "remove"}}
+		return []button{{"/", "search"}, {"space", "pick"}, {"enter", "install"}, {"n", "new env with picked"}, {"x", "remove"}}
 	}
-	return []button{{"c", "new space"}, {"r", "refresh"}}
+	return []button{{"c", "new environment"}, {"r", "refresh"}}
 }
 
 // act does what a key or footer button means on the current page.
@@ -261,16 +246,7 @@ func (m *model) act(key string) tea.Cmd {
 		m.loading = true
 		return m.refresh()
 	case "c", "n":
-		switch m.page {
-		case pageEnvs:
-			m.form = newEnvForm(m.base)
-		case pageVMs:
-			return m.attach("create")
-		case pageMVMs:
-			m.form = newMVMForm()
-		default:
-			m.form = newSpaceForm(m.pickedList())
-		}
+		m.form = newEnvForm(m.pickedList())
 		return nil
 	}
 	if m.page == pageTools {
@@ -279,50 +255,22 @@ func (m *model) act(key string) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	var pre []string
-	switch m.page {
-	case pageEnvs:
-		pre = []string{"env"}
-	case pageSpaces:
-		pre = []string{"space"}
-	case pageMVMs:
-		pre = []string{"mvm"}
-	case pageVMs:
-	default:
+	if m.page != pageEnvs {
 		return nil
 	}
 	args := func(verb string, extra ...string) []string {
-		return append(append(append([]string{}, pre...), verb, r.name), extra...)
+		return append([]string{verb, r.name}, extra...)
 	}
 	switch key {
 	case "enter":
-		verb := "ssh"
-		if m.page == pageSpaces || m.page == pageEnvs {
-			verb = "shell"
-		}
-		return m.attach(args(verb)...)
+		return m.attach(args("shell")...)
 	case "s":
-		if m.page == pageEnvs {
-			return nil // it runs only while its shell is open
-		}
 		if r.running {
 			return m.start(args("stop")...)
 		}
 		return m.start(args("start")...)
 	case "d":
-		m.confirm = &confirm{"Delete " + r.name + " and its data?", func() tea.Cmd { return m.start(args("rm", "-y")...) }}
-	case "e":
-		if m.page == pageSpaces {
-			return m.start(args("url")...)
-		}
-	case "i":
-		if m.page == pageVMs {
-			return m.start(args("info")...)
-		}
-	case "l":
-		if m.page == pageMVMs {
-			return m.start("mvm", "console", r.name)
-		}
+		m.confirm = &confirm{"Delete " + r.name + " and its disk? (the folder stays)", func() tea.Cmd { return m.start("rm", "-y", r.name) }}
 	}
 	return nil
 }
@@ -391,10 +339,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmds...)
 	case snapMsg:
 		m.snap, m.loading = snapshot(msg), false
-		for p := pageEnvs; p <= pageMVMs; p++ {
-			n := len([][]row{m.snap.envs, m.snap.spaces, m.snap.vms, m.snap.mvms}[p-pageEnvs])
-			m.cursor[p] = max(0, min(m.cursor[p], n-1))
-		}
+		m.cursor[pageEnvs] = max(0, min(m.cursor[pageEnvs], len(m.snap.envs)-1))
 	case catalogueMsg:
 		m.tools = msg
 	case storageMsg:
@@ -492,7 +437,7 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		return m.goTo((m.page + 1) % len(pageNames))
 	case "shift+tab", "left":
 		return m.goTo((m.page + len(pageNames) - 1) % len(pageNames))
-	case "1", "2", "3", "4", "5", "6", "7":
+	case "1", "2", "3", "4":
 		return m.goTo(int(s[0] - '1'))
 	case "esc":
 		m.filter, m.status = "", ""

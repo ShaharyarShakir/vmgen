@@ -15,9 +15,9 @@ import (
 )
 
 // Packages is the nixpkgs list; its checksum names the cache file, so changing the list refreshes the cache.
-const Packages = "zenity cloud-utils quickemu qemu wget curl gawk gnugrep coreutils util-linux iproute2 openssh rsync inotify-tools virtiofsd jq python3 ttyd socat swtpm distrobox podman firecracker e2fsprogs fakeroot zstd nftables awscli2 kubectl kubernetes-helm k9s opentofu mise"
+const Packages = "qemu openssh virtiofsd util-linux coreutils mise"
 
-var required = []string{"quickemu", "cloud-localds", "jq", "rsync", "python3", "ssh", "qemu-img", "firecracker", "kubectl", "helm", "k9s", "mise"}
+var required = []string{"qemu-system-x86_64", "qemu-img", "virtiofsd", "sfdisk", "ssh", "mise"}
 
 var once sync.Once
 
@@ -100,42 +100,5 @@ func Ensure() {
 			dirs = keep
 		}
 		os.Setenv("PATH", strings.Join(dirs, ":")+":"+os.Getenv("PATH"))
-		linkUserTools(dirs)
 	})
-}
-
-func linkUserTools(dirs []string) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return
-	}
-	localBin := filepath.Join(home, ".local", "bin")
-	if st, err := os.Stat(localBin); err != nil || !st.IsDir() {
-		return
-	}
-	tools := []string{"kubectl", "k9s", "helm", "firecracker"}
-	for _, tool := range tools {
-		dest := filepath.Join(localBin, tool)
-		if fi, err := os.Lstat(dest); err == nil {
-			if fi.Mode()&os.ModeSymlink == 0 {
-				continue // regular non-symlink file exists, do not overwrite
-			}
-		}
-		for _, d := range dirs {
-			target := filepath.Join(d, tool)
-			if st, err := os.Stat(target); err == nil && !st.IsDir() {
-				_ = os.Remove(dest)
-				_ = os.Symlink(target, dest)
-				break
-			}
-		}
-	}
-	kDest := filepath.Join(localBin, "k")
-	if fi, err := os.Lstat(kDest); err != nil || fi.Mode()&os.ModeSymlink != 0 {
-		kTarget := filepath.Join(localBin, "kubectl")
-		if _, err := os.Stat(kTarget); err == nil {
-			_ = os.Remove(kDest)
-			_ = os.Symlink("kubectl", kDest)
-		}
-	}
 }

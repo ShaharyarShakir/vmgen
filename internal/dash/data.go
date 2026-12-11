@@ -14,11 +14,7 @@ import (
 	"syscall"
 
 	"vmgen/internal/envs"
-	"vmgen/internal/mvm"
-	"vmgen/internal/registry"
-	"vmgen/internal/space"
 	"vmgen/internal/toolchain"
-	"vmgen/internal/vmrun"
 )
 
 // row is one line of a table: cells for the columns, plus what the detail pane shows.
@@ -30,9 +26,8 @@ type row struct {
 }
 
 type snapshot struct {
-	envs              []row
-	spaces, vms, mvms []row
-	installed         map[string]string // tool name -> versions
+	envs      []row
+	installed map[string]string // tool name -> versions
 }
 
 type sample struct {
@@ -86,72 +81,26 @@ func readSample(base string) sample {
 	return s
 }
 
-// collect reads everything the tables show. It may ssh into a running hub, so it runs off the UI loop.
+// collect reads everything the tables show. It runs off the UI loop.
 func collect(base string) snapshot {
 	var snap snapshot
 	for _, e := range envs.List(base) {
 		state, mem := "stopped", "-"
-		if pid := e.Running(base); pid > 0 {
+		if pid := e.PID(base); pid > 0 {
 			state, mem = "running", rss(pid)
 		}
-		layers := strings.Join(e.Layers, " ")
+		with := strings.Join(e.Sets, ",")
 		ports := "-"
 		if len(e.Ports) > 0 {
 			ports = strings.Trim(fmt.Sprint(e.Ports), "[]")
 		}
 		snap.envs = append(snap.envs, row{
 			name: e.Name, running: state == "running",
-			cells: []string{e.Name, state, mem, dash(layers), e.Folder},
-			detail: [][2]string{{"folder", e.Folder}, {"layers", dash(layers)}, {"ports", ports},
-				{"memory", strconv.Itoa(e.Memory) + "M"}, {"cpus", strconv.Itoa(e.CPUs)}},
-		})
-	}
-	for _, n := range space.Names(base) {
-		sp, err := space.Load(base, n)
-		if err != nil {
-			continue
-		}
-		state := space.MachineState(base, sp.Hub, sp.Machine)
-		snap.spaces = append(snap.spaces, row{
-			name: n, running: state == "running",
-			cells: []string{n, state, sp.Distro, dash(sp.Tools), sp.Folder},
-			detail: [][2]string{{"folder", sp.Folder}, {"distro", sp.Distro}, {"hub", sp.Hub},
-				{"tools", dash(sp.Tools)}, {"services", dash(sp.Services)}, {"ports", dash(sp.Ports)},
-				{"ssh port", dash(sp.SSHPort)}},
-		})
-	}
-	for _, n := range registry.Names(base) {
-		m, err := registry.Load(base, n)
-		if err != nil {
-			continue
-		}
-		state := registry.State(m)
-		mem := "-"
-		if state == "running" {
-			if pid := vmrun.QemuPID(base, n); pid > 0 {
-				mem = rss(pid)
-			}
-		}
-		snap.vms = append(snap.vms, row{
-			name: n, running: state == "running",
-			cells:  []string{n, state, mem, m.Port, dash(m.VMUser)},
-			detail: [][2]string{{"ssh port", m.Port}, {"user", dash(m.VMUser)}, {"memory used", mem}},
-		})
-	}
-	for _, n := range mvm.Names() {
-		v, err := mvm.Load(n)
-		if err != nil {
-			continue
-		}
-		state, mem := mvm.State(n), "-"
-		if pid := mvm.PID(n); pid > 0 {
-			mem = rss(pid)
-		}
-		snap.mvms = append(snap.mvms, row{
-			name: n, running: state == "running",
-			cells: []string{n, state, mem, v.RAM, v.Image},
-			detail: [][2]string{{"image", v.Image}, {"address", v.IPv4}, {"cpus", strconv.Itoa(v.VCPUs)},
-				{"memory", v.RAM}, {"disk", dash(v.Size)}},
+			cells: []string{e.Name, state, mem, dash(with), e.Folder},
+			detail: [][2]string{{"folder", e.Folder}, {"tools", dash(strings.Join(e.Tools, " "))},
+				{"packages", dash(strings.Join(e.Packages, " "))}, {"ports", ports},
+				{"memory", strconv.Itoa(e.Memory) + "M at most"}, {"cpus", strconv.Itoa(e.CPUs)},
+				{"idle stop", strconv.Itoa(e.Idle) + " min"}, {"ssh", "ssh " + e.Name + ".vmgen"}},
 		})
 	}
 	snap.installed = map[string]string{}

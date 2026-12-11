@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"text/tabwriter"
 
 	"vmgen/internal/registry"
 	"vmgen/internal/toolchain"
@@ -29,8 +30,6 @@ func cmdTools(args []string) error {
 		return cmdToolsRm(base, args)
 	case "update", "upgrade":
 		return cmdToolsUpdate(base, args)
-	case "prune":
-		return cmdToolsPrune(base, args)
 	case "caches", "cache":
 		return cmdToolsCaches(base, args)
 	case "-h", "--help", "help":
@@ -38,7 +37,6 @@ func cmdTools(args []string) error {
 		fmt.Println("       vmgen tools add TOOL[@VER]...  (e.g. node, go, rust, zig, c, python, java)")
 		fmt.Println("       vmgen tools rm TOOL...")
 		fmt.Println("       vmgen tools update")
-		fmt.Println("       vmgen tools prune")
 		fmt.Println("       vmgen tools caches")
 		return nil
 	default:
@@ -111,15 +109,6 @@ func cmdToolsUpdate(base string, args []string) error {
 	return nil
 }
 
-func cmdToolsPrune(base string, args []string) error {
-	ui.Info("pruning old unused toolchains...")
-	if err := toolchain.Prune(base, os.Stdout, os.Stderr); err != nil {
-		return ui.Die("%v", err)
-	}
-	ui.OK("prune complete")
-	return nil
-}
-
 func cmdToolsCaches(base string, args []string) error {
 	_ = toolchain.EnsureCaches(base)
 	cacheDir := toolchain.CacheDir(base)
@@ -171,4 +160,10 @@ func formatBytes(b int64) string {
 		exp++
 	}
 	return fmt.Sprintf("%.1f %s", float64(b)/float64(div), []string{"KB", "MB", "GB", "TB"}[exp])
+}
+
+func tsvOut(s string) {
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprint(w, strings.ReplaceAll(s, "\t", "\t"))
+	_ = w.Flush()
 }
