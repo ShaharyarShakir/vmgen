@@ -113,11 +113,8 @@ func Main(args []string) int {
 		}
 	} else {
 		nixenv.Ensure()
-		if ui.IsTerminal() {
-			if len(registry.Names(registry.Base())) > 0 {
-				return finish(cmdMenu([]string{}))
-			}
-			return finish(cmdCreate([]string{}))
+		if ui.IsTerminal() && os.Getenv("VMGEN_PLAIN") == "" && os.Getenv("TERM") != "dumb" {
+			return finish(native["ui"](nil))
 		}
 		return finish(cmdHelp([]string{}))
 	}

@@ -112,6 +112,14 @@ passed through quickemu's `extra_args` config key (shared guest RAM via memfd + 
 
 > **Web UI (Go version).** `vmgen serve` now serves a redesigned UI built into the binary: Overview, Virtual machines (with a detail page and snapshots), Workspaces, Hubs & nodes, Containers & boxes, Kubernetes, Snapshots & backups, Jobs (cancel and clear) and Settings. Create forms open in dialogs and explain a bad value in the dialog before anything runs. Pages for git, extensions, environments and the browser terminal are not part of the Go UI yet, so the descriptions of those below apply to the old bash UI only.
 
+## Dashboard (`vmgen`)
+
+`vmgen` (or `vmgen ui`) opens a full-screen dashboard: overview graphs and storage, spaces, VMs,
+microVMs, the toolchain catalogue (everything mise can install) and the output of what you started.
+Keys are listed at the bottom; the mouse works too. It reads vmgen's files and changes them only by
+running `vmgen` commands, which Activity shows. Shells and ssh take over the terminal and return.
+Quitting does not stop a command that is already running, but its output is lost.
+
 ## Web UI (`vmgen serve`)
 
 Keep it running in the background (systemd user service, started at boot): `vmgen service install`, then open the URL

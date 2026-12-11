@@ -10,7 +10,7 @@ func init() {
 
 const UsageText = `vmgen 4.0-go - cloud-init VMs on quickemu
 
-usage: vmgen                        menu when VMs exist (else the create wizard)
+usage: vmgen                        full-screen dashboard (also: vmgen ui; VMGEN_PLAIN=1 prints this help)
        vmgen [create] [options]     create a VM (wizard when run in a terminal without -n)
        vmgen ls [--json]            list VMs and whether they are running
        vmgen info [NAME] [--json]   details; --json is stable machine-readable output (no secrets)
