@@ -163,6 +163,9 @@ func Start(base string, e *Env, out io.Writer) error {
 		return fmt.Errorf("its base disk %s is missing; make the environment again", e.Base)
 	}
 	_ = toolchain.EnsureCaches(base)
+	if msg := memoryWarning(base, e); msg != "" {
+		fmt.Fprintln(out, msg)
+	}
 	start := time.Now()
 	run := e.runDir()
 	os.RemoveAll(run)
@@ -381,4 +384,39 @@ func SSHConfig(base, vmgen string) string {
 			filepath.Join(e.dir(base), "known_hosts"), e.Name)
 	}
 	return b.String()
+}
+
+// memoryWarning says when the running machines could together ask for more memory than this computer has.
+// Idle machines use little (about 300 MiB each), so this is only a warning: it matters when several build at once.
+func memoryWarning(base string, e *Env) string {
+	total := hostMemMiB()
+	if total == 0 {
+		return ""
+	}
+	sum, n := e.Memory, 1
+	for _, o := range List(base) {
+		if o.Name != e.Name && o.PID(base) != 0 {
+			sum += o.Memory
+			n++
+		}
+	}
+	if sum <= total*3/4 {
+		return ""
+	}
+	return fmt.Sprintf("note: %d running environments may use up to %d MiB together; this computer has %d MiB. "+
+		"If they all build at once, stop one or lower -m (vmgen set NAME -m 1024).", n, sum, total)
+}
+
+func hostMemMiB() int {
+	b, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return 0
+	}
+	var kb int
+	for _, l := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(l, "MemTotal:") {
+			fmt.Sscan(strings.TrimPrefix(l, "MemTotal:"), &kb)
+		}
+	}
+	return kb / 1024
 }
