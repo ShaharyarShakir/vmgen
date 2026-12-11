@@ -573,6 +573,8 @@ func ToolBinaries(tool string) []string {
 		return []string{"cargo", "rustc", "rustdoc", "rustfmt", "clippy-driver", "cargo-clippy", "cargo-fmt"}
 	case "zig":
 		return []string{"zig"}
+	case "foundry":
+		return []string{"forge", "cast", "anvil", "chisel"}
 	case "c", "cpp", "c++", "c/cpp", "clang":
 		return []string{"clang", "clang++", "cc", "c++", "gcc", "g++", "clang-cpp", "cmake", "ctest", "lldb"}
 	case "go", "golang":
