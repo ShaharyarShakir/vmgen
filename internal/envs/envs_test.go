@@ -174,3 +174,25 @@ func TestListAndLoad(t *testing.T) {
 		t.Fatal("a stopped environment has a pid")
 	}
 }
+
+func TestChangeAddsReplacesAndRemoves(t *testing.T) {
+	e := &Env{Name: "web", Sets: []string{"node"}, Tools: []string{"node@22", "pnpm@latest"}, Memory: 2048, CPUs: 2}
+	mem := 4096
+	c := Change{With: []string{"node@24,rust"}, Apt: []string{"jq"}, Memory: &mem}
+	if err := c.apply(e); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(e.Tools, []string{"pnpm@latest", "node@24", "rust@stable"}) || e.Memory != 4096 || !slices.Equal(e.Packages, []string{"jq"}) {
+		t.Fatalf("got %+v", e)
+	}
+	if err := (Change{Without: []string{"rust"}}).apply(e); err != nil || slices.Contains(e.Tools, "rust@stable") {
+		t.Fatalf("without rust: %v %v", err, e.Tools)
+	}
+	if err := (Change{Without: []string{"zig"}}).apply(e); err == nil {
+		t.Fatal("removing a tool it does not have should say so")
+	}
+	bad := 100
+	if err := (Change{Memory: &bad}).apply(e); err == nil {
+		t.Fatal("accepted 100 MiB")
+	}
+}

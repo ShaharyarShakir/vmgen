@@ -187,6 +187,8 @@ func MiseCmd(base string, args ...string) (*exec.Cmd, error) {
 		"MISE_YES=1",
 		"MISE_EXPERIMENTAL=1",
 		"MISE_NODE_COMPILE=false",
+		// prebuilt Python (python-build-standalone); compiling needs build headers on this computer
+		"MISE_PYTHON_COMPILE=false",
 	)
 	return cmd, nil
 }

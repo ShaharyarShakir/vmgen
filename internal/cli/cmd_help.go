@@ -17,6 +17,8 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
        vmgen shell NAME              a shell inside (starts it when stopped)
        vmgen run NAME -- COMMAND     run one command in the project folder inside
        vmgen start | stop NAME       stop also happens by itself when idle (--idle, default 30 minutes)
+       vmgen set NAME [--with ...] [--without ...] [--apt ...] [-p PORTS|none] [-m MiB] [-c CPUS] [--idle MIN] [--restart]
+                                     change it later (vmgen set --help)
        vmgen rm [-y] NAME...         delete the environment and its disk; the project folder stays
        vmgen sets                    the ready-made sets for --with (node, python, rust, go, c, ethereum, solana...)
        vmgen code NAME | zed NAME    open the project inside in VS Code or Zed (over ssh; starts it when stopped)
