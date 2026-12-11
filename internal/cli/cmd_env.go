@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -26,7 +25,6 @@ func init() {
 	register(cmdRm, "rm", "remove")
 	register(cmdSets, "sets")
 	register(cmdBase, "base")
-	register(cmdSSHConfig, "ssh-config")
 	register(cmdProxy, "_proxy")
 	register(cmdEnvAlias, "env")
 }
@@ -141,8 +139,9 @@ func cmdNew(args []string) error {
 	if err != nil {
 		return ui.Die("%v", err)
 	}
-	ui.OK("%s is ready in %s: vmgen shell %s   (editors: ssh %s.vmgen, see vmgen ssh-config)",
-		e.Name, time.Since(start).Round(100*time.Millisecond), e.Name, e.Name)
+	refreshSSHConfig()
+	ui.OK("%s is ready in %s: vmgen shell %s   (editors: vmgen code %s, vmgen zed %s)",
+		e.Name, time.Since(start).Round(100*time.Millisecond), e.Name, e.Name, e.Name)
 	return nil
 }
 
@@ -159,6 +158,10 @@ func cmdLs(args []string) error {
 		state := "stopped"
 		if e.PID(base) != 0 {
 			state = "running"
+			// QEMU pauses a machine on a disk error, for example; say so instead of "running"
+			if st := e.Status(base); st != "" && st != "running" {
+				state = st
+			}
 		}
 		var ports []string
 		for _, p := range e.Ports {
@@ -269,6 +272,7 @@ func cmdRm(args []string) error {
 		}
 		ui.OK("removed %s", n)
 	}
+	refreshSSHConfig()
 	return nil
 }
 
@@ -289,33 +293,6 @@ func cmdBase(args []string) error {
 		return ui.Die("%v", err)
 	}
 	ui.OK("base disk %s is ready", key)
-	return nil
-}
-
-func cmdSSHConfig(args []string) error {
-	base := registry.Base()
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	text := envs.SSHConfig(base, exe)
-	if len(args) > 0 && args[0] == "--print" {
-		fmt.Print(text)
-		return nil
-	}
-	home, _ := os.UserHomeDir()
-	path := filepath.Join(home, ".ssh", "vmgen.config")
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-		return err
-	}
-	ui.OK("wrote %s", path)
-	cfg, _ := os.ReadFile(filepath.Join(home, ".ssh", "config"))
-	if !strings.Contains(string(cfg), "vmgen.config") {
-		ui.Info("add this as the first line of ~/.ssh/config:  Include ~/.ssh/vmgen.config")
-	}
 	return nil
 }
 

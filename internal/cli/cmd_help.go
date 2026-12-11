@@ -19,7 +19,9 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
        vmgen start | stop NAME       stop also happens by itself when idle (--idle, default 30 minutes)
        vmgen rm [-y] NAME...         delete the environment and its disk; the project folder stays
        vmgen sets                    the ready-made sets for --with (node, python, rust, go, c, ethereum, solana...)
-       vmgen ssh-config [--print]    write ~/.ssh/vmgen.config: "ssh NAME.vmgen" for VS Code, Zed, scp
+       vmgen code NAME | zed NAME    open the project inside in VS Code or Zed (over ssh; starts it when stopped)
+       vmgen ssh-config [--install|--remove|--print]   ~/.ssh/vmgen.config ("ssh NAME.vmgen"); --install adds its
+                                     Include line to ~/.ssh/config (code and zed do that themselves)
        vmgen tools ls|add|rm|update|caches   the shared tool store (mise) every environment reads
        vmgen base [--refresh]        build the shared base disk now (new does it when needed); --refresh: newest Debian
        vmgen doctor [--keep]         make a test environment, check everything, report timings, remove it

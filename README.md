@@ -9,7 +9,8 @@ vmgen new web ~/projects/web --with node -p 3000     # about 2.5 s once the base
 vmgen shell web                                      # a shell in the project folder inside
 vmgen run web -- pnpm test                           # one command; its exit code comes back
 vmgen ls | stop web | start web | rm web
-vmgen ssh-config                                     # then: ssh web.vmgen, VS Code Remote, Zed
+vmgen code web | vmgen zed web                       # the project inside, in VS Code or Zed
+vmgen ssh-config --install                           # "ssh web.vmgen" for anything else (scp, rsync, other editors)
 vmgen                                                # full-screen dashboard
 ```
 

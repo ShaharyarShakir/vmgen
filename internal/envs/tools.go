@@ -147,10 +147,15 @@ var plainValue = func(s string) bool { return !strings.ContainsAny(s, "\n\"'`$\\
 
 // guestFiles renders /etc/environment (read by every login, also `ssh host cmd`) and the profile script
 // (Debian's /etc/profile resets PATH, so login shells set it again).
-func guestFiles(tools map[string]string) (environment, profile string, err error) {
+// home is the user's home inside; rustup gets a writable folder there (see rustupLinks).
+func guestFiles(tools map[string]string, home string) (environment, profile string, err error) {
 	vars := map[string]string{}
 	for k, v := range tools {
 		vars[k] = v
+	}
+	rustup := vars["RUSTUP_HOME"] != ""
+	if rustup {
+		vars["RUSTUP_HOME"] = home + "/.rustup"
 	}
 	// downloads go to the shared cache; cargo's own folder must be writable, so it is there too
 	for _, c := range toolchain.CacheEnv {
@@ -176,5 +181,29 @@ func guestFiles(tools map[string]string) (environment, profile string, err error
 		fmt.Fprintf(&env, "%s=\"%s\"\n", k, vars[k])
 		fmt.Fprintf(&prof, "export %s=\"%s\"\n", k, vars[k])
 	}
+	if rustup {
+		prof.WriteString(rustupLinks)
+	}
+	prof.WriteString(sharedHomeCaches)
 	return env.String(), prof.String(), nil
 }
+
+// rustupLinks gives rustup a writable home whose toolchains are links into the read-only store, so tools that
+// add a toolchain of their own (Solana's cargo build-sbf, `rustup toolchain link`) can, and the store stays shared.
+const rustupLinks = `if [ -d ` + ToolsMount + `/rustup/toolchains ] && [ -n "$RUSTUP_HOME" ]; then
+  mkdir -p "$RUSTUP_HOME/toolchains" "$RUSTUP_HOME/update-hashes"
+  for t in ` + ToolsMount + `/rustup/toolchains/*; do
+    [ -e "$RUSTUP_HOME/toolchains/${t##*/}" ] || ln -s "$t" "$RUSTUP_HOME/toolchains/"
+  done
+  [ -f "$RUSTUP_HOME/settings.toml" ] || cp ` + ToolsMount + `/rustup/settings.toml "$RUSTUP_HOME/" 2>/dev/null
+fi
+`
+
+// sharedHomeCaches points tools that only know a folder in $HOME at the shared cache, so their big downloads
+// happen once for all environments (Solana's platform-tools are about 1 GB).
+const sharedHomeCaches = `for d in solana; do
+  if [ ! -e "$HOME/.cache/$d" ] && [ -w ` + "/var/cache/vmgen" + ` ]; then
+    mkdir -p "$HOME/.cache" "/var/cache/vmgen/$d" && ln -s "/var/cache/vmgen/$d" "$HOME/.cache/$d"
+  fi
+done
+`

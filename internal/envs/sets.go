@@ -14,6 +14,7 @@ type Set struct {
 }
 
 // Sets are the built-in groups. Anything else given to --with is taken as a mise spec (any tool mise knows).
+// Versions are pinned where "latest" has broken: agave publishes a release before its files are uploaded.
 var Sets = map[string]Set{
 	"node":     {About: "Node.js 22 and pnpm", Tools: []string{"node@22", "pnpm@latest"}},
 	"bun":      {About: "Bun", Tools: []string{"bun@latest"}},
@@ -24,7 +25,7 @@ var Sets = map[string]Set{
 	"zig":      {About: "Zig", Tools: []string{"zig@latest"}},
 	"java":     {About: "Java 21", Tools: []string{"java@21"}},
 	"ethereum": {About: "Foundry (forge, cast, anvil) and Node.js 22", Tools: []string{"node@22", "foundry@latest"}},
-	"solana":   {About: "Rust, Node.js 22, solana CLI (agave) and anchor", Tools: []string{"rust@stable", "node@22", "github:anza-xyz/agave@latest", "github:solana-foundation/anchor@latest"}},
+	"solana":   {About: "Rust, Node.js 22, solana CLI (agave) and anchor", Tools: []string{"rust@stable", "node@22", "github:anza-xyz/agave@4.4.2", "github:solana-foundation/anchor@1.2.2"}},
 }
 
 // SetNames lists the built-in sets, sorted.

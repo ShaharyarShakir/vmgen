@@ -64,7 +64,8 @@ func TestGuestVarsRewriteTheStore(t *testing.T) {
 }
 
 func TestGuestFilesPutCachesLast(t *testing.T) {
-	env, prof, err := guestFiles(map[string]string{"PATH": ToolsMount + "/x/bin", "CARGO_HOME": ToolsMount + "/cargo"})
+	env, prof, err := guestFiles(map[string]string{"PATH": ToolsMount + "/x/bin", "CARGO_HOME": ToolsMount + "/cargo",
+		"RUSTUP_HOME": ToolsMount + "/rustup"}, "/home/me")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +75,10 @@ func TestGuestFilesPutCachesLast(t *testing.T) {
 	if !strings.Contains(prof, `export PATH="/var/cache/vmgen/cargo/bin:/var/cache/vmgen/pnpm:`+ToolsMount+`/x/bin:/usr/local/sbin`) {
 		t.Fatalf("profile:\n%s", prof)
 	}
-	if _, _, err := guestFiles(map[string]string{"X": "a$(b)"}); err == nil {
+	if !strings.Contains(env, `RUSTUP_HOME="/home/me/.rustup"`) || !strings.Contains(prof, "ln -s") {
+		t.Fatalf("rustup must get a writable home linking the store:\n%s", prof)
+	}
+	if _, _, err := guestFiles(map[string]string{"X": "a$(b)"}, "/home/me"); err == nil {
 		t.Fatal("accepted a value with $")
 	}
 }

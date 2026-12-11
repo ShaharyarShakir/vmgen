@@ -41,6 +41,7 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 	}
 	vars, err := installTools(base, e.Name, e.Tools, out)
 	if err != nil {
+		os.Remove(toolConfig(base, e.Name))
 		return nil, err
 	}
 	if err := os.MkdirAll(e.dir(base), 0o700); err != nil {
@@ -85,7 +86,7 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 	if err != nil {
 		return err
 	}
-	environment, profile, err := guestFiles(vars)
+	environment, profile, err := guestFiles(vars, "/home/"+u.Name)
 	if err != nil {
 		return err
 	}
@@ -228,6 +229,7 @@ func (e *Env) qemuArgs(base, kernelPath, run string, port int) []string {
 		"-netdev", netdev, "-device", "virtio-net-pci,netdev=n",
 		// memory the machine frees goes back to this computer within seconds
 		"-device", "virtio-balloon-pci,free-page-reporting=on",
+		"-qmp", "unix:"+qemuPath(filepath.Join(run, "qmp.sock"))+",server=on,wait=off",
 	)
 	for i, s := range e.shares(base) {
 		id := "fs" + strconv.Itoa(i)
@@ -285,27 +287,33 @@ func (e *Env) sshOptions(base string) []string {
 		"-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=accept-new",
 		"-o", "UserKnownHostsFile=" + filepath.Join(e.dir(base), "known_hosts"),
 		"-o", "HostKeyAlias=" + e.Name + ".vmgen", "-o", "LogLevel=ERROR",
+		"-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4",
 		"-o", "ControlMaster=auto", "-o", "ControlPath=" + filepath.Join(e.runDir(), "ssh"), "-o", "ControlPersist=30"}
 }
 
-// Stop powers the machine off, and kills it when it does not stop in time.
+// Stop powers the machine off: the power button first (through QEMU, so it works even when ssh does not),
+// then a kill when it is not off within 15 seconds.
 func Stop(base string, e *Env) error {
 	pid := e.PID(base)
 	if pid == 0 {
 		return nil
 	}
-	c := e.SSH(base, false, "sudo systemctl poweroff")
-	c.Stdin = nil
-	_ = c.Run()
-	for i := 0; i < 150; i++ {
-		if e.PID(base) == 0 {
-			break
-		}
+	if _, err := qmp(e.qmpSock(), "system_powerdown", nil); err != nil {
+		// machines started before the control socket existed
+		c := e.SSH(base, false, "sudo systemctl poweroff")
+		c.Stdin = nil
+		_ = c.Start()
+		go func() { _ = c.Wait() }()
+		time.AfterFunc(10*time.Second, func() { _ = c.Process.Kill() })
+	}
+	for i := 0; i < 150 && e.PID(base) != 0; i++ {
 		time.Sleep(100 * time.Millisecond)
 	}
 	if e.PID(base) != 0 {
 		_ = syscall.Kill(pid, syscall.SIGTERM)
-		time.Sleep(time.Second)
+		for i := 0; i < 30 && e.PID(base) != 0; i++ {
+			time.Sleep(100 * time.Millisecond)
+		}
 		if e.PID(base) != 0 {
 			_ = syscall.Kill(pid, syscall.SIGKILL)
 		}
