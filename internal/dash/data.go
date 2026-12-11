@@ -88,6 +88,9 @@ func collect(base string) snapshot {
 		state, mem := "stopped", "-"
 		if pid := e.PID(base); pid > 0 {
 			state, mem = "running", rss(pid)
+			if st := e.Status(base); st != "" && st != "running" {
+				state = st // QEMU paused it, for example on a disk error
+			}
 		}
 		with := strings.Join(e.Sets, ",")
 		ports := "-"
@@ -95,7 +98,7 @@ func collect(base string) snapshot {
 			ports = strings.Trim(fmt.Sprint(e.Ports), "[]")
 		}
 		snap.envs = append(snap.envs, row{
-			name: e.Name, running: state == "running",
+			name: e.Name, running: state != "stopped",
 			cells: []string{e.Name, state, mem, dash(with), e.Folder},
 			detail: [][2]string{{"folder", e.Folder}, {"tools", dash(strings.Join(e.Tools, " "))},
 				{"packages", dash(strings.Join(e.Packages, " "))}, {"ports", ports},

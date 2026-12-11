@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -27,6 +28,7 @@ func init() {
 	register(cmdBase, "base")
 	register(cmdProxy, "_proxy")
 	register(cmdEnvAlias, "env")
+	register(cmdLog, "log")
 }
 
 const newUsage = `usage: vmgen new NAME [FOLDER] [--with SET,TOOL...] [--apt PKG,...] [-p PORT,...] [-m MiB] [-c CPUS] [--idle MIN]
@@ -305,4 +307,36 @@ func cmdProxy(args []string) error {
 		return ui.Die("%v", err)
 	}
 	return envs.Proxy(registry.Base(), e)
+}
+
+var escapes = regexp.MustCompile("\x1b(\\[[0-9;?!]*[a-zA-Z]|\\][^\x07\x1b]*(\x07|\x1b\\\\)|[()][A-Z0-9]|[=>])")
+
+// cmdLog prints the end of an environment's serial console (its boot messages), without terminal escapes.
+func cmdLog(args []string) error {
+	e, rest, err := load(args, "vmgen log NAME [LINES]")
+	if err != nil {
+		return err
+	}
+	n := 40
+	if len(rest) > 0 {
+		if n, err = strconv.Atoi(rest[0]); err != nil || n < 1 {
+			return ui.Die("usage: vmgen log NAME [LINES]")
+		}
+	}
+	b, err := os.ReadFile(e.ConsoleLog(registry.Base()))
+	if err != nil {
+		return ui.Die("%s has no console log yet", e.Name)
+	}
+	text := strings.Map(func(r rune) rune {
+		if r < 32 && r != '\n' && r != '\t' {
+			return -1 // what is left of control sequences, and carriage returns
+		}
+		return r
+	}, escapes.ReplaceAllString(string(b), ""))
+	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	fmt.Println(strings.Join(lines, "\n"))
+	return nil
 }
