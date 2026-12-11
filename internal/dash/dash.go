@@ -18,6 +18,7 @@ import (
 // Pages, in sidebar order.
 const (
 	pageOverview = iota
+	pageEnvs
 	pageSpaces
 	pageVMs
 	pageMVMs
@@ -25,7 +26,7 @@ const (
 	pageActivity
 )
 
-var pageNames = []string{"Overview", "Spaces", "VMs", "MicroVMs", "Toolchains", "Activity"}
+var pageNames = []string{"Overview", "Environments", "Spaces", "VMs", "MicroVMs", "Toolchains", "Activity"}
 
 type job struct {
 	title string
@@ -63,8 +64,8 @@ type model struct {
 	base, exe string
 	w, h      int
 	page      int
-	cursor    [6]int
-	scroll    [6]int
+	cursor    [7]int
+	scroll    [7]int
 	snap      snapshot
 	loading   bool
 	tools     [][2]string
@@ -180,6 +181,8 @@ func (m *model) attach(args ...string) tea.Cmd {
 
 func (m *model) rows() []row {
 	switch m.page {
+	case pageEnvs:
+		return m.snap.envs
 	case pageSpaces:
 		return m.snap.spaces
 	case pageVMs:
@@ -236,6 +239,8 @@ func (m *model) move(d int) {
 
 func (m *model) buttons() []button {
 	switch m.page {
+	case pageEnvs:
+		return []button{{"enter", "shell"}, {"c", "new"}, {"d", "delete"}}
 	case pageSpaces:
 		return []button{{"enter", "shell"}, {"c", "new"}, {"s", "start/stop"}, {"e", "editor url"}, {"d", "delete"}}
 	case pageVMs:
@@ -257,6 +262,8 @@ func (m *model) act(key string) tea.Cmd {
 		return m.refresh()
 	case "c", "n":
 		switch m.page {
+		case pageEnvs:
+			m.form = newEnvForm(m.base)
 		case pageVMs:
 			return m.attach("create")
 		case pageMVMs:
@@ -274,6 +281,8 @@ func (m *model) act(key string) tea.Cmd {
 	}
 	var pre []string
 	switch m.page {
+	case pageEnvs:
+		pre = []string{"env"}
 	case pageSpaces:
 		pre = []string{"space"}
 	case pageMVMs:
@@ -288,11 +297,14 @@ func (m *model) act(key string) tea.Cmd {
 	switch key {
 	case "enter":
 		verb := "ssh"
-		if m.page == pageSpaces {
+		if m.page == pageSpaces || m.page == pageEnvs {
 			verb = "shell"
 		}
 		return m.attach(args(verb)...)
 	case "s":
+		if m.page == pageEnvs {
+			return nil // it runs only while its shell is open
+		}
 		if r.running {
 			return m.start(args("stop")...)
 		}
@@ -379,8 +391,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmds...)
 	case snapMsg:
 		m.snap, m.loading = snapshot(msg), false
-		for p := pageSpaces; p <= pageMVMs; p++ {
-			n := len([][]row{m.snap.spaces, m.snap.vms, m.snap.mvms}[p-pageSpaces])
+		for p := pageEnvs; p <= pageMVMs; p++ {
+			n := len([][]row{m.snap.envs, m.snap.spaces, m.snap.vms, m.snap.mvms}[p-pageEnvs])
 			m.cursor[p] = max(0, min(m.cursor[p], n-1))
 		}
 	case catalogueMsg:
@@ -480,7 +492,7 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		return m.goTo((m.page + 1) % len(pageNames))
 	case "shift+tab", "left":
 		return m.goTo((m.page + len(pageNames) - 1) % len(pageNames))
-	case "1", "2", "3", "4", "5", "6":
+	case "1", "2", "3", "4", "5", "6", "7":
 		return m.goTo(int(s[0] - '1'))
 	case "esc":
 		m.filter, m.status = "", ""

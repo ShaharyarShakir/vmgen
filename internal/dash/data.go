@@ -4,6 +4,7 @@ package dash
 
 import (
 	"bufio"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 
+	"vmgen/internal/envs"
 	"vmgen/internal/mvm"
 	"vmgen/internal/registry"
 	"vmgen/internal/space"
@@ -28,6 +30,7 @@ type row struct {
 }
 
 type snapshot struct {
+	envs              []row
 	spaces, vms, mvms []row
 	installed         map[string]string // tool name -> versions
 }
@@ -86,6 +89,23 @@ func readSample(base string) sample {
 // collect reads everything the tables show. It may ssh into a running hub, so it runs off the UI loop.
 func collect(base string) snapshot {
 	var snap snapshot
+	for _, e := range envs.List(base) {
+		state, mem := "stopped", "-"
+		if pid := e.Running(base); pid > 0 {
+			state, mem = "running", rss(pid)
+		}
+		layers := strings.Join(e.Layers, " ")
+		ports := "-"
+		if len(e.Ports) > 0 {
+			ports = strings.Trim(fmt.Sprint(e.Ports), "[]")
+		}
+		snap.envs = append(snap.envs, row{
+			name: e.Name, running: state == "running",
+			cells: []string{e.Name, state, mem, dash(layers), e.Folder},
+			detail: [][2]string{{"folder", e.Folder}, {"layers", dash(layers)}, {"ports", ports},
+				{"memory", strconv.Itoa(e.Memory) + "M"}, {"cpus", strconv.Itoa(e.CPUs)}},
+		})
+	}
 	for _, n := range space.Names(base) {
 		sp, err := space.Load(base, n)
 		if err != nil {

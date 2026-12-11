@@ -25,7 +25,7 @@ var (
 	cSel    = lipgloss.NewStyle().Background(accent).Foreground(lipgloss.AdaptiveColor{Light: "#ffffff", Dark: "#14121c"}).Bold(true)
 )
 
-const sideW = 18
+const sideW = 20
 
 func homeDir() string { h, _ := os.UserHomeDir(); return h }
 
@@ -116,7 +116,7 @@ func (m *model) View() string {
 		"   RAM " + meter(last(m.mem), 10) + " " + gib(m.cur.memUsed) + "/" + gib(m.cur.memTotal) +
 		"   Disk " + meter(diskUsed, 10) + " " + gib(m.cur.diskFree) + " free"
 
-	counts := []int{0, len(m.snap.spaces), len(m.snap.vms), len(m.snap.mvms), len(m.snap.installed), 0}
+	counts := []int{0, len(m.snap.envs), len(m.snap.spaces), len(m.snap.vms), len(m.snap.mvms), len(m.snap.installed), 0}
 	for _, j := range m.jobs {
 		if !j.done {
 			counts[pageActivity]++
@@ -216,15 +216,15 @@ func (m *model) viewOverview(w, h int) []string {
 	}
 
 	var running []string
-	for p, rows := range [][]row{m.snap.spaces, m.snap.vms, m.snap.mvms} {
+	for p, rows := range [][]row{m.snap.envs, m.snap.spaces, m.snap.vms, m.snap.mvms} {
 		for _, r := range rows {
 			if r.running {
-				running = append(running, cGood.Render("● ")+fit(r.name, 24)+cMuted.Render(pageNames[pageSpaces+p]))
+				running = append(running, cGood.Render("● ")+fit(r.name, 24)+cMuted.Render(pageNames[pageEnvs+p]))
 			}
 		}
 	}
 	if len(running) == 0 {
-		running = []string{cMuted.Render("Nothing is running. Press c to make a space.")}
+		running = []string{cMuted.Render("Nothing is running. Press 2, then c, to make an environment.")}
 	}
 	left := box("Running", half, h-len(out), running)
 	var store []string
@@ -255,6 +255,7 @@ func (m *model) window(n, visible int) int {
 }
 
 var tableHead = map[int][]string{
+	pageEnvs:   {"NAME", "STATE", "MEMORY", "LAYERS", "FOLDER"},
 	pageSpaces: {"NAME", "STATE", "DISTRO", "TOOLS", "FOLDER"},
 	pageVMs:    {"NAME", "STATE", "MEMORY", "SSH PORT", "USER"},
 	pageMVMs:   {"NAME", "STATE", "MEMORY", "RAM", "IMAGE"},

@@ -85,7 +85,7 @@ func TestSpaceFormBuildsTheCommand(t *testing.T) {
 
 func TestDeleteAsksFirst(t *testing.T) {
 	m := testModel(t)
-	press(m, "2", "d")
+	press(m, "3", "d")
 	if m.confirm == nil || len(m.jobs) != 0 {
 		t.Fatal("delete did not wait for an answer")
 	}
@@ -101,7 +101,7 @@ func TestDeleteAsksFirst(t *testing.T) {
 
 func TestToolSearchAndPick(t *testing.T) {
 	m := testModel(t)
-	press(m, "5")
+	press(m, "6")
 	if got := m.toolRows()[0][0]; got != "node" {
 		t.Fatalf("installed tool should come first, got %s", got)
 	}

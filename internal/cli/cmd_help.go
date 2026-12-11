@@ -12,6 +12,7 @@ const UsageText = `vmgen 4.0-go - cloud-init VMs on quickemu
 
 usage: vmgen                        full-screen dashboard (also: vmgen ui; VMGEN_PLAIN=1 prints this help)
        vmgen [create] [options]     create a VM (wizard when run in a terminal without -n)
+       vmgen env new NAME [FOLDER] -l LAYERS   environment built from layers, in its own microVM (env help)
        vmgen ls [--json]            list VMs and whether they are running
        vmgen info [NAME] [--json]   details; --json is stable machine-readable output (no secrets)
        vmgen start [-a|--all] [NAME...]

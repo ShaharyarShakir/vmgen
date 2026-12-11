@@ -120,6 +120,19 @@ Keys are listed at the bottom; the mouse works too. It reads vmgen's files and c
 running `vmgen` commands, which Activity shows. Shells and ssh take over the terminal and return.
 Quitting does not stop a command that is already running, but its output is lost.
 
+## Environments: layers in a microVM (`vmgen env`)
+
+    vmgen env layers                                  # ready-made: build, node, ethereum, solana
+    vmgen env new dapp ~/projects/dapp -l ethereum -p 8545
+    vmgen env shell dapp                              # boots, shell in /workspace; exit powers off
+
+A layer is `apt:PACKAGE`, `mise:TOOL[@VERSION]`, `image:REF=/PATH` (copied out of any container image),
+a ready-made name, or your own `~/.vms/layers/NAME.layer` of Containerfile lines. podman builds the
+layers once into a disk image; each environment boots it in its own QEMU microVM with only a small
+qcow2 of its own changes, and the project folder shared read-write. No container runs. x86_64 and KVM
+only. An environment is up only while its `shell` or `run` is open (no background mode or ssh yet).
+Build scripts in layers run with podman as you; only use layers you trust.
+
 ## Web UI (`vmgen serve`)
 
 Keep it running in the background (systemd user service, started at boot): `vmgen service install`, then open the URL

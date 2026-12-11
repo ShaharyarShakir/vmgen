@@ -6,6 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"vmgen/internal/envs"
 	"vmgen/internal/space"
 )
 
@@ -86,6 +87,43 @@ func spaceArgs(f *form) ([]string, string) {
 		}
 	}
 	return args, ""
+}
+
+func newEnvForm(base string) *form {
+	var names []string
+	for _, l := range envs.Known(base) {
+		names = append(names, l[0])
+	}
+	return &form{
+		title: "New environment",
+		fields: []field{
+			{label: "Name", hint: "small letters, digits and -"},
+			{label: "Folder", hint: "project folder, shown at /workspace"},
+			{label: "Layers", hint: strings.Join(names, ", ") + ", apt:X, mise:X"},
+			{label: "Ports", hint: "to reach from this computer, e.g. 8545"},
+			{label: "RAM", value: "2048", kind: fieldChoice, choices: []string{"1024", "2048", "4096"}, hint: "MiB"},
+		},
+		args: func(f *form) ([]string, string) {
+			name, folder, layers := f.get("Name"), f.get("Folder"), strings.ReplaceAll(f.get("Layers"), " ", "")
+			if name == "" || strings.HasPrefix(name, "-") {
+				return nil, "give a name"
+			}
+			if folder == "" || strings.HasPrefix(folder, "-") {
+				return nil, "give a project folder"
+			}
+			if layers == "" {
+				return nil, "give at least one layer"
+			}
+			if strings.HasPrefix(folder, "~/") {
+				folder = filepath.Join(homeDir(), folder[2:])
+			}
+			args := []string{"env", "new", name, folder, "-l", layers, "-m", f.get("RAM")}
+			if p := strings.ReplaceAll(f.get("Ports"), " ", ""); p != "" {
+				args = append(args, "-p", p)
+			}
+			return args, ""
+		},
+	}
 }
 
 func newMVMForm() *form {
