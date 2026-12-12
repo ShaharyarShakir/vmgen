@@ -196,3 +196,45 @@ func TestChangeAddsReplacesAndRemoves(t *testing.T) {
 		t.Fatal("accepted 100 MiB")
 	}
 }
+
+func TestNameFor(t *testing.T) {
+	for in, want := range map[string]string{
+		"/p/myapp": "myapp", "/p/My_App.v2": "my-app-v2", "/p/2048-game": "game",
+		"/p/--x--": "x", "/p/123": "", "/p/ünï": "n", "/p/" + strings.Repeat("a", 40): strings.Repeat("a", 31),
+		"/p/abc" + strings.Repeat("-", 30) + "d": "abc-d", "/p/" + strings.Repeat("ab", 15) + "-xyz": strings.Repeat("ab", 15),
+	} {
+		if got := NameFor(in); got != want {
+			t.Errorf("NameFor(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Checks reading Zed's version and the link command. Does not prove Zed accepts the server
+// (that was run by hand against the nixpkgs Zed 1.3.6).
+func TestZedVersionAndLink(t *testing.T) {
+	for in, want := range map[string]string{
+		"Zed 1.3.6 – /nix/store/x/libexec/zed-editor": "stable 1.3.6",
+		"Zed Preview 1.4.0 – /opt/zed":                "preview 1.4.0",
+		"Zed Nightly 1.5.0":                           "",
+		"zed 1.3.6":                                   "",
+		"Zed 1.3.6; rm -rf /":                         "stable 1.3.6",
+	} {
+		c, v, ok := ZedVersion(in)
+		got := ""
+		if ok {
+			got = c + " " + v
+		}
+		if got != want {
+			t.Errorf("ZedVersion(%q) = %q, want %q", in, got, want)
+		}
+	}
+	s := zedLinkScript("stable", "1.3.6")
+	for _, want := range []string{
+		"ln -sfn '/var/cache/vmgen/zed/stable-1.3.6/zed-remote-server' ~/.zed_server/'zed-remote-server-stable-1.3.6' ",
+		"~/.zed_server/'zed-remote-server-stable-1.3.6+stable' ",
+	} {
+		if !strings.Contains(s+" ", want) {
+			t.Errorf("link script %q lacks %q", s, want)
+		}
+	}
+}

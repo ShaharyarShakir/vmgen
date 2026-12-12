@@ -27,16 +27,22 @@ echo "$U ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/90-vmgen; chmod 440 /etc/sudoe
 install -m 755 /mnt/setup/vmgen-boot /mnt/setup/vmgen-idle /mnt/setup/vmgen-packages /usr/local/sbin/
 install -m 644 /mnt/setup/vmgen-boot.service /mnt/setup/vmgen-idle.service /etc/systemd/system/
 mkdir -p /mnt/vmgen /opt/vmgen-tools /var/cache/vmgen /var/lib/vmgen
+# vmgen starts the kernel itself; waiting for the EFI partition cost 0.7 s per boot
+sed -i '\| /boot/efi |d' /etc/fstab
 cat >> /etc/fstab <<'FSTAB'
 vmgen /mnt/vmgen virtiofs ro,nofail 0 0
 tools /opt/vmgen-tools virtiofs ro,nofail 0 0
 cache /var/cache/vmgen virtiofs rw,nofail 0 0
 FSTAB
-printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\nPrintMotd no\nPrintLastLog no\n' > /etc/ssh/sshd_config.d/vmgen.conf
+printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\nPrintMotd no\nPrintLastLog no\nHostKey /etc/ssh/ssh_host_ed25519_key\n' > /etc/ssh/sshd_config.d/vmgen.conf
 : > /etc/motd; rm -f /etc/update-motd.d/*
 rm -f /etc/ssh/ssh_host_*
 systemctl enable vmgen-boot.service vmgen-idle.service ssh.service
 systemctl mask systemd-firstboot.service apt-daily.timer apt-daily-upgrade.timer man-db.timer e2scrub_all.timer getty@tty1.service
+# not needed in a development machine, and on the way to ssh at boot (systemd-binfmt alone took 1 s)
+systemctl mask systemd-binfmt.service proc-sys-fs-binfmt_misc.automount proc-sys-fs-binfmt_misc.mount \
+  grub-common.service sshd-keygen.service e2scrub_reap.service unattended-upgrades.service systemd-pstore.service \
+  systemd-growfs-root.service systemd-networkd-wait-online.service apt-listchanges.timer dpkg-db-backup.timer
 : > /etc/machine-id
 apt-get clean; rm -rf /var/lib/apt/lists/*
 sync
@@ -53,7 +59,9 @@ mountpoint -q $C || mount $C
 hostname "$NAME"; echo "$NAME" > /etc/hostname
 grep -q " $NAME\$" /etc/hosts || echo "127.0.1.1 $NAME" >> /etc/hosts
 rm -f /etc/resolv.conf; echo "nameserver 10.0.2.3" > /etc/resolv.conf
-ssh-keygen -A >/dev/null
+# one host key, made on the first boot (ssh-keygen -A would also make a slow RSA key)
+K=/etc/ssh/ssh_host_ed25519_key
+[ -s $K ] || ssh-keygen -q -t ed25519 -N '' -f $K
 H=$(getent passwd "$VMUSER" | cut -d: -f6)
 install -d -m 700 -o "$VMUSER" "$H/.ssh"
 install -m 600 -o "$VMUSER" $C/authorized_keys "$H/.ssh/authorized_keys"

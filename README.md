@@ -5,7 +5,8 @@ a project, with the tools it needs, fast, isolated from the host. Everything els
 quickemu, spaces in a hub, web UI, labs, k8s, agents) is kept at the git tag `archive/full-vmgen`.
 
 ```
-vmgen new web ~/projects/web --with node -p 3000     # about 2.5 s once the base and the tools are there
+cd ~/projects/web && vmgen new . --with node        # environment "web" for this folder, about 2.3 s
+vmgen new web ~/projects/web --with node -p 3000     # the same with a name and folder given
 vmgen shell web                                      # a shell in the project folder inside
 vmgen run web -- pnpm test                           # one command; its exit code comes back
 vmgen ls | stop web | start web | rm web
@@ -22,7 +23,8 @@ vmgen                                                # full-screen dashboard
   git, ssh and your user (same name, uid and gid as here). Built by booting it once; takes about 1.5 to 2 minutes.
   It is rebuilt only when vmgen's guest scripts change (`vmgen base --refresh` for a newer Debian).
 - **One small disk per environment** (qcow2 on top of the base). Deleting it never touches the project folder.
-- **QEMU microvm** with the cloud-hypervisor kernel, systemd inside; ssh answers about 2 s after start.
+- **QEMU microvm** with the cloud-hypervisor kernel, systemd inside; ssh answers about 2.2 s after start
+  (the guest boots in 1.5 s; units it does not need, such as binfmt, the EFI mount and RSA host keys, are off).
 - **Folders over virtiofs**: the project folder at the same path inside (and `/workspace`), read-write;
   the shared tool store `$VMGEN_HOME/.tools` read-only at `/opt/vmgen-tools`; one shared download cache
   (`cargo`, `pnpm`, `go`, `uv`, `apt`...) at `/var/cache/vmgen`.
@@ -32,6 +34,9 @@ vmgen                                                # full-screen dashboard
 - **Memory**: `-m` is the most the machine can use. Freed memory goes back to this computer (virtio-balloon
   free page reporting). An idle environment (no logins, no connections) powers off after `--idle` minutes
   (default 30); `vmgen shell`, `run` or an ssh connection starts it again.
+- **Zed**: `vmgen zed` downloads Zed's remote server for the version of your `zed`/`zeditor` from Zed's GitHub
+  release (sha256 checked against GitHub's digest), keeps one copy in the cache and links it into
+  `~/.zed_server` inside. Needed because zed.dev does not serve every version (nixpkgs Zed 1.3.6 gets "not found").
 - **Network**: user-mode networking. Only ssh (a random 127.0.0.1 port) and the `-p` ports are reachable
   from this computer, on 127.0.0.1 only. The machine can reach the internet.
 

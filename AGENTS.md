@@ -57,10 +57,17 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - Dashboard in a terminal emulator (pyte over a pty): pages, buttons, console log. `nix build .#vmgen` and
   `nix flake check` pass.
 
+## Verified 2026-12-12
+- `new` 2.2-2.4 s, start 2.2 s (guest boot 3.1 s -> 1.5 s: masked binfmt, EFI mount, RSA keys and other units).
+  About 0.4 s is QEMU plus firmware; an uncompressed kernel (PVH) gave no gain.
+- `vmgen new .` (name from the folder) and the refusal of a second environment for the same folder.
+- Zed (nixpkgs `zeditor` 1.3.6) through `vmgen zed`: server fetched, checked, linked; Zed connected and its
+  server loaded language servers inside.
+- Load: three 2 GiB environments ran `cargo build --release` (tokio, serde, regex, clap) at once with the shared
+  cargo cache: all passed (50-80 s), host available memory stayed above 2.3 GiB, swap grew 200 MiB, no pause.
+  Each kept about 850-900 MiB RSS after the build (guest page cache; not returned until the guest frees it).
+
 ## Not verified / open
-- Zed: it connects, then fails on its side: the nixpkgs Zed 1.3.6 asks for a remote-server release that
-  Zed does not publish, and nixpkgs' own server needs /nix/store. An official Zed build probably works (not tried).
 - Once two running machines stopped answering at the same moment (QEMU had paused both vCPUs; no disk-full,
   no log message). Not reproduced since. `vmgen ls` now shows QEMU's state, so a repeat will say why.
-- Several environments building at once on 8 GB (only a warning exists; not run, to spare the desktop).
 - aarch64.

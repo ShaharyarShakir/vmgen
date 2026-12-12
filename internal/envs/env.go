@@ -39,6 +39,29 @@ var (
 // ValidName reports whether s can name an environment (also its host name).
 func ValidName(s string) bool { return nameRE.MatchString(s) }
 
+// NameFor makes an environment name from a folder's last part: "My_App.v2" becomes "my-app-v2".
+// It returns "" when nothing usable is left.
+func NameFor(folder string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(filepath.Base(folder)) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9' && b.Len() > 0:
+			b.WriteRune(r)
+		case b.Len() > 0 && !strings.HasSuffix(b.String(), "-"):
+			b.WriteByte('-')
+		}
+	}
+	n := b.String()
+	if len(n) > 31 {
+		n = n[:31]
+	}
+	n = strings.TrimRight(n, "-")
+	if !ValidName(n) {
+		return ""
+	}
+	return n
+}
+
 // Dir is where environments live: $BASE/envs.
 func Dir(base string) string { return filepath.Join(base, "envs") }
 
