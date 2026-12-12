@@ -2,6 +2,7 @@ package envs
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -236,5 +237,60 @@ func TestZedVersionAndLink(t *testing.T) {
 		if !strings.Contains(s+" ", want) {
 			t.Errorf("link script %q lacks %q", s, want)
 		}
+	}
+}
+
+// Checks reading qemu-img's snapshot list and snapshot names. Does not prove QEMU takes or restores them
+// (run by hand on the host).
+func TestSnapshotsParseAndNames(t *testing.T) {
+	js := `{"virtual-size": 1, "snapshots": [{"id": "1", "name": "before-upgrade", "vm-state-size": 0,
+		"date-sec": 1765500000, "date-nsec": 0, "vm-clock-sec": 0, "vm-clock-nsec": 0}]}`
+	list, err := parseSnapshots([]byte(js))
+	if err != nil || len(list) != 1 || list[0].Name != "before-upgrade" || list[0].Date.Unix() != 1765500000 {
+		t.Fatalf("got %+v %v", list, err)
+	}
+	if l, err := parseSnapshots([]byte(`{"virtual-size": 1}`)); err != nil || len(l) != 0 {
+		t.Fatalf("no snapshots: %+v %v", l, err)
+	}
+	for s, ok := range map[string]bool{"v1.2_ok-3": true, "2026-12-12-101500": true, "": false, "-x": false,
+		"a b": false, "a;rm": false, strings.Repeat("a", 41): false} {
+		if ValidSnapName(s) != ok {
+			t.Errorf("ValidSnapName(%q) != %v", s, ok)
+		}
+	}
+}
+
+func TestExplainState(t *testing.T) {
+	if got := Explain("io-error"); !strings.Contains(got, "disk was full") || !strings.Contains(got, "vmgen start NAME") {
+		t.Errorf("io-error: %q", got)
+	}
+	if Explain("running") != "running" || Explain("paused") != "paused" {
+		t.Error("plain states changed")
+	}
+}
+
+// Checks the Git root rule. Needs git on PATH; skipped without it.
+func TestProjectRoot(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	repo, plain := filepath.Join(tmp, "repo"), filepath.Join(tmp, "plain")
+	os.MkdirAll(filepath.Join(repo, "a", "b"), 0o755)
+	os.MkdirAll(plain, 0o755)
+	if err := exec.Command("git", "init", "-q", repo).Run(); err != nil {
+		t.Fatal(err)
+	}
+	for in, want := range map[string]string{
+		filepath.Join(repo, "a", "b"): repo, repo: repo, plain: plain,
+	} {
+		if got := ProjectRoot(in); got != want {
+			t.Errorf("ProjectRoot(%s) = %s, want %s", in, got, want)
+		}
+	}
+	// a repository at the home folder (dotfiles) is not used
+	t.Setenv("HOME", repo)
+	if got := ProjectRoot(filepath.Join(repo, "a")); got != filepath.Join(repo, "a") {
+		t.Errorf("home repository used: %s", got)
 	}
 }

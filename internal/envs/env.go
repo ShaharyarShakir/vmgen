@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -38,6 +39,35 @@ var (
 
 // ValidName reports whether s can name an environment (also its host name).
 func ValidName(s string) bool { return nameRE.MatchString(s) }
+
+// ProjectRoot is the folder an environment is made for: the top of the Git repository the folder is in,
+// so "vmgen new ." in a subfolder gives the whole repository, or the folder itself outside a repository.
+// A repository at the home folder or / (dotfiles) does not count: vmgen refuses those as project folders.
+func ProjectRoot(folder string) string {
+	abs, err := filepath.Abs(folder)
+	if err != nil {
+		return folder
+	}
+	if r, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = r
+	}
+	out, err := exec.Command("git", "-C", abs, "rev-parse", "--show-toplevel").Output()
+	if err != nil {
+		return abs
+	}
+	root := strings.TrimSpace(string(out))
+	if r, err := filepath.EvalSymlinks(root); err == nil {
+		root = r
+	}
+	home, _ := os.UserHomeDir()
+	if h, err := filepath.EvalSymlinks(home); err == nil {
+		home = h
+	}
+	if root == "" || root == "/" || root == home || !filepath.IsAbs(root) {
+		return abs
+	}
+	return root
+}
 
 // NameFor makes an environment name from a folder's last part: "My_App.v2" becomes "my-app-v2".
 // It returns "" when nothing usable is left.

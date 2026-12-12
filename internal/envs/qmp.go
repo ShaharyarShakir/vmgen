@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"path/filepath"
+	"syscall"
 	"time"
 )
 
@@ -78,4 +80,43 @@ func (e *Env) Status(base string) string {
 		return ""
 	}
 	return st.Status
+}
+
+// Explain says what a QEMU state other than "running" means for the user.
+func Explain(status string) string {
+	switch status {
+	case "io-error":
+		return "paused: this computer's disk was full (free space, then: vmgen start NAME)"
+	case "paused", "suspended":
+		return "paused"
+	case "guest-panicked", "internal-error", "shutdown":
+		return status + " (see: vmgen log NAME; vmgen stop NAME, then start it)"
+	}
+	return status
+}
+
+// minFreeToResume is how much free space the disk folder needs before a machine paused on a full disk
+// goes on; less, and it would only pause again.
+const minFreeToResume = 1 << 30
+
+// resume lets a running machine go on when QEMU paused it. QEMU pauses on a write error, for example when
+// this computer's disk ran full (once a 29 GB core dump of another program did that, and it looked like a
+// freeze). Without this the machine stays paused after the space is back.
+func (e *Env) resume(base string, out io.Writer) error {
+	st := e.Status(base)
+	if st != "io-error" && st != "paused" {
+		return nil
+	}
+	if st == "io-error" {
+		var fs syscall.Statfs_t
+		if err := syscall.Statfs(e.dir(base), &fs); err == nil && int64(fs.Bavail)*fs.Bsize < minFreeToResume {
+			return fmt.Errorf("%s is paused because this computer's disk is full; free some space (at least 1 GB in %s), then: vmgen start %s",
+				e.Name, e.dir(base), e.Name)
+		}
+	}
+	if _, err := qmp(e.qmpSock(), "cont", nil); err != nil {
+		return fmt.Errorf("resuming %s: %w", e.Name, err)
+	}
+	fmt.Fprintf(out, "%s was paused (%s); resumed\n", e.Name, st)
+	return nil
 }
