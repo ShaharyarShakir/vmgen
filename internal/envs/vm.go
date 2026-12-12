@@ -34,7 +34,12 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 	e := &Env{Name: o.Name, Folder: folder, Sets: o.Sets, Tools: tools, Packages: pkgs, Ports: o.Ports,
 		Memory: o.Memory, CPUs: o.CPUs, Idle: o.Idle, Created: time.Now().UTC().Truncate(time.Second)}
 	if _, err := os.Stat(e.dir(base)); err == nil {
-		return nil, fmt.Errorf("environment %q already exists", e.Name)
+		return nil, fmt.Errorf("environment %q already exists (vmgen shell %s)", e.Name, e.Name)
+	}
+	for _, o := range List(base) {
+		if o.Folder == folder {
+			return nil, fmt.Errorf("%s already has an environment: %s (vmgen shell %s)", folder, o.Name, o.Name)
+		}
 	}
 	if e.Base, err = EnsureBase(base, out); err != nil {
 		return nil, err
@@ -167,6 +172,12 @@ func Start(base string, e *Env, out io.Writer) error {
 		fmt.Fprintln(out, msg)
 	}
 	start := time.Now()
+	// VMGEN_TIMES=1 prints how long each step of a start took
+	step := func(what string) {
+		if os.Getenv("VMGEN_TIMES") != "" {
+			fmt.Fprintf(out, "  %-10s %s\n", what, time.Since(start).Round(time.Millisecond))
+		}
+	}
 	run := e.runDir()
 	os.RemoveAll(run)
 	if err := os.MkdirAll(run, 0o700); err != nil {
@@ -177,10 +188,11 @@ func Start(base string, e *Env, out io.Writer) error {
 		return err
 	}
 	defer logf.Close()
-	// each virtiofsd serves one folder and exits when the machine is off
-	for _, s := range e.shares(base) {
-		sock := filepath.Join(run, s.tag+".sock")
-		args := []string{"--socket-path=" + sock, "--shared-dir=" + s.dir, "--sandbox", "none", "--cache", "auto"}
+	// each virtiofsd serves one folder and exits when the machine is off; start them all, then wait
+	shares := e.shares(base)
+	for _, s := range shares {
+		args := []string{"--socket-path=" + filepath.Join(run, s.tag+".sock"), "--shared-dir=" + s.dir,
+			"--sandbox", "none", "--cache", "auto"}
 		if s.readonly {
 			args = append(args, "--readonly")
 		}
@@ -191,10 +203,13 @@ func Start(base string, e *Env, out io.Writer) error {
 			return fmt.Errorf("virtiofsd: %w", err)
 		}
 		go func() { _ = v.Wait() }()
-		if !waitFile(sock, 5*time.Second) {
+	}
+	for _, s := range shares {
+		if !waitFile(filepath.Join(run, s.tag+".sock"), 5*time.Second) {
 			return fmt.Errorf("virtiofsd for %s did not start; see %s", s.dir, logf.Name())
 		}
 	}
+	step("virtiofsd")
 	port, err := freePort()
 	if err != nil {
 		return err
@@ -209,6 +224,7 @@ func Start(base string, e *Env, out io.Writer) error {
 	go func() { _ = q.Wait(); close(exited) }()
 	_ = os.WriteFile(filepath.Join(e.dir(base), "pid"), []byte(strconv.Itoa(q.Process.Pid)), 0o600)
 	_ = os.WriteFile(filepath.Join(e.dir(base), "port"), []byte(strconv.Itoa(port)), 0o600)
+	step("qemu")
 	if err := waitSSH(port, 60*time.Second, exited); err != nil {
 		_ = q.Process.Kill()
 		return fmt.Errorf("%s did not come up: %v (see %s and %s)", e.Name, err, e.ConsoleLog(base), logf.Name())

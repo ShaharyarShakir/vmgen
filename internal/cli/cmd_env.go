@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -31,9 +32,13 @@ func init() {
 	register(cmdLog, "log")
 }
 
-const newUsage = `usage: vmgen new NAME [FOLDER] [--with SET,TOOL...] [--apt PKG,...] [-p PORT,...] [-m MiB] [-c CPUS] [--idle MIN]
+const newUsage = `usage: vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt PKG,...] [-p PORT,...] [-m MiB] [-c CPUS] [--idle MIN]
+       vmgen new .            an environment for this folder, named after it
+       vmgen new ~/code/app   an environment for that folder, named after it
 
+  NAME          lower case letters, digits and -, up to 31 (default: from the folder's name)
   FOLDER        project folder (default: this folder); the same path inside, also /workspace
+  -n, --name    the name, when the folder comes first
   --with        sets (vmgen sets) or any mise tool: node,rust or zig@0.13,github:owner/repo
   --apt         extra Debian packages
   -p, --ports   forward these ports from 127.0.0.1 here (a server inside listens on 0.0.0.0)
@@ -96,6 +101,8 @@ func parseNew(args []string) (envs.Options, error) {
 		}
 		var err error
 		switch a {
+		case "-n", "--name":
+			o.Name = v
 		case "-w", "--with", "-t", "--tools":
 			o.Sets = append(o.Sets, splitList(v)...)
 		case "--apt", "--packages":
@@ -121,14 +128,39 @@ func parseNew(args []string) (envs.Options, error) {
 			return o, err
 		}
 	}
-	if len(pos) == 0 || len(pos) > 2 {
+	o.Folder = "."
+	switch {
+	case len(pos) > 2 || (len(pos) == 2 && o.Name != ""):
 		return o, ui.Die("%s", newUsage)
+	case len(pos) == 2:
+		o.Name, o.Folder = pos[0], pos[1]
+	case len(pos) == 1 && looksLikeFolder(pos[0]):
+		o.Folder = pos[0]
+	case len(pos) == 1 && o.Name == "":
+		o.Name = pos[0]
+	case len(pos) == 1:
+		o.Folder = pos[0]
 	}
-	o.Name, o.Folder = pos[0], "."
-	if len(pos) == 2 {
-		o.Folder = pos[1]
+	if strings.HasPrefix(o.Folder, "~/") {
+		if h, err := os.UserHomeDir(); err == nil {
+			o.Folder = filepath.Join(h, o.Folder[2:])
+		}
+	}
+	if o.Name == "" {
+		abs, err := filepath.Abs(o.Folder)
+		if err != nil {
+			return o, err
+		}
+		if o.Name = envs.NameFor(abs); o.Name == "" {
+			return o, ui.Die("cannot make a name from %s; give one: vmgen new NAME %s", abs, o.Folder)
+		}
 	}
 	return o, nil
+}
+
+// looksLikeFolder tells "vmgen new ." and "vmgen new ~/code/app" from "vmgen new myapp".
+func looksLikeFolder(a string) bool {
+	return a == "." || a == ".." || a == "~" || strings.ContainsRune(a, '/')
 }
 
 func cmdNew(args []string) error {
@@ -151,7 +183,7 @@ func cmdLs(args []string) error {
 	base := registry.Base()
 	list := envs.List(base)
 	if len(list) == 0 {
-		ui.Info("no environments yet. Make one: vmgen new myapp ~/projects/myapp --with node")
+		ui.Info("no environments yet. In a project folder: vmgen new . --with node")
 		return nil
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
