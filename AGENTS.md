@@ -76,8 +76,10 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - Snapshots on a running machine: snap, snaps, restore (stops and starts it), snap-rm, bad names refused.
 - Memory give-back after a cargo build: 933 -> 290 MiB RSS about 2 min after the build, reporting order back
   to 9. Order 4 all the time cost about 8% build time (49 s vs 53 s), so it is used only for the give-back.
+- Full disk, for real (throwaway VMGEN_HOME on a tmpfs in `unshare --user --mount`, shrunk under a 200 MiB write
+  inside): QEMU paused with io-error, `ls` said why, `start` and `run` refused while under 1 GiB was free, `start`
+  resumed once there was space, the write finished with a matching checksum and dmesg showed no disk errors.
 
-## Not verified / open
-- Resuming after a real full disk (io-error): only a QMP "stop" pause was resumed on the host; the free-space
-  check before `cont` has not run at all.
-- aarch64.
+## Not supported / open
+- aarch64: the Go code compiles for it, but QEMU (`qemu-system-x86_64`, `-M microvm`), the kernel and the Debian
+  image are x86_64 only.
