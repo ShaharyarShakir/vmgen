@@ -95,8 +95,26 @@ echo "$want" > /var/lib/vmgen/packages
 
 // idleScript powers the machine off after the set minutes without logins or open connections.
 const idleScript = `#!/usr/bin/env bash
-idle=0
+# Every 30 s: give memory back after a busy spell, and power off after the set idle minutes.
+idle=0 busy=0 quiet=0
+R=/sys/module/page_reporting/parameters/page_reporting_order
+giveback() {
+  # A build leaves page cache and scattered free pages; free page reporting hands only whole free
+  # blocks back to the host. Drop the cache, pack the free pages, and report smaller blocks for a moment
+  # (smaller all the time made builds about 8% slower).
+  [ -w $R ] && echo 4 > $R
+  sync; echo 1 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory
+  sleep 20
+  [ -w $R ] && echo 9 > $R
+}
 while sleep 30; do
+  load=$(cut -d' ' -f1 /proc/loadavg)
+  if [ "${load%.*}" -ge 1 ]; then
+    busy=1 quiet=0
+  elif [ $busy = 1 ] && [ "${load#0.}" -lt 30 ] 2>/dev/null; then
+    quiet=$((quiet + 1))
+    if [ $quiet -ge 2 ]; then giveback; busy=0 quiet=0; fi
+  fi
   limit=$(cat /run/vmgen-idle 2>/dev/null || echo 0)
   [ "$limit" -gt 0 ] 2>/dev/null || { idle=0; continue; }
   if [ -z "$(who)" ] && [ "$(ss -Htn state established | grep -vc ' 127\.0\.0\.1:')" -eq 0 ]; then
@@ -124,7 +142,7 @@ WantedBy=multi-user.target
 `
 
 const idleUnit = `[Unit]
-Description=vmgen idle stop
+Description=vmgen idle stop and memory give-back
 After=vmgen-boot.service
 [Service]
 ExecStart=/usr/local/sbin/vmgen-idle
