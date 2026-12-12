@@ -70,6 +70,9 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - The freeze of 2026-12-11 (two machines at once) was a full host disk: systemd-coredump wrote a 28.9 GB core
   of a crashed VS Code at 22:52-22:56 ("No space left on device"), QEMU paused both machines on the write
   error, and the dump was then discarded, so the disk looked fine afterwards. `start` now resumes such machines.
+- Git root: `vmgen new .` in a repo subfolder made the environment for the repo; a second `new` from another
+  subfolder was refused; shell/run from a subfolder start there, from outside the repo at its top; interactive
+  `ssh NAME.vmgen` lands in the project folder.
 - Snapshots on a running machine: snap, snaps, restore (stops and starts it), snap-rm, bad names refused.
 - Memory give-back after a cargo build: 933 -> 290 MiB RSS about 2 min after the build, reporting order back
   to 9. Order 4 all the time cost about 8% build time (49 s vs 53 s), so it is used only for the give-back.

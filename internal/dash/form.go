@@ -79,7 +79,7 @@ func envArgs(f *form) ([]string, string) {
 		return nil, "give the folder as a full path or ~/..."
 	}
 	if name == "" {
-		if name = envs.NameFor(folder); name == "" {
+		if name = envs.NameFor(envs.ProjectRoot(folder)); name == "" {
 			return nil, "cannot make a name from that folder; type one"
 		}
 	}

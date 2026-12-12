@@ -13,7 +13,7 @@ const UsageText = `vmgen 5.0 - development environments, each a small Debian VM
 
 usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGEN_PLAIN=1 prints this help)
        vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt PKG...] [-p PORTS] [-m MiB] [-c CPUS] [--idle MIN]
-       vmgen new .                   an environment for this folder, named after it (-n NAME to choose)
+       vmgen new .                   an environment for this folder (or its Git repository), named after it (-n NAME)
        vmgen ls                      environments and whether they run
        vmgen shell NAME              a shell inside (starts it when stopped)
        vmgen run NAME -- COMMAND     run one command in the project folder inside

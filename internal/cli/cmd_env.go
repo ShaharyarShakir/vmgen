@@ -146,16 +146,40 @@ func parseNew(args []string) (envs.Options, error) {
 			o.Folder = filepath.Join(h, o.Folder[2:])
 		}
 	}
+	abs, err := filepath.Abs(o.Folder)
+	if err != nil {
+		return o, err
+	}
+	if r, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = r
+	}
+	if root := envs.ProjectRoot(abs); root != abs {
+		ui.Info("%s is in the Git repository %s; the environment is for the whole repository", abs, root)
+		abs = root
+	}
+	o.Folder = abs
 	if o.Name == "" {
-		abs, err := filepath.Abs(o.Folder)
-		if err != nil {
-			return o, err
-		}
 		if o.Name = envs.NameFor(abs); o.Name == "" {
-			return o, ui.Die("cannot make a name from %s; give one: vmgen new NAME %s", abs, o.Folder)
+			return o, ui.Die("cannot make a name from %s; give one: vmgen new NAME %s", abs, abs)
 		}
 	}
 	return o, nil
+}
+
+// startDir is where shell and run begin inside: the folder you are in here when it is part of the
+// environment's project folder (the same path inside), otherwise the project folder.
+func startDir(e *envs.Env) string {
+	wd, err := os.Getwd()
+	if err != nil {
+		return e.Folder
+	}
+	if r, err := filepath.EvalSymlinks(wd); err == nil {
+		wd = r
+	}
+	if wd == e.Folder || strings.HasPrefix(wd, e.Folder+"/") {
+		return wd
+	}
+	return e.Folder
 }
 
 // looksLikeFolder tells "vmgen new ." and "vmgen new ~/code/app" from "vmgen new myapp".
@@ -242,7 +266,7 @@ func cmdShell(args []string) error {
 	if err := envs.Start(base, e, os.Stderr); err != nil {
 		return ui.Die("%v", err)
 	}
-	c := e.SSH(base, true, "")
+	c := e.SSH(base, true, "cd "+sh.Quote(startDir(e))+" && exec bash -l")
 	c.Stdout, c.Stderr = os.Stdout, os.Stderr
 	return exitCode(c.Run())
 }
@@ -263,7 +287,7 @@ func cmdRun(args []string) error {
 		return ui.Die("%v", err)
 	}
 	// like ssh: the words are joined and run by bash in the project folder
-	remote := "cd " + sh.Quote(e.Folder) + " && exec bash -lc " + sh.Quote(strings.Join(rest, " "))
+	remote := "cd " + sh.Quote(startDir(e)) + " && exec bash -lc " + sh.Quote(strings.Join(rest, " "))
 	c := e.SSH(base, ui.IsTerminal(), remote)
 	c.Stdout, c.Stderr = os.Stdout, os.Stderr
 	return exitCode(c.Run())

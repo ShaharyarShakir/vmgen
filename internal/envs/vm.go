@@ -22,7 +22,7 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 	if err := o.check(); err != nil {
 		return nil, err
 	}
-	folder, err := projectFolder(o.Folder)
+	folder, err := projectFolder(ProjectRoot(o.Folder))
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +95,8 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 	if err != nil {
 		return err
 	}
-	profile += "cd " + sh.Quote(e.Folder) + " 2>/dev/null || true\n"
+	// a login lands in the project folder, unless vmgen shell already went to a folder in it
+	profile += "if [ \"$PWD\" = \"$HOME\" ]; then cd " + sh.Quote(e.Folder) + " 2>/dev/null; fi\n"
 	conf := fmt.Sprintf("NAME=%s\nVMUSER=%s\nPROJECT=%s\nIDLE=%d\n", e.Name, u.Name, sh.Quote(e.Folder), e.Idle)
 	d := e.guestDir(base)
 	if err := os.MkdirAll(d, 0o755); err != nil {

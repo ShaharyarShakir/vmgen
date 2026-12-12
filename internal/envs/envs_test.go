@@ -2,6 +2,7 @@ package envs
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -265,5 +266,31 @@ func TestExplainState(t *testing.T) {
 	}
 	if Explain("running") != "running" || Explain("paused") != "paused" {
 		t.Error("plain states changed")
+	}
+}
+
+// Checks the Git root rule. Needs git on PATH; skipped without it.
+func TestProjectRoot(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	repo, plain := filepath.Join(tmp, "repo"), filepath.Join(tmp, "plain")
+	os.MkdirAll(filepath.Join(repo, "a", "b"), 0o755)
+	os.MkdirAll(plain, 0o755)
+	if err := exec.Command("git", "init", "-q", repo).Run(); err != nil {
+		t.Fatal(err)
+	}
+	for in, want := range map[string]string{
+		filepath.Join(repo, "a", "b"): repo, repo: repo, plain: plain,
+	} {
+		if got := ProjectRoot(in); got != want {
+			t.Errorf("ProjectRoot(%s) = %s, want %s", in, got, want)
+		}
+	}
+	// a repository at the home folder (dotfiles) is not used
+	t.Setenv("HOME", repo)
+	if got := ProjectRoot(filepath.Join(repo, "a")); got != filepath.Join(repo, "a") {
+		t.Errorf("home repository used: %s", got)
 	}
 }

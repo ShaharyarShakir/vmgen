@@ -6,6 +6,7 @@ quickemu, spaces in a hub, web UI, labs, k8s, agents) is kept at the git tag `ar
 
 ```
 cd ~/projects/web && vmgen new . --with node        # environment "web" for this folder, about 2.3 s
+                                                     # (in a Git repository: for the whole repository)
 vmgen new web ~/projects/web --with node -p 3000     # the same with a name and folder given
 vmgen shell web                                      # a shell in the project folder inside
 vmgen run web -- pnpm test                           # one command; its exit code comes back
@@ -23,6 +24,10 @@ vmgen                                                # full-screen dashboard
 - **Base disk, once.** The official Debian 13 cloud image (checksum checked), grown to 32G, with build tools,
   git, ssh and your user (same name, uid and gid as here). Built by booting it once; takes about 1.5 to 2 minutes.
   It is rebuilt only when vmgen's guest scripts change (`vmgen base --refresh` for a newer Debian).
+- **Git repositories**: `vmgen new` in a folder inside a Git repository makes the environment for the
+  repository's top folder (named after it), as the earlier vmgen did. A repository at your home folder
+  (dotfiles) does not count. `vmgen shell` and `vmgen run` start in the folder you are in when it is part of the
+  project, otherwise in the project folder.
 - **One small disk per environment** (qcow2 on top of the base). Deleting it never touches the project folder.
 - **QEMU microvm** with the cloud-hypervisor kernel, systemd inside; ssh answers about 2.2 s after start
   (the guest boots in 1.5 s; units it does not need, such as binfmt, the EFI mount and RSA host keys, are off).
