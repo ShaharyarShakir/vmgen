@@ -77,7 +77,13 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - Memory give-back after a cargo build: 933 -> 290 MiB RSS about 2 min after the build, reporting order back
   to 9. Order 4 all the time cost about 8% build time (49 s vs 53 s), so it is used only for the give-back.
 
+## Other Linux distributions, verified 2026-12-12 (podman containers with /dev/kvm, `vmgen doctor`)
+- All checks passed with the distribution's own packages on Debian 13, Fedora and Arch, and with the Nix package
+  on Ubuntu 24.04 (its own virtiofsd 1.10 has no --readonly, and vmgen says so).
+- A container shares this host's kernel: no real distro kernel, SELinux, AppArmor, kvm group or login session.
+
 ## Not verified / open
 - Resuming after a real full disk (io-error): only a QMP "stop" pause was resumed on the host; the free-space
   check before `cont` has not run at all.
-- aarch64.
+- aarch64 (the flake lists it, but QEMU, image and kernel are x86_64).
+- macOS and Windows: not supported. The owner wants them through each system's own virtualization.

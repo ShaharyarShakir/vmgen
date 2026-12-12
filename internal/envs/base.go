@@ -184,6 +184,9 @@ func EnsureBase(base string, out io.Writer) (string, error) {
 	if isFile(disk) {
 		return key, nil
 	}
+	if err := CheckHost(); err != nil {
+		return "", err
+	}
 	kp, err := Kernel(base, out)
 	if err != nil {
 		return "", err

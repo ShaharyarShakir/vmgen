@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -20,15 +19,8 @@ import (
 func cmdDoctor(args []string) error {
 	keep := len(args) > 0 && args[0] == "--keep"
 	base := registry.Base()
-	for _, p := range []string{"qemu-system-x86_64", "qemu-img", "virtiofsd", "sfdisk", "ssh", "ssh-keygen"} {
-		if _, err := exec.LookPath(p); err != nil {
-			return ui.Die("%s is not on PATH", p)
-		}
-	}
-	if f, err := os.OpenFile("/dev/kvm", os.O_RDWR, 0); err != nil {
-		return ui.Die("cannot open /dev/kvm: %v", err)
-	} else {
-		f.Close()
+	if err := envs.CheckHost(); err != nil {
+		return ui.Die("%v", err)
 	}
 	failed := 0
 	check := func(what string, ok bool, detail string) {
