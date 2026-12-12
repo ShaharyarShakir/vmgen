@@ -22,6 +22,7 @@ type row struct {
 	name    string
 	cells   []string
 	running bool
+	paused  bool // QEMU stopped it; start resumes it
 	detail  [][2]string
 }
 
@@ -90,6 +91,9 @@ func collect(base string) snapshot {
 			state, mem = "running", rss(pid)
 			if st := e.Status(base); st != "" && st != "running" {
 				state = st // QEMU paused it, for example on a disk error
+				if st == "io-error" {
+					state = "paused: disk full"
+				}
 			}
 		}
 		with := strings.Join(e.Sets, ",")
@@ -98,7 +102,7 @@ func collect(base string) snapshot {
 			ports = strings.Trim(fmt.Sprint(e.Ports), "[]")
 		}
 		snap.envs = append(snap.envs, row{
-			name: e.Name, running: state != "stopped",
+			name: e.Name, running: state != "stopped", paused: state != "stopped" && state != "running",
 			cells: []string{e.Name, state, mem, dash(with), e.Folder},
 			detail: [][2]string{{"folder", e.Folder}, {"tools", dash(strings.Join(e.Tools, " "))},
 				{"packages", dash(strings.Join(e.Packages, " "))}, {"ports", ports},

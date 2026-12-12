@@ -68,20 +68,28 @@ func TestViewFillsTheTerminalExactly(t *testing.T) {
 
 func TestEnvFormBuildsTheCommand(t *testing.T) {
 	f := newEnvForm([]string{"foundry", "node"})
+	f.fields[0].value = ""
 	if _, wrong := f.args(f); wrong == "" {
-		t.Fatal("accepted an empty name")
+		t.Fatal("accepted an empty folder")
 	}
-	f.fields[0].value = "web"
-	f.fields[1].value = "--all"
+	f.fields[0].value = "--all"
 	if _, wrong := f.args(f); wrong == "" {
 		t.Fatal("accepted a folder that reads as a flag")
 	}
-	f.fields[1].value = "/p"
+	f.fields[0].value = "/p/My_Web"
 	f.fields[4].value = "3000"
 	got, wrong := f.args(f)
-	want := []string{"new", "web", "/p", "-m", "2048", "--with", "foundry,node", "-p", "3000"}
+	want := []string{"new", "my-web", "/p/My_Web", "-m", "2048", "--with", "foundry,node", "-p", "3000"}
 	if wrong != "" || !slices.Equal(got, want) {
-		t.Fatalf("got %v %q", got, wrong)
+		t.Fatalf("empty name: got %v %q", got, wrong)
+	}
+	f.fields[1].value = "web"
+	if got, _ := f.args(f); got[1] != "web" {
+		t.Fatalf("typed name ignored: %v", got)
+	}
+	f.fields[1].value = "Web!"
+	if _, wrong := f.args(f); wrong == "" {
+		t.Fatal("accepted a bad name")
 	}
 }
 

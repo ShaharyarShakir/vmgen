@@ -6,12 +6,14 @@ quickemu, spaces in a hub, web UI, labs, k8s, agents) is kept at the git tag `ar
 
 ```
 cd ~/projects/web && vmgen new . --with node        # environment "web" for this folder, about 2.3 s
+                                                     # (in a Git repository: for the whole repository)
 vmgen new web ~/projects/web --with node -p 3000     # the same with a name and folder given
 vmgen shell web                                      # a shell in the project folder inside
 vmgen run web -- pnpm test                           # one command; its exit code comes back
 vmgen ls | stop web | start web | rm web
 vmgen set web --with rust --apt libpq-dev -p 3000,5432   # change it later (tools apply at once)
 vmgen log web                                        # its console, when something does not start
+vmgen snap web before-upgrade | snaps web | restore web before-upgrade   # disk snapshots
 vmgen code web | vmgen zed web                       # the project inside, in VS Code or Zed
 vmgen ssh-config --install                           # "ssh web.vmgen" for anything else (scp, rsync, other editors)
 vmgen                                                # full-screen dashboard
@@ -22,6 +24,10 @@ vmgen                                                # full-screen dashboard
 - **Base disk, once.** The official Debian 13 cloud image (checksum checked), grown to 32G, with build tools,
   git, ssh and your user (same name, uid and gid as here). Built by booting it once; takes about 1.5 to 2 minutes.
   It is rebuilt only when vmgen's guest scripts change (`vmgen base --refresh` for a newer Debian).
+- **Git repositories**: `vmgen new` in a folder inside a Git repository makes the environment for the
+  repository's top folder (named after it), as the earlier vmgen did. A repository at your home folder
+  (dotfiles) does not count. `vmgen shell` and `vmgen run` start in the folder you are in when it is part of the
+  project, otherwise in the project folder.
 - **One small disk per environment** (qcow2 on top of the base). Deleting it never touches the project folder.
 - **QEMU microvm** with the cloud-hypervisor kernel, systemd inside; ssh answers about 2.2 s after start
   (the guest boots in 1.5 s; units it does not need, such as binfmt, the EFI mount and RSA host keys, are off).
@@ -34,6 +40,13 @@ vmgen                                                # full-screen dashboard
 - **Memory**: `-m` is the most the machine can use. Freed memory goes back to this computer (virtio-balloon
   free page reporting). An idle environment (no logins, no connections) powers off after `--idle` minutes
   (default 30); `vmgen shell`, `run` or an ssh connection starts it again.
+- **Giving memory back after a build**: page cache and scattered free pages stay with the machine after a
+  build. When it goes quiet (load under 0.3 for a minute after being busy), it drops its cache, packs free
+  memory and hands it back: 930 MiB went to 290 MiB about 2 minutes after a cargo build.
+- **Snapshots** are qcow2 snapshots of the environment's own disk (installed packages, home, /etc), taken
+  live. Not in them: the project folder (on this computer; use git) and the settings from `vmgen set`.
+- **Paused machines**: QEMU pauses a machine when it cannot write its disk, for example when this computer's
+  disk is full. `vmgen ls` says so; `vmgen start` (or shell, run, an editor) resumes it once 1 GB is free.
 - **Zed**: `vmgen zed` downloads Zed's remote server for the version of your `zed`/`zeditor` from Zed's GitHub
   release (sha256 checked against GitHub's digest), keeps one copy in the cache and links it into
   `~/.zed_server` inside. Needed because zed.dev does not serve every version (nixpkgs Zed 1.3.6 gets "not found").

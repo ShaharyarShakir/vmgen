@@ -41,6 +41,7 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   tools.go (mise install and `mise env --json`, rewritten to /opt/vmgen-tools), vm.go (create, start, stop,
   ssh, proxy, ssh-config), sets.go.
 - `internal/cli`: commands (`cmd_env.go`, `cmd_doctor.go`, `cmd_tools.go`, help in `cmd_help.go`).
+- Snapshots: internal/envs/snap.go, internal/cli/cmd_snap.go. Paused-machine resume: qmp.go.
 - `internal/dash`: the dashboard (Overview, Environments, Tools, Activity); it runs the vmgen binary for actions.
 - `internal/toolchain`: the shared mise store and cache folders. `internal/nixenv`: host programs on NixOS.
 
@@ -65,9 +66,18 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   server loaded language servers inside.
 - Load: three 2 GiB environments ran `cargo build --release` (tokio, serde, regex, clap) at once with the shared
   cargo cache: all passed (50-80 s), host available memory stayed above 2.3 GiB, swap grew 200 MiB, no pause.
-  Each kept about 850-900 MiB RSS after the build (guest page cache; not returned until the guest frees it).
+  Each kept about 850-900 MiB RSS after the build (since then given back when the machine goes quiet, below).
+- The freeze of 2026-12-11 (two machines at once) was a full host disk: systemd-coredump wrote a 28.9 GB core
+  of a crashed VS Code at 22:52-22:56 ("No space left on device"), QEMU paused both machines on the write
+  error, and the dump was then discarded, so the disk looked fine afterwards. `start` now resumes such machines.
+- Git root: `vmgen new .` in a repo subfolder made the environment for the repo; a second `new` from another
+  subfolder was refused; shell/run from a subfolder start there, from outside the repo at its top; interactive
+  `ssh NAME.vmgen` lands in the project folder.
+- Snapshots on a running machine: snap, snaps, restore (stops and starts it), snap-rm, bad names refused.
+- Memory give-back after a cargo build: 933 -> 290 MiB RSS about 2 min after the build, reporting order back
+  to 9. Order 4 all the time cost about 8% build time (49 s vs 53 s), so it is used only for the give-back.
 
 ## Not verified / open
-- Once two running machines stopped answering at the same moment (QEMU had paused both vCPUs; no disk-full,
-  no log message). Not reproduced since. `vmgen ls` now shows QEMU's state, so a repeat will say why.
+- Resuming after a real full disk (io-error): only a QMP "stop" pause was resumed on the host; the free-space
+  check before `cont` has not run at all.
 - aarch64.

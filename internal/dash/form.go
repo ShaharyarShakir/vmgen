@@ -1,6 +1,7 @@
 package dash
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -42,8 +43,8 @@ func newEnvForm(picked []string) *form {
 	return &form{
 		title: "New environment",
 		fields: []field{
-			{label: "Name", hint: "small letters, digits and -"},
-			{label: "Folder", hint: "project folder; the same path inside"},
+			{label: "Folder", value: startFolder(), hint: "project folder; the same path inside"},
+			{label: "Name", hint: "empty: from the folder's name"},
 			{label: "With", value: strings.Join(picked, ","), hint: strings.Join(envs.SetNames(), ", ") + ", or any mise tool"},
 			{label: "Debian packages", hint: "extra, comma separated"},
 			{label: "Ports", hint: "to reach from this computer, e.g. 3000,8545"},
@@ -53,16 +54,37 @@ func newEnvForm(picked []string) *form {
 	}
 }
 
-func envArgs(f *form) ([]string, string) {
-	name, folder := f.get("Name"), f.get("Folder")
-	if !envs.ValidName(name) {
-		return nil, "name: small letters, digits and -, starting with a letter"
+// startFolder is the folder the dashboard was opened in, as "vmgen new ." would use it,
+// unless that is the home folder or /, which vmgen refuses.
+func startFolder() string {
+	wd, err := os.Getwd()
+	if err != nil || wd == "/" || wd == homeDir() {
+		return ""
 	}
+	if h := homeDir(); h != "" && strings.HasPrefix(wd, h+"/") {
+		return "~/" + wd[len(h)+1:]
+	}
+	return wd
+}
+
+func envArgs(f *form) ([]string, string) {
+	name, folder := strings.TrimSpace(f.get("Name")), strings.TrimSpace(f.get("Folder"))
 	if folder == "" || strings.HasPrefix(folder, "-") {
 		return nil, "give a project folder"
 	}
 	if strings.HasPrefix(folder, "~/") {
 		folder = filepath.Join(homeDir(), folder[2:])
+	}
+	if !filepath.IsAbs(folder) {
+		return nil, "give the folder as a full path or ~/..."
+	}
+	if name == "" {
+		if name = envs.NameFor(envs.ProjectRoot(folder)); name == "" {
+			return nil, "cannot make a name from that folder; type one"
+		}
+	}
+	if !envs.ValidName(name) {
+		return nil, "name: small letters, digits and -, starting with a letter"
 	}
 	args := []string{"new", name, folder, "-m", f.get("RAM")}
 	for _, lf := range [][2]string{{"With", "--with"}, {"Debian packages", "--apt"}, {"Ports", "-p"}} {
