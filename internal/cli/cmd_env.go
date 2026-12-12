@@ -194,7 +194,7 @@ func cmdLs(args []string) error {
 			state = "running"
 			// QEMU pauses a machine on a disk error, for example; say so instead of "running"
 			if st := e.Status(base); st != "" && st != "running" {
-				state = st
+				state = strings.ReplaceAll(envs.Explain(st), "NAME", e.Name)
 			}
 		}
 		var ports []string

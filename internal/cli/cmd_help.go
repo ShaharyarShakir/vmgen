@@ -17,7 +17,12 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
        vmgen ls                      environments and whether they run
        vmgen shell NAME              a shell inside (starts it when stopped)
        vmgen run NAME -- COMMAND     run one command in the project folder inside
-       vmgen start | stop NAME       stop also happens by itself when idle (--idle, default 30 minutes)
+       vmgen start | stop NAME       stop also happens by itself when idle (--idle, default 30 minutes);
+                                     start also resumes a machine QEMU paused (for example on a full disk)
+       vmgen snap NAME [LABEL]       save its disk (default label: date and time); works while it runs
+       vmgen snaps NAME              its snapshots
+       vmgen restore [-y] NAME LABEL put it back to a snapshot (stops it first; the project folder is not in snapshots)
+       vmgen snap-rm NAME LABEL...   delete snapshots
        vmgen set NAME [--with ...] [--without ...] [--apt ...] [-p PORTS|none] [-m MiB] [-c CPUS] [--idle MIN] [--restart]
                                      change it later (vmgen set --help)
        vmgen log NAME [LINES]        the end of its console (boot messages), when something does not start

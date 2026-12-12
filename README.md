@@ -12,6 +12,7 @@ vmgen run web -- pnpm test                           # one command; its exit cod
 vmgen ls | stop web | start web | rm web
 vmgen set web --with rust --apt libpq-dev -p 3000,5432   # change it later (tools apply at once)
 vmgen log web                                        # its console, when something does not start
+vmgen snap web before-upgrade | snaps web | restore web before-upgrade   # disk snapshots
 vmgen code web | vmgen zed web                       # the project inside, in VS Code or Zed
 vmgen ssh-config --install                           # "ssh web.vmgen" for anything else (scp, rsync, other editors)
 vmgen                                                # full-screen dashboard
@@ -34,6 +35,13 @@ vmgen                                                # full-screen dashboard
 - **Memory**: `-m` is the most the machine can use. Freed memory goes back to this computer (virtio-balloon
   free page reporting). An idle environment (no logins, no connections) powers off after `--idle` minutes
   (default 30); `vmgen shell`, `run` or an ssh connection starts it again.
+- **Giving memory back after a build**: page cache and scattered free pages stay with the machine after a
+  build. When it goes quiet (load under 0.3 for a minute after being busy), it drops its cache, packs free
+  memory and hands it back: 930 MiB went to 290 MiB about 2 minutes after a cargo build.
+- **Snapshots** are qcow2 snapshots of the environment's own disk (installed packages, home, /etc), taken
+  live. Not in them: the project folder (on this computer; use git) and the settings from `vmgen set`.
+- **Paused machines**: QEMU pauses a machine when it cannot write its disk, for example when this computer's
+  disk is full. `vmgen ls` says so; `vmgen start` (or shell, run, an editor) resumes it once 1 GB is free.
 - **Zed**: `vmgen zed` downloads Zed's remote server for the version of your `zed`/`zeditor` from Zed's GitHub
   release (sha256 checked against GitHub's digest), keeps one copy in the cache and links it into
   `~/.zed_server` inside. Needed because zed.dev does not serve every version (nixpkgs Zed 1.3.6 gets "not found").

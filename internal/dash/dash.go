@@ -231,7 +231,7 @@ func (m *model) move(d int) {
 func (m *model) buttons() []button {
 	switch m.page {
 	case pageEnvs:
-		return []button{{"enter", "shell"}, {"c", "new"}, {"s", "start/stop"}, {"o", "VS Code"}, {"z", "Zed"}, {"l", "console log"}, {"d", "delete"}}
+		return []button{{"enter", "shell"}, {"c", "new"}, {"s", "start/stop"}, {"o", "VS Code"}, {"z", "Zed"}, {"l", "console log"}, {"p", "snapshot"}, {"d", "delete"}}
 	case pageTools:
 		return []button{{"/", "search"}, {"space", "pick"}, {"enter", "install"}, {"n", "new env with picked"}, {"x", "remove"}}
 	}
@@ -265,7 +265,7 @@ func (m *model) act(key string) tea.Cmd {
 	case "enter":
 		return m.attach(args("shell")...)
 	case "s":
-		if r.running {
+		if r.running && !r.paused {
 			return m.start(args("stop")...)
 		}
 		return m.start(args("start")...)
@@ -275,6 +275,8 @@ func (m *model) act(key string) tea.Cmd {
 		return m.start("zed", r.name)
 	case "l":
 		return m.start("log", r.name)
+	case "p":
+		return m.start("snap", r.name)
 	case "d":
 		m.confirm = &confirm{"Delete " + r.name + " and its disk? (the folder stays)", func() tea.Cmd { return m.start("rm", "-y", r.name) }}
 	}

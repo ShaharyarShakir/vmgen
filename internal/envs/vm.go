@@ -155,7 +155,7 @@ func (e *Env) shares(base string) []share {
 // Start boots the environment in the background and waits for its ssh. It does nothing when it runs.
 func Start(base string, e *Env, out io.Writer) error {
 	if e.PID(base) != 0 {
-		return nil
+		return e.resume(base, out)
 	}
 	if _, err := os.Stat(e.Folder); err != nil {
 		return fmt.Errorf("the project folder is gone: %s", e.Folder)
