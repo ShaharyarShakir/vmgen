@@ -1,5 +1,5 @@
 {
-  description = "vmgen - cloud-init VMs on quickemu, with a local web UI";
+  description = "vmgen - development environments in small Debian VMs";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -8,32 +8,27 @@
       systems = [ "x86_64-linux" "aarch64-linux" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
-      # everything the scripts call (systemctl, loginctl, journalctl and sudo are left to the host)
-      runtimeDeps = pkgs: with pkgs; [
-        bash coreutils gawk gnused gnugrep findutils util-linux iproute2 openssh rsync inotify-tools
-        cloud-utils quickemu qemu wget curl jq python3 ttyd virtiofsd awscli2 xauth mise
-      ];
+      # what vmgen runs on this computer
+      runtimeDeps = pkgs: with pkgs; [ coreutils util-linux openssh qemu virtiofsd mise ];
     in
     {
       packages = forAll (pkgs: rec {
         vmgen = pkgs.buildGoModule {
           pname = "vmgen";
-          version = "4.0";
+          version = "5.0";
           src = pkgs.lib.cleanSource ./.;
           vendorHash = null; # dependencies are vendored in ./vendor
           subPackages = [ "cmd/vmgen" ];
           nativeBuildInputs = [ pkgs.makeWrapper ];
           doCheck = false; # the tests run in checks.tests
-          # the program looks for dotfiles-vmgen next to itself, so both live in share/vmgen
           postInstall = ''
             mkdir -p $out/share/vmgen
             mv $out/bin/vmgen $out/share/vmgen/vmgen
-            cp -rL dotfiles-vmgen $out/share/vmgen/
             makeWrapper $out/share/vmgen/vmgen $out/bin/vmgen \
               --prefix PATH : ${pkgs.lib.makeBinPath (runtimeDeps pkgs)}
           '';
           meta = {
-            description = "Create and manage cloud-init VMs on quickemu";
+            description = "Development environments in small Debian VMs";
             mainProgram = "vmgen";
             platforms = systems;
           };
@@ -57,7 +52,7 @@
       checks = forAll (pkgs: {
         tests = pkgs.buildGoModule {
           pname = "vmgen-tests";
-          version = "4.0";
+          version = "5.0";
           src = pkgs.lib.cleanSource ./.;
           vendorHash = null;
           nativeBuildInputs = runtimeDeps pkgs;

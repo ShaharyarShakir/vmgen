@@ -1,11 +1,10 @@
-// Package cli is vmgen's command line. Commands that have been ported run here in Go; the rest are handed to the bash version.
+// Package cli is vmgen's command line: development environments (internal/envs) and the shared tool store.
 package cli
 
 import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 
 	"vmgen/internal/nixenv"
 	"vmgen/internal/registry"
@@ -13,69 +12,14 @@ import (
 )
 
 // Version is printed by `vmgen --version`.
-const Version = "4.0-go"
+const Version = "5.0"
 
 type command func(args []string) error
 
 // native holds all supported CLI commands.
 var native = map[string]command{
-	"config":      cmdConfig,
-	"ls":          cmdLs,
-	"list":        cmdLs,
-	"inventory":   cmdInventory,
-	"info":        cmdInfo,
-	"ssh-config":  cmdSSHConfig,
-	"stop":        cmdStop,
-	"rm":          cmdRm,
-	"delete":      cmdRm,
-	"ssh":         cmdSSH,
-	"snapshot":    cmdSnapshot,
-	"snap":        cmdSnapshot,
-	"snapshots":   cmdSnapshots,
-	"snaps":       cmdSnapshots,
-	"restore":     cmdRestore,
-	"snapshot-rm": cmdSnapshotRm,
-	"forward":     cmdForward,
-	"resize":      cmdResize,
-	"_meta":       cmdMetaSet,
-	"clone":       cmdClone,
-	"create":      cmdCreate,
-	"start":       cmdStart,
-	"share":       cmdShare,
-	"setup":       cmdSetup,
-	"doctor":      cmdDoctor,
-	"serve":       cmdServe,
-	"images":      cmdImages,
-	"releases":    cmdReleases,
-	"eject":       cmdEject,
-	"push":        cmdPush,
-	"pull":        cmdPull,
-	"provision":   cmdProvision,
-	"dotfiles":    cmdDotfiles,
-	"console":     cmdConsole,
-	"space":       cmdSpace,
-	"kernel":      cmdKernel,
-	"hub":         cmdHub,
-	"machine":     cmdMachine,
-	"box":         cmdBox,
-	"container":   cmdContainer,
-	"containers":  cmdContainers,
-	"k8s":         cmdK8s,
-	"lab":         cmdLab,
-	"k9s":         cmdK9s,
-	"k89":         cmdK9s,
-	"_switch":     cmdSwitch,
-	"mvm":         cmdMVM,
-	"floci":       cmdFloci,
-	"termix":      cmdTermix,
-	"menu":        cmdMenu,
-	"tools":       cmdTools,
-	"prune":       cmdPrune,
-	"zed":         cmdIDEZed,
-	"vscode":      cmdIDEVSCode,
-	"code":        cmdIDEVSCode,
-	"app":         cmdApp,
-	"desktop":     cmdApp,
+	"tools":  cmdTools,
+	"doctor": cmdDoctor,
 }
 
 // register adds ported commands from a module's init(): register(cmdFoo, "foo", "f").
@@ -108,16 +52,10 @@ func Main(args []string) int {
 		if fn, ok := native[args[0]]; ok {
 			return finish(fn(args[1:]))
 		}
-		if strings.HasPrefix(args[0], "-") {
-			return finish(cmdCreate(args))
-		}
 	} else {
 		nixenv.Ensure()
-		if ui.IsTerminal() {
-			if len(registry.Names(registry.Base())) > 0 {
-				return finish(cmdMenu([]string{}))
-			}
-			return finish(cmdCreate([]string{}))
+		if ui.IsTerminal() && os.Getenv("VMGEN_PLAIN") == "" && os.Getenv("TERM") != "dumb" {
+			return finish(native["ui"](nil))
 		}
 		return finish(cmdHelp([]string{}))
 	}

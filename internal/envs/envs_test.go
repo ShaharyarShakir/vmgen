@@ -1,0 +1,198 @@
+package envs
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// These tests check text and arguments only. They do not boot a machine, run mise or reach Debian's
+// mirrors; `vmgen doctor` does that on a real host.
+
+func TestExpandSetsAndSpecs(t *testing.T) {
+	tools, pkgs, err := expand([]string{"node,c", "zig@0.13", "node", "github:owner/repo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"node@22", "pnpm@latest", "zig@0.13", "github:owner/repo@latest"}
+	if !slices.Equal(tools, want) {
+		t.Fatalf("tools %v", tools)
+	}
+	if !slices.Contains(pkgs, "clang") {
+		t.Fatalf("pkgs %v", pkgs)
+	}
+	for _, bad := range []string{"-rf", "a;b", "$(x)"} {
+		if _, _, err := expand([]string{bad}); err == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+}
+
+func TestToolConfigQuotesNames(t *testing.T) {
+	got := renderToolConfig([]string{"node@22", "github:anza-xyz/agave@latest"})
+	for _, w := range []string{`"node" = "22"`, `"github:anza-xyz/agave" = "latest"`} {
+		if !strings.Contains(got, w) {
+			t.Fatalf("missing %s in\n%s", w, got)
+		}
+	}
+}
+
+func TestGuestVarsRewriteTheStore(t *testing.T) {
+	store := t.TempDir()
+	vars := map[string]string{
+		"PATH":             store + "/installs/node/22.1.0/bin:/usr/bin:" + store + "/cargo/bin",
+		"GOROOT":           store + "/installs/go/1.25",
+		"RUSTUP_TOOLCHAIN": "1.90.0",
+		"MISE_SHELL":       "bash",
+		"HOME":             "/home/x",
+	}
+	got := guestVars(store, vars)
+	if got["PATH"] != ToolsMount+"/installs/node/22.1.0/bin:"+ToolsMount+"/cargo/bin" {
+		t.Fatalf("PATH %q", got["PATH"])
+	}
+	if got["GOROOT"] != ToolsMount+"/installs/go/1.25" || got["RUSTUP_TOOLCHAIN"] != "1.90.0" {
+		t.Fatalf("got %v", got)
+	}
+	if _, ok := got["HOME"]; ok {
+		t.Fatal("kept a variable that does not point into the store")
+	}
+	if _, ok := got["MISE_SHELL"]; ok {
+		t.Fatal("kept a mise variable")
+	}
+}
+
+func TestGuestFilesPutCachesLast(t *testing.T) {
+	env, prof, err := guestFiles(map[string]string{"PATH": ToolsMount + "/x/bin", "CARGO_HOME": ToolsMount + "/cargo",
+		"RUSTUP_HOME": ToolsMount + "/rustup"}, "/home/me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(env, `CARGO_HOME="/var/cache/vmgen/cargo"`) {
+		t.Fatalf("cargo home must be the writable cache:\n%s", env)
+	}
+	if !strings.Contains(prof, `export PATH="/var/cache/vmgen/cargo/bin:/var/cache/vmgen/pnpm:`+ToolsMount+`/x/bin:/usr/local/sbin`) {
+		t.Fatalf("profile:\n%s", prof)
+	}
+	if !strings.Contains(env, `RUSTUP_HOME="/home/me/.rustup"`) || !strings.Contains(prof, "ln -s") {
+		t.Fatalf("rustup must get a writable home linking the store:\n%s", prof)
+	}
+	if _, _, err := guestFiles(map[string]string{"X": "a$(b)"}, "/home/me"); err == nil {
+		t.Fatal("accepted a value with $")
+	}
+}
+
+func TestOptionsCheck(t *testing.T) {
+	ok := Options{Name: "web", Memory: 2048, CPUs: 2, Idle: 30, Ports: []int{3000}, Packages: []string{"libpq-dev"}}
+	if err := ok.check(); err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range []Options{
+		{Name: "Web", Memory: 2048, CPUs: 2},
+		{Name: "-x", Memory: 2048, CPUs: 2},
+		{Name: "web", Memory: 100, CPUs: 2},
+		{Name: "web", Memory: 2048, CPUs: 2, Ports: []int{22}},
+		{Name: "web", Memory: 2048, CPUs: 2, Packages: []string{"-y"}},
+		{Name: "web", Memory: 2048, CPUs: 2, Packages: []string{"a;b"}},
+	} {
+		if err := o.check(); err == nil {
+			t.Fatalf("accepted %+v", o)
+		}
+	}
+}
+
+func TestProjectFolderRefusesHomeAndOddPaths(t *testing.T) {
+	home, _ := os.UserHomeDir()
+	for _, f := range []string{"/", home, "/no/such/folder"} {
+		if _, err := projectFolder(f); err == nil {
+			t.Fatalf("accepted %s", f)
+		}
+	}
+	odd := filepath.Join(t.TempDir(), "a$b")
+	if err := os.Mkdir(odd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := projectFolder(odd); err == nil {
+		t.Fatal("accepted a path with $")
+	}
+	if _, err := projectFolder(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestQemuArgs(t *testing.T) {
+	base := t.TempDir()
+	e := &Env{Name: "web", Folder: "/p", Memory: 1024, CPUs: 2, Ports: []int{3000}}
+	args := strings.Join(e.qemuArgs(base, "/k", "/run/x", 40022), " ")
+	for _, w := range []string{
+		"hostfwd=tcp:127.0.0.1:40022-:22", "hostfwd=tcp:127.0.0.1:3000-:3000", "free-page-reporting=on",
+		"tag=vmgen", "tag=tools", "tag=cache", "tag=project", "memory-backend-memfd,id=mem,share=on,size=1024M",
+		"root=/dev/vda1", "systemd.firstboot=off",
+	} {
+		if !strings.Contains(args, w) {
+			t.Fatalf("missing %s in %s", w, args)
+		}
+	}
+	if strings.Contains(args, "0.0.0.0") {
+		t.Fatal("a port is open beyond 127.0.0.1")
+	}
+}
+
+func TestBaseKeyFollowsUserAndImage(t *testing.T) {
+	u := guestUser{"me", 1000, 100}
+	a := baseKey("img1", u)
+	if a == baseKey("img2", u) || a == baseKey("img1", guestUser{"me", 1001, 100}) || a != baseKey("img1", u) {
+		t.Fatal("base key does not follow its inputs")
+	}
+}
+
+func TestScriptsUseEnvBash(t *testing.T) {
+	for _, s := range []string{bootScript, packagesScript, idleScript} {
+		if !strings.HasPrefix(s, "#!/usr/bin/env bash\n") {
+			t.Fatalf("script starts with %q", strings.SplitN(s, "\n", 2)[0])
+		}
+	}
+}
+
+func TestListAndLoad(t *testing.T) {
+	base := t.TempDir()
+	e := &Env{Name: "web", Folder: "/p", Memory: 1024, CPUs: 1}
+	if err := os.MkdirAll(e.dir(base), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.save(base); err != nil {
+		t.Fatal(err)
+	}
+	if l := List(base); len(l) != 1 || l[0].Name != "web" {
+		t.Fatalf("list %v", l)
+	}
+	if _, err := Load(base, "../x"); err == nil {
+		t.Fatal("loaded a path")
+	}
+	if e.PID(base) != 0 {
+		t.Fatal("a stopped environment has a pid")
+	}
+}
+
+func TestChangeAddsReplacesAndRemoves(t *testing.T) {
+	e := &Env{Name: "web", Sets: []string{"node"}, Tools: []string{"node@22", "pnpm@latest"}, Memory: 2048, CPUs: 2}
+	mem := 4096
+	c := Change{With: []string{"node@24,rust"}, Apt: []string{"jq"}, Memory: &mem}
+	if err := c.apply(e); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(e.Tools, []string{"pnpm@latest", "node@24", "rust@stable"}) || e.Memory != 4096 || !slices.Equal(e.Packages, []string{"jq"}) {
+		t.Fatalf("got %+v", e)
+	}
+	if err := (Change{Without: []string{"rust"}}).apply(e); err != nil || slices.Contains(e.Tools, "rust@stable") {
+		t.Fatalf("without rust: %v %v", err, e.Tools)
+	}
+	if err := (Change{Without: []string{"zig"}}).apply(e); err == nil {
+		t.Fatal("removing a tool it does not have should say so")
+	}
+	bad := 100
+	if err := (Change{Memory: &bad}).apply(e); err == nil {
+		t.Fatal("accepted 100 MiB")
+	}
+}

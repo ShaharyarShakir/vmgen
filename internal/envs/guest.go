@@ -1,0 +1,125 @@
+package envs
+
+// Scripts and units that go into the base disk. Every machine boots Debian's own systemd; vmgen-boot
+// applies the environment's settings from the "vmgen" share before ssh starts.
+
+// basePackages are installed once into the base disk.
+const basePackages = "build-essential pkg-config libssl-dev libudev-dev git curl ca-certificates sudo xz-utils unzip bzip2 openssh-server less procps file nano"
+
+// setupScript runs once, from PID 1's shell, inside the official Debian image while the base is built.
+// Its arguments are USER, UID and GID, already checked on this computer.
+const setupScript = `set -euo pipefail
+U=$1 UID_=$2 GID_=$3
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root DEBIAN_FRONTEND=noninteractive
+mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev 2>/dev/null || true
+mkdir -p /dev/pts; mount -t devpts devpts /dev/pts; mount -t tmpfs tmpfs /tmp; mount -t tmpfs tmpfs /run
+echo "vmgen: growing the root filesystem"
+resize2fs /dev/vda1 >/dev/null 2>&1
+ip link set lo up; ip link set eth0 up; ip addr add 10.0.2.15/24 dev eth0; ip route add default via 10.0.2.2
+rm -f /etc/resolv.conf; echo "nameserver 10.0.2.3" > /etc/resolv.conf
+echo "vmgen: installing the base packages"
+apt-get update -q
+apt-get install -y -q --no-install-recommends ` + basePackages + `
+echo "vmgen: adding user $U"
+getent group "$GID_" >/dev/null || groupadd -g "$GID_" "$U"
+useradd -m -u "$UID_" -g "$GID_" -s /bin/bash "$U"
+echo "$U ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/90-vmgen; chmod 440 /etc/sudoers.d/90-vmgen
+install -m 755 /mnt/setup/vmgen-boot /mnt/setup/vmgen-idle /mnt/setup/vmgen-packages /usr/local/sbin/
+install -m 644 /mnt/setup/vmgen-boot.service /mnt/setup/vmgen-idle.service /etc/systemd/system/
+mkdir -p /mnt/vmgen /opt/vmgen-tools /var/cache/vmgen /var/lib/vmgen
+cat >> /etc/fstab <<'FSTAB'
+vmgen /mnt/vmgen virtiofs ro,nofail 0 0
+tools /opt/vmgen-tools virtiofs ro,nofail 0 0
+cache /var/cache/vmgen virtiofs rw,nofail 0 0
+FSTAB
+printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\nPrintMotd no\nPrintLastLog no\n' > /etc/ssh/sshd_config.d/vmgen.conf
+: > /etc/motd; rm -f /etc/update-motd.d/*
+rm -f /etc/ssh/ssh_host_*
+systemctl enable vmgen-boot.service vmgen-idle.service ssh.service
+systemctl mask systemd-firstboot.service apt-daily.timer apt-daily-upgrade.timer man-db.timer e2scrub_all.timer getty@tty1.service
+: > /etc/machine-id
+apt-get clean; rm -rf /var/lib/apt/lists/*
+sync
+echo "vmgen: base ready"
+`
+
+// bootScript applies the environment's settings. /mnt/vmgen holds env.conf, authorized_keys,
+// environment, profile.sh and packages, written by vmgen on this computer.
+const bootScript = `#!/usr/bin/env bash
+set -u
+C=/mnt/vmgen
+mountpoint -q $C || mount $C
+. $C/env.conf
+hostname "$NAME"; echo "$NAME" > /etc/hostname
+grep -q " $NAME\$" /etc/hosts || echo "127.0.1.1 $NAME" >> /etc/hosts
+rm -f /etc/resolv.conf; echo "nameserver 10.0.2.3" > /etc/resolv.conf
+ssh-keygen -A >/dev/null
+H=$(getent passwd "$VMUSER" | cut -d: -f6)
+install -d -m 700 -o "$VMUSER" "$H/.ssh"
+install -m 600 -o "$VMUSER" $C/authorized_keys "$H/.ssh/authorized_keys"
+install -m 644 $C/environment /etc/environment
+install -m 644 $C/profile.sh /etc/profile.d/vmgen.sh
+case $PROJECT in
+  "$H"/*) runuser -u "$VMUSER" -- mkdir -p "$PROJECT" ;;
+  *) mkdir -p "$PROJECT" ;;
+esac
+mountpoint -q "$PROJECT" || mount -t virtiofs project "$PROJECT"
+ln -sfn "$PROJECT" /workspace
+if mountpoint -q /var/cache/vmgen; then
+  install -d -m 777 /var/cache/vmgen/apt /var/cache/vmgen/npm /var/cache/vmgen/cargo
+  # files in the shared cache belong to you on this computer, so apt cannot hand them to _apt or root
+  printf 'Dir::Cache::archives "/var/cache/vmgen/apt";\nAPT::Sandbox::User "root";\n' > /etc/apt/apt.conf.d/90vmgen
+fi
+echo "$IDLE" > /run/vmgen-idle
+`
+
+// packagesScript installs the environment's extra Debian packages when the list changed.
+const packagesScript = `#!/usr/bin/env bash
+set -euo pipefail
+want=$(cat /mnt/vmgen/packages 2>/dev/null || true)
+have=$(cat /var/lib/vmgen/packages 2>/dev/null || true)
+[ -n "$want" ] && [ "$want" != "$have" ] || exit 0
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -q
+apt-get install -y -q --no-install-recommends $want 2>&1 | grep -v '^W: chown to root:root'
+echo "$want" > /var/lib/vmgen/packages
+`
+
+// idleScript powers the machine off after the set minutes without logins or open connections.
+const idleScript = `#!/usr/bin/env bash
+idle=0
+while sleep 30; do
+  limit=$(cat /run/vmgen-idle 2>/dev/null || echo 0)
+  [ "$limit" -gt 0 ] 2>/dev/null || { idle=0; continue; }
+  if [ -z "$(who)" ] && [ "$(ss -Htn state established | grep -vc ' 127\.0\.0\.1:')" -eq 0 ]; then
+    idle=$((idle + 30))
+  else
+    idle=0
+  fi
+  if [ "$idle" -ge $((limit * 60)) ]; then
+    echo "vmgen: idle for $limit minutes, stopping"
+    systemctl poweroff
+  fi
+done
+`
+
+const bootUnit = `[Unit]
+Description=vmgen environment settings
+After=local-fs.target
+Before=ssh.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vmgen-boot
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target
+`
+
+const idleUnit = `[Unit]
+Description=vmgen idle stop
+After=vmgen-boot.service
+[Service]
+ExecStart=/usr/local/sbin/vmgen-idle
+[Install]
+WantedBy=multi-user.target
+`

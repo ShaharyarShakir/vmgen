@@ -21,7 +21,6 @@ install: build   ## install the native Go vmgen
 	install -d $(PREFIX)/share/vmgen $(PREFIX)/bin
 	rm -rf $(PREFIX)/share/vmgen/vmgen $(PREFIX)/share/vmgen/dotfiles-vmgen $(PREFIX)/share/vmgen/archive
 	install -m 755 bin/vmgen $(PREFIX)/share/vmgen/vmgen
-	cp -rL dotfiles-vmgen $(PREFIX)/share/vmgen/
 	ln -sf $(PREFIX)/share/vmgen/vmgen $(PREFIX)/bin/vmgen
 	rm -f $(PREFIX)/bin/vmgen-go
 

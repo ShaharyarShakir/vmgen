@@ -1,0 +1,422 @@
+package envs
+
+import (
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"vmgen/internal/sh"
+	"vmgen/internal/toolchain"
+)
+
+// Create makes an environment: the base disk (once), its tools in the shared store, its own disk, and its
+// settings. It boots it once to install extra Debian packages, then leaves it running.
+func Create(base string, o Options, out io.Writer) (*Env, error) {
+	if err := o.check(); err != nil {
+		return nil, err
+	}
+	folder, err := projectFolder(o.Folder)
+	if err != nil {
+		return nil, err
+	}
+	tools, pkgs, err := expand(o.Sets)
+	if err != nil {
+		return nil, err
+	}
+	pkgs = append(pkgs, o.Packages...)
+	e := &Env{Name: o.Name, Folder: folder, Sets: o.Sets, Tools: tools, Packages: pkgs, Ports: o.Ports,
+		Memory: o.Memory, CPUs: o.CPUs, Idle: o.Idle, Created: time.Now().UTC().Truncate(time.Second)}
+	if _, err := os.Stat(e.dir(base)); err == nil {
+		return nil, fmt.Errorf("environment %q already exists", e.Name)
+	}
+	if e.Base, err = EnsureBase(base, out); err != nil {
+		return nil, err
+	}
+	vars, err := installTools(base, e.Name, e.Tools, out)
+	if err != nil {
+		os.Remove(toolConfig(base, e.Name))
+		return nil, err
+	}
+	if err := os.MkdirAll(e.dir(base), 0o700); err != nil {
+		return nil, err
+	}
+	fail := func(err error) (*Env, error) {
+		os.RemoveAll(e.dir(base))
+		os.Remove(toolConfig(base, e.Name))
+		return nil, err
+	}
+	if err := e.writeGuest(base, vars); err != nil {
+		return fail(err)
+	}
+	if b, err := exec.Command("qemu-img", "create", "-q", "-f", "qcow2", "-F", "raw",
+		"-b", baseDisk(base, e.Base), e.Disk(base)).CombinedOutput(); err != nil {
+		return fail(fmt.Errorf("qemu-img: %v: %s", err, b))
+	}
+	if err := e.save(base); err != nil {
+		return fail(err)
+	}
+	if err := Start(base, e, out); err != nil {
+		return e, err
+	}
+	if len(e.Packages) > 0 {
+		fmt.Fprintf(out, "installing %s\n", strings.Join(e.Packages, " "))
+		c := e.SSH(base, false, "sudo /usr/local/sbin/vmgen-packages")
+		c.Stdout, c.Stderr = out, out
+		if err := c.Run(); err != nil {
+			return e, fmt.Errorf("installing packages failed: %w", err)
+		}
+	}
+	return e, nil
+}
+
+// writeGuest writes the files the machine reads at boot (the read-only "vmgen" share).
+func (e *Env) writeGuest(base string, vars map[string]string) error {
+	u, err := currentUser()
+	if err != nil {
+		return err
+	}
+	pub, err := sshKey(base)
+	if err != nil {
+		return err
+	}
+	environment, profile, err := guestFiles(vars, "/home/"+u.Name)
+	if err != nil {
+		return err
+	}
+	profile += "cd " + sh.Quote(e.Folder) + " 2>/dev/null || true\n"
+	conf := fmt.Sprintf("NAME=%s\nVMUSER=%s\nPROJECT=%s\nIDLE=%d\n", e.Name, u.Name, sh.Quote(e.Folder), e.Idle)
+	d := e.guestDir(base)
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		return err
+	}
+	for n, c := range map[string]string{
+		"env.conf": conf, "authorized_keys": pub, "environment": environment, "profile.sh": profile,
+		"packages": strings.Join(e.Packages, " ") + "\n",
+	} {
+		if err := os.WriteFile(filepath.Join(d, n), []byte(c), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func keyPath(base string) string { return filepath.Join(Dir(base), ".ssh", "id_ed25519") }
+
+// sshKey returns vmgen's own public key for the machines, making it the first time.
+func sshKey(base string) (string, error) {
+	k := keyPath(base)
+	if !isFile(k) {
+		if err := os.MkdirAll(filepath.Dir(k), 0o700); err != nil {
+			return "", err
+		}
+		if b, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "vmgen", "-f", k).CombinedOutput(); err != nil {
+			return "", fmt.Errorf("ssh-keygen: %v: %s", err, b)
+		}
+	}
+	b, err := os.ReadFile(k + ".pub")
+	return string(b), err
+}
+
+func freePort() (int, error) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port, nil
+}
+
+type share struct {
+	tag, dir string
+	readonly bool
+}
+
+func (e *Env) shares(base string) []share {
+	return []share{
+		{"vmgen", e.guestDir(base), true},
+		{"tools", toolchain.ToolsDir(base), true},
+		{"cache", toolchain.CacheDir(base), false},
+		{"project", e.Folder, false},
+	}
+}
+
+// Start boots the environment in the background and waits for its ssh. It does nothing when it runs.
+func Start(base string, e *Env, out io.Writer) error {
+	if e.PID(base) != 0 {
+		return nil
+	}
+	if _, err := os.Stat(e.Folder); err != nil {
+		return fmt.Errorf("the project folder is gone: %s", e.Folder)
+	}
+	kp, err := Kernel(base, out)
+	if err != nil {
+		return err
+	}
+	if !isFile(baseDisk(base, e.Base)) {
+		return fmt.Errorf("its base disk %s is missing; make the environment again", e.Base)
+	}
+	_ = toolchain.EnsureCaches(base)
+	if msg := memoryWarning(base, e); msg != "" {
+		fmt.Fprintln(out, msg)
+	}
+	start := time.Now()
+	run := e.runDir()
+	os.RemoveAll(run)
+	if err := os.MkdirAll(run, 0o700); err != nil {
+		return err
+	}
+	logf, err := os.OpenFile(filepath.Join(e.dir(base), "qemu.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	defer logf.Close()
+	// each virtiofsd serves one folder and exits when the machine is off
+	for _, s := range e.shares(base) {
+		sock := filepath.Join(run, s.tag+".sock")
+		args := []string{"--socket-path=" + sock, "--shared-dir=" + s.dir, "--sandbox", "none", "--cache", "auto"}
+		if s.readonly {
+			args = append(args, "--readonly")
+		}
+		v := exec.Command("virtiofsd", args...)
+		v.Stdout, v.Stderr = logf, logf
+		v.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		if err := v.Start(); err != nil {
+			return fmt.Errorf("virtiofsd: %w", err)
+		}
+		go func() { _ = v.Wait() }()
+		if !waitFile(sock, 5*time.Second) {
+			return fmt.Errorf("virtiofsd for %s did not start; see %s", s.dir, logf.Name())
+		}
+	}
+	port, err := freePort()
+	if err != nil {
+		return err
+	}
+	q := exec.Command("qemu-system-x86_64", e.qemuArgs(base, kp, run, port)...)
+	q.Stdout, q.Stderr = logf, logf
+	q.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := q.Start(); err != nil {
+		return fmt.Errorf("qemu: %w", err)
+	}
+	exited := make(chan struct{})
+	go func() { _ = q.Wait(); close(exited) }()
+	_ = os.WriteFile(filepath.Join(e.dir(base), "pid"), []byte(strconv.Itoa(q.Process.Pid)), 0o600)
+	_ = os.WriteFile(filepath.Join(e.dir(base), "port"), []byte(strconv.Itoa(port)), 0o600)
+	if err := waitSSH(port, 60*time.Second, exited); err != nil {
+		_ = q.Process.Kill()
+		return fmt.Errorf("%s did not come up: %v (see %s and %s)", e.Name, err, e.ConsoleLog(base), logf.Name())
+	}
+	fmt.Fprintf(out, "%s is up (%s)\n", e.Name, time.Since(start).Round(10*time.Millisecond))
+	return nil
+}
+
+func (e *Env) qemuArgs(base, kernelPath, run string, port int) []string {
+	cmdline := "console=ttyS0 root=/dev/vda1 rw quiet loglevel=3 reboot=t panic=-1 systemd.firstboot=off " +
+		"systemd.show_status=false"
+	args := machineArgs(kernelPath, e.Memory, e.CPUs, cmdline)
+	netdev := fmt.Sprintf("user,id=n,hostname=%s,hostfwd=tcp:127.0.0.1:%d-:22", e.Name, port)
+	for _, p := range e.Ports {
+		netdev += fmt.Sprintf(",hostfwd=tcp:127.0.0.1:%d-:%d", p, p)
+	}
+	args = append(args,
+		"-chardev", "file,id=con,path="+qemuPath(e.ConsoleLog(base)), "-serial", "chardev:con",
+		"-drive", "id=root,if=none,format=qcow2,discard=unmap,file="+qemuPath(e.Disk(base)),
+		"-device", "virtio-blk-pci,drive=root",
+		"-netdev", netdev, "-device", "virtio-net-pci,netdev=n",
+		// memory the machine frees goes back to this computer within seconds
+		"-device", "virtio-balloon-pci,free-page-reporting=on",
+		"-qmp", "unix:"+qemuPath(filepath.Join(run, "qmp.sock"))+",server=on,wait=off",
+	)
+	for i, s := range e.shares(base) {
+		id := "fs" + strconv.Itoa(i)
+		args = append(args, "-chardev", "socket,id="+id+",path="+qemuPath(filepath.Join(run, s.tag+".sock")),
+			"-device", "vhost-user-fs-pci,chardev="+id+",tag="+s.tag)
+	}
+	return args
+}
+
+// waitSSH waits until sshd answers with its banner.
+func waitSSH(port int, d time.Duration, exited <-chan struct{}) error {
+	addr := "127.0.0.1:" + strconv.Itoa(port)
+	for end := time.Now().Add(d); time.Now().Before(end); {
+		select {
+		case <-exited:
+			return fmt.Errorf("the machine stopped")
+		default:
+		}
+		c, err := net.DialTimeout("tcp", addr, time.Second)
+		if err == nil {
+			_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
+			b := make([]byte, 4)
+			n, _ := io.ReadFull(c, b)
+			c.Close()
+			if n == 4 && string(b) == "SSH-" {
+				return nil
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return fmt.Errorf("no ssh after %s", d)
+}
+
+// SSH returns an ssh command into a running environment. With tty, it asks for a terminal.
+// remote is run by the user's login shell there; callers quote what they put in it.
+func (e *Env) SSH(base string, tty bool, remote string) *exec.Cmd {
+	args := e.sshOptions(base)
+	if tty {
+		args = append(args, "-t")
+	} else {
+		args = append(args, "-T")
+	}
+	args = append(args, "-p", strconv.Itoa(e.SSHPort(base)), "127.0.0.1")
+	if remote != "" {
+		args = append(args, "--", remote)
+	}
+	c := exec.Command("ssh", args...)
+	c.Stdin = os.Stdin
+	return c
+}
+
+func (e *Env) sshOptions(base string) []string {
+	u, _ := currentUser()
+	return []string{"-F", "none", "-i", keyPath(base), "-l", u.Name,
+		"-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=accept-new",
+		"-o", "UserKnownHostsFile=" + filepath.Join(e.dir(base), "known_hosts"),
+		"-o", "HostKeyAlias=" + e.Name + ".vmgen", "-o", "LogLevel=ERROR",
+		"-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4",
+		"-o", "ControlMaster=auto", "-o", "ControlPath=" + filepath.Join(e.runDir(), "ssh"), "-o", "ControlPersist=30"}
+}
+
+// Stop powers the machine off: the power button first (through QEMU, so it works even when ssh does not),
+// then a kill when it is not off within 15 seconds.
+func Stop(base string, e *Env) error {
+	pid := e.PID(base)
+	if pid == 0 {
+		return nil
+	}
+	if _, err := qmp(e.qmpSock(), "system_powerdown", nil); err != nil {
+		// machines started before the control socket existed
+		c := e.SSH(base, false, "sudo systemctl poweroff")
+		c.Stdin = nil
+		_ = c.Start()
+		go func() { _ = c.Wait() }()
+		time.AfterFunc(10*time.Second, func() { _ = c.Process.Kill() })
+	}
+	for i := 0; i < 150 && e.PID(base) != 0; i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
+	if e.PID(base) != 0 {
+		_ = syscall.Kill(pid, syscall.SIGTERM)
+		for i := 0; i < 30 && e.PID(base) != 0; i++ {
+			time.Sleep(100 * time.Millisecond)
+		}
+		if e.PID(base) != 0 {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+	}
+	os.RemoveAll(e.runDir())
+	os.Remove(filepath.Join(e.dir(base), "pid"))
+	return nil
+}
+
+// Remove deletes an environment (stopping it first) and base disks nothing uses. The project folder stays.
+func Remove(base string, e *Env) error {
+	if err := Stop(base, e); err != nil {
+		return err
+	}
+	if err := os.RemoveAll(e.dir(base)); err != nil {
+		return err
+	}
+	os.Remove(toolConfig(base, e.Name))
+	u, _ := currentUser()
+	if _, sum, err := latestImage(base); err == nil {
+		RemoveUnusedBases(base, baseKey(sum, u))
+	}
+	return nil
+}
+
+// latestImage is the newest Debian image already downloaded.
+func latestImage(base string) (string, string, error) {
+	m, _ := filepath.Glob(filepath.Join(cacheDir(base, "images"), "debian-13-*.qcow2"))
+	var best string
+	var bt time.Time
+	for _, p := range m {
+		if st, err := os.Stat(p); err == nil && st.ModTime().After(bt) {
+			best, bt = p, st.ModTime()
+		}
+	}
+	if best == "" {
+		return "", "", fmt.Errorf("no image")
+	}
+	return best, strings.TrimSuffix(strings.TrimPrefix(filepath.Base(best), "debian-13-"), ".qcow2"), nil
+}
+
+// Proxy starts the environment if needed and connects stdin/stdout to its ssh, for ssh's ProxyCommand.
+func Proxy(base string, e *Env) error {
+	if err := Start(base, e, os.Stderr); err != nil {
+		return err
+	}
+	c, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(e.SSHPort(base)))
+	if err != nil {
+		return err
+	}
+	go func() { _, _ = io.Copy(c, os.Stdin); c.(*net.TCPConn).CloseWrite() }()
+	_, err = io.Copy(os.Stdout, c)
+	return err
+}
+
+// SSHConfig is an ssh config block per environment; editors use it to connect (host NAME.vmgen).
+func SSHConfig(base, vmgen string) string {
+	u, _ := currentUser()
+	var b strings.Builder
+	b.WriteString("# written by vmgen; include it from ~/.ssh/config\n")
+	for _, e := range List(base) {
+		fmt.Fprintf(&b, "\nHost %s.vmgen\n  User %s\n  IdentityFile %s\n  IdentitiesOnly yes\n", e.Name, u.Name, keyPath(base))
+		fmt.Fprintf(&b, "  ProxyCommand %s _proxy %s\n", vmgen, e.Name)
+		fmt.Fprintf(&b, "  UserKnownHostsFile %s\n  HostKeyAlias %s.vmgen\n  StrictHostKeyChecking accept-new\n",
+			filepath.Join(e.dir(base), "known_hosts"), e.Name)
+	}
+	return b.String()
+}
+
+// memoryWarning says when the running machines could together ask for more memory than this computer has.
+// Idle machines use little (about 300 MiB each), so this is only a warning: it matters when several build at once.
+func memoryWarning(base string, e *Env) string {
+	total := hostMemMiB()
+	if total == 0 {
+		return ""
+	}
+	sum, n := e.Memory, 1
+	for _, o := range List(base) {
+		if o.Name != e.Name && o.PID(base) != 0 {
+			sum += o.Memory
+			n++
+		}
+	}
+	if sum <= total*3/4 {
+		return ""
+	}
+	return fmt.Sprintf("note: %d running environments may use up to %d MiB together; this computer has %d MiB. "+
+		"If they all build at once, stop one or lower -m (vmgen set NAME -m 1024).", n, sum, total)
+}
+
+func hostMemMiB() int {
+	b, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return 0
+	}
+	var kb int
+	for _, l := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(l, "MemTotal:") {
+			fmt.Sscan(strings.TrimPrefix(l, "MemTotal:"), &kb)
+		}
+	}
+	return kb / 1024
+}

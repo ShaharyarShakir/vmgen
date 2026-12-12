@@ -187,6 +187,8 @@ func MiseCmd(base string, args ...string) (*exec.Cmd, error) {
 		"MISE_YES=1",
 		"MISE_EXPERIMENTAL=1",
 		"MISE_NODE_COMPILE=false",
+		// prebuilt Python (python-build-standalone); compiling needs build headers on this computer
+		"MISE_PYTHON_COMPILE=false",
 	)
 	return cmd, nil
 }
@@ -208,24 +210,6 @@ var CacheEnv = []struct{ Key, Dir, Path string }{
 	{"CRUX_CACHE_DIR", "crux/cache", CacheMount + "/crux/cache"},
 	{"CRUX_REGISTRIES_DIR", "crux/registries", CacheMount + "/crux/registries"},
 	{"PLATFORMIO_CORE_DIR", "platformio", CacheMount + "/platformio"},
-}
-
-// CacheExports returns one `export KEY="PATH"` line per cache variable, each starting with indent.
-func CacheExports(indent string) string {
-	var b strings.Builder
-	for _, e := range CacheEnv {
-		fmt.Fprintf(&b, "%sexport %s=%q\n", indent, e.Key, e.Path)
-	}
-	return b.String()
-}
-
-// CacheUnitLines returns the same variables as systemd `Environment=` lines.
-func CacheUnitLines() string {
-	var b strings.Builder
-	for _, e := range CacheEnv {
-		fmt.Fprintf(&b, "Environment=%s=%s\n", e.Key, e.Path)
-	}
-	return b.String()
 }
 
 // EnsureCaches creates the package cache directories for Node, Cargo, Go, uv, and Zig.
@@ -650,19 +634,5 @@ func Upgrade(base string, stdout, stderr io.Writer) error {
 		_ = reshimCmd.Run()
 	}
 	fixShims(base)
-	return nil
-}
-
-// Prune cleans up old unused versions from $BASE/.tools.
-func Prune(base string, stdout, stderr io.Writer) error {
-	cmd, err := MiseCmd(base, "prune")
-	if err != nil {
-		return err
-	}
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("mise prune: %w", err)
-	}
 	return nil
 }
