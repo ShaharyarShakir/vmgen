@@ -117,7 +117,13 @@ while sleep 30; do
   fi
   limit=$(cat /run/vmgen-idle 2>/dev/null || echo 0)
   [ "$limit" -gt 0 ] 2>/dev/null || { idle=0; continue; }
-  if [ -z "$(who)" ] && [ "$(ss -Htn state established | grep -vc ' 127\.0\.0\.1:')" -eq 0 ]; then
+  # in use: a terminal login (Debian also lists ssh without a terminal, the helper too), a connection from outside (not vmgen's own helper), a forwarded port someone here is
+  # connected to (ssh's end of it is on localhost), or an open window
+  helper=$(cat /tmp/vmgen-helper 2>/dev/null)
+  outside=$(ss -Htn state established | grep -v ' 127\.0\.0\.1:' | grep -Evc "10\.0\.2\.2]?:${helper:-none}\b")
+  forwarded=$(ss -Htnp state established | grep sshd | grep -Ec ' (127\.0\.0\.1|\[::1\]|\[::ffff:127\.0\.0\.1\]):')
+  windows=$(ss -Hx state connected | grep -c 'vmgen-wayland')
+  if [ -z "$(who | grep pts/)" ] && [ "$outside" -eq 0 ] && [ "$forwarded" -eq 0 ] && [ "$windows" -eq 0 ]; then
     idle=$((idle + 30))
   else
     idle=0

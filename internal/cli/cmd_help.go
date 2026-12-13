@@ -27,7 +27,7 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
                                      change it later (vmgen set --help)
        vmgen log NAME [LINES]        the end of its console (boot messages), when something does not start
        vmgen rm [-y] NAME...         delete the environment and its disk; the project folder stays
-       vmgen sets                    the ready-made sets for --with (node, python, rust, go, c, ethereum, solana...)
+       vmgen sets                    the ready-made sets for --with (node, python, rust, go, c, gui...)
        vmgen code NAME | zed NAME    open the project inside in VS Code or Zed (over ssh; starts it when stopped)
        vmgen ssh-config [--install|--remove|--print]   ~/.ssh/vmgen.config ("ssh NAME.vmgen"); --install adds its
                                      Include line to ~/.ssh/config (code and zed do that themselves)
@@ -39,6 +39,8 @@ How it works: one base disk (Debian 13, build tools, your user) is built once. E
 small disk on top of it plus its own settings; it boots in about 2 seconds. The project folder is at the
 same path inside as here (and /workspace). Tools come read-only from the shared store at /opt/vmgen-tools,
 downloads (cargo, npm, pnpm, go, uv, apt) go to one shared cache. Memory the machine does not use goes back.
+A port a program inside listens on is reachable on localhost here by itself; with --with gui, its Wayland
+windows open on this desktop (drawn by the CPU).
 
 Everything lives in $VMGEN_HOME (default ~/.vms): envs/NAME, envs/.bases, .tools, .cache.`
 

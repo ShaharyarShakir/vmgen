@@ -28,6 +28,7 @@ func init() {
 	register(cmdSets, "sets")
 	register(cmdBase, "base")
 	register(cmdProxy, "_proxy")
+	register(cmdWatch, "_watch")
 	register(cmdEnvAlias, "env")
 	register(cmdLog, "log")
 }
@@ -41,7 +42,8 @@ const newUsage = `usage: vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt P
   -n, --name    the name, when the folder comes first
   --with        sets (vmgen sets) or any mise tool: node,rust or zig@0.13,github:owner/repo
   --apt         extra Debian packages
-  -p, --ports   forward these ports from 127.0.0.1 here (a server inside listens on 0.0.0.0)
+  -p, --ports   always forward these ports from 127.0.0.1 here (a server on one of them listens on 0.0.0.0).
+                Without it, any port a program inside listens on (1024-32767) is forwarded while it listens
   -m, --memory  most memory in MiB (default 2048; what it does not use goes back)
   -c, --cpus    (default 2)
   --idle        stop after this many minutes without logins or connections (default 30, 0 never)`
@@ -221,10 +223,7 @@ func cmdLs(args []string) error {
 				state = strings.ReplaceAll(envs.Explain(st), "NAME", e.Name)
 			}
 		}
-		var ports []string
-		for _, p := range e.Ports {
-			ports = append(ports, strconv.Itoa(p))
-		}
+		ports := e.PortList(base)
 		with := strings.Join(e.Sets, ",")
 		if with == "" {
 			with = "-"
@@ -363,6 +362,17 @@ func cmdProxy(args []string) error {
 		return ui.Die("%v", err)
 	}
 	return envs.Proxy(registry.Base(), e)
+}
+
+func cmdWatch(args []string) error {
+	if len(args) != 1 {
+		return ui.Die("usage: vmgen _watch NAME (started with the machine)")
+	}
+	e, err := envs.Load(registry.Base(), args[0])
+	if err != nil {
+		return ui.Die("%v", err)
+	}
+	return envs.Watch(registry.Base(), e)
 }
 
 var escapes = regexp.MustCompile("\x1b(\\[[0-9;?!]*[a-zA-Z]|\\][^\x07\x1b]*(\x07|\x1b\\\\)|[()][A-Z0-9]|[=>])")

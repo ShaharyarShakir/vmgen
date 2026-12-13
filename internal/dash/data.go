@@ -4,7 +4,6 @@ package dash
 
 import (
 	"bufio"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -98,8 +97,8 @@ func collect(base string) snapshot {
 		}
 		with := strings.Join(e.Sets, ",")
 		ports := "-"
-		if len(e.Ports) > 0 {
-			ports = strings.Trim(fmt.Sprint(e.Ports), "[]")
+		if list := e.PortList(base); len(list) > 0 {
+			ports = strings.Join(list, " ")
 		}
 		snap.envs = append(snap.envs, row{
 			name: e.Name, running: state != "stopped", paused: state != "stopped" && state != "running",

@@ -16,14 +16,18 @@ type Set struct {
 // Sets are the built-in groups. Anything else given to --with is taken as a mise spec (any tool mise knows).
 // Versions are pinned where "latest" has broken: agave publishes a release before its files are uploaded.
 var Sets = map[string]Set{
-	"node":     {About: "Node.js 22 and pnpm", Tools: []string{"node@22", "pnpm@latest"}},
-	"bun":      {About: "Bun", Tools: []string{"bun@latest"}},
-	"python":   {About: "Python 3.12 and uv", Tools: []string{"python@3.12", "uv@latest"}},
-	"rust":     {About: "Rust (stable) with cargo", Tools: []string{"rust@stable"}},
-	"go":       {About: "Go", Tools: []string{"go@latest"}},
-	"c":        {About: "clang, gdb, cmake, ninja (gcc and make are always there)", Packages: []string{"clang", "clangd", "gdb", "cmake", "ninja-build"}},
-	"zig":      {About: "Zig", Tools: []string{"zig@latest"}},
-	"java":     {About: "Java 21", Tools: []string{"java@21"}},
+	"node":   {About: "Node.js 22 and pnpm", Tools: []string{"node@22", "pnpm@latest"}},
+	"bun":    {About: "Bun", Tools: []string{"bun@latest"}},
+	"python": {About: "Python 3.12 and uv", Tools: []string{"python@3.12", "uv@latest"}},
+	"rust":   {About: "Rust (stable) with cargo", Tools: []string{"rust@stable"}},
+	"go":     {About: "Go", Tools: []string{"go@latest"}},
+	"c":      {About: "clang, gdb, cmake, ninja (gcc and make are always there)", Packages: []string{"clang", "clangd", "gdb", "cmake", "ninja-build"}},
+	"zig":    {About: "Zig", Tools: []string{"zig@latest"}},
+	"java":   {About: "Java 21", Tools: []string{"java@21"}},
+	"gui": {About: "windows on this desktop, with OpenGL and Vulkan drawn by the CPU (Wayland apps)", Packages: []string{
+		"waypipe", "libgl1", "libegl1", "libgl1-mesa-dri", "libvulkan1", "mesa-vulkan-drivers",
+		"libwayland-client0", "libwayland-cursor0", "libwayland-egl1", "libxkbcommon0", "libxkbcommon-x11-0",
+		"libfontconfig1", "fonts-dejavu-core"}},
 	"ethereum": {About: "Foundry (forge, cast, anvil) and Node.js 22", Tools: []string{"node@22", "foundry@latest"}},
 	"solana":   {About: "Rust, Node.js 22, solana CLI (agave) and anchor", Tools: []string{"rust@stable", "node@22", "github:anza-xyz/agave@4.4.2", "github:solana-foundation/anchor@1.2.2"}},
 }

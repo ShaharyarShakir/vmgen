@@ -77,6 +77,10 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 		if err := c.Run(); err != nil {
 			return e, fmt.Errorf("installing packages failed: %w", err)
 		}
+		if e.GUI() {
+			e.stopHelper()
+			e.ensureHelper(base, out)
+		}
 	}
 	return e, nil
 }
@@ -90,6 +94,9 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 	pub, err := sshKey(base)
 	if err != nil {
 		return err
+	}
+	if e.GUI() {
+		vars = withWindowVars(vars)
 	}
 	environment, profile, err := guestFiles(vars, "/home/"+u.Name)
 	if err != nil {
@@ -111,6 +118,20 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 		}
 	}
 	return nil
+}
+
+// withWindowVars adds what toolkits read to draw on the machine's display, by the CPU.
+func withWindowVars(tools map[string]string) map[string]string {
+	vars := map[string]string{
+		"WAYLAND_DISPLAY":              guestDisplay,
+		"XDG_SESSION_TYPE":             "wayland",
+		"ELECTRON_OZONE_PLATFORM_HINT": "auto",
+		"ZED_ALLOW_EMULATED_GPU":       "1", // GPUI otherwise warns about drawing without a GPU
+	}
+	for k, v := range tools {
+		vars[k] = v
+	}
+	return vars
 }
 
 func keyPath(base string) string { return filepath.Join(Dir(base), ".ssh", "id_ed25519") }
@@ -156,7 +177,11 @@ func (e *Env) shares(base string) []share {
 // Start boots the environment in the background and waits for its ssh. It does nothing when it runs.
 func Start(base string, e *Env, out io.Writer) error {
 	if e.PID(base) != 0 {
-		return e.resume(base, out)
+		if err := e.resume(base, out); err != nil {
+			return err
+		}
+		e.ensureHelper(base, out)
+		return nil
 	}
 	if _, err := os.Stat(e.Folder); err != nil {
 		return fmt.Errorf("the project folder is gone: %s", e.Folder)
@@ -231,6 +256,8 @@ func Start(base string, e *Env, out io.Writer) error {
 		return fmt.Errorf("%s did not come up: %v (see %s and %s)", e.Name, err, e.ConsoleLog(base), logf.Name())
 	}
 	fmt.Fprintf(out, "%s is up (%s)\n", e.Name, time.Since(start).Round(10*time.Millisecond))
+	e.ensureHelper(base, out)
+	step("helper")
 	return nil
 }
 
@@ -318,6 +345,7 @@ func Stop(base string, e *Env) error {
 	if pid == 0 {
 		return nil
 	}
+	e.stopHelper()
 	if _, err := qmp(e.qmpSock(), "system_powerdown", nil); err != nil {
 		// machines started before the control socket existed
 		c := e.SSH(base, false, "sudo systemctl poweroff")

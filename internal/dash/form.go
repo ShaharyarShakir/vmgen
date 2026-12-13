@@ -47,7 +47,7 @@ func newEnvForm(picked []string) *form {
 			{label: "Name", hint: "empty: from the folder's name"},
 			{label: "With", value: strings.Join(picked, ","), hint: strings.Join(envs.SetNames(), ", ") + ", or any mise tool"},
 			{label: "Debian packages", hint: "extra, comma separated"},
-			{label: "Ports", hint: "to reach from this computer, e.g. 3000,8545"},
+			{label: "Ports", hint: "always forwarded; others follow by themselves"},
 			{label: "RAM", value: "2048", kind: fieldChoice, choices: []string{"1024", "2048", "4096", "8192"}, hint: "MiB at most"},
 		},
 		args: envArgs,

@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -100,6 +101,15 @@ func cmdDoctor(args []string) error {
 	check("DNS", err == nil && out != "", out)
 	out, err = in("free -m | awk '/Mem:/{print $3\" MiB used of \"$2}'")
 	check("memory inside", err == nil, out)
+	// a server on localhost inside must show up on localhost here by itself
+	_, err = in(`nohup node -e 'require("http").createServer((q,r)=>r.end("vmgen-ok")).listen(18573,"127.0.0.1")' >/dev/null 2>&1 &`)
+	got, took := "", time.Now()
+	for err == nil && got != "vmgen-ok" && time.Since(took) < 10*time.Second {
+		time.Sleep(200 * time.Millisecond)
+		got = fetch(e.PortList(base))
+	}
+	check("port forwarded by itself", got == "vmgen-ok", time.Since(took).Round(100*time.Millisecond).String()+" "+
+		strings.Join(e.PortList(base), " "))
 	if pid := e.PID(base); pid != 0 {
 		check("memory here (QEMU RSS)", true, rss(pid))
 	}
@@ -117,6 +127,29 @@ func cmdDoctor(args []string) error {
 	}
 	ui.OK("all checks passed")
 	return nil
+}
+
+// fetch gets the test server through the forward of port 18573 ("18573", or "18573>18574" when taken here).
+func fetch(ports []string) string {
+	p := ""
+	for _, x := range ports {
+		if inside, here, moved := strings.Cut(x, ">"); inside == "18573" {
+			if p = inside; moved {
+				p = here
+			}
+		}
+	}
+	if p == "" {
+		return ""
+	}
+	c := http.Client{Timeout: time.Second}
+	r, err := c.Get("http://127.0.0.1:" + p)
+	if err != nil {
+		return ""
+	}
+	defer r.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(r.Body, 100))
+	return string(b)
 }
 
 func rss(pid int) string {

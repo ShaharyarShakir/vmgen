@@ -35,7 +35,7 @@ vmgen                                                # full-screen dashboard
   the shared tool store `$VMGEN_HOME/.tools` read-only at `/opt/vmgen-tools`; one shared download cache
   (`cargo`, `pnpm`, `go`, `uv`, `apt`...) at `/var/cache/vmgen`.
 - **Tools** are installed once with mise on this computer, used by every environment. `--with` takes the sets
-  from `vmgen sets` (node, python, rust, go, c, zig, java, ethereum, solana) or any mise tool
+  from `vmgen sets` (node, python, rust, go, c, zig, java, ethereum, solana, gui) or any mise tool
   (`zig@0.13`, `terraform`, `github:owner/repo`). `--apt` adds Debian packages inside.
 - **Memory**: `-m` is the most the machine can use. Freed memory goes back to this computer (virtio-balloon
   free page reporting). An idle environment (no logins, no connections) powers off after `--idle` minutes
@@ -50,8 +50,21 @@ vmgen                                                # full-screen dashboard
 - **Zed**: `vmgen zed` downloads Zed's remote server for the version of your `zed`/`zeditor` from Zed's GitHub
   release (sha256 checked against GitHub's digest), keeps one copy in the cache and links it into
   `~/.zed_server` inside. Needed because zed.dev does not serve every version (nixpkgs Zed 1.3.6 gets "not found").
-- **Network**: user-mode networking. Only ssh (a random 127.0.0.1 port) and the `-p` ports are reachable
-  from this computer, on 127.0.0.1 only. The machine can reach the internet.
+- **Network**: user-mode networking. From this computer everything is reached on 127.0.0.1 only: ssh (a random
+  port), the `-p` ports, and every port a program inside listens on (below). The machine can reach the internet.
+- **Ports forward themselves**: start a server inside and `http://localhost:PORT` works here, also when it
+  listens only on the machine's localhost. A port taken here gets the next free one; `vmgen ls` shows it as
+  `3000>3001`. Ports under 1024 and from 32768 up (editor and language servers) are left alone.
+- **Windows** (`--with gui`, or `vmgen set NAME --with gui`): a Wayland program started inside, from a shell,
+  `run` or an editor, opens its window on this desktop, titled `[NAME]`. It works for any language or toolkit
+  that speaks Wayland, with OpenGL and Vulkan **drawn by the CPU**: there is no GPU inside yet. X11-only
+  programs do not show. This needs a Wayland desktop and waypipe 0.9 here (with Nix, vmgen builds Debian's
+  0.9.2 once; 0.11 broke Vulkan programs). A machine with windows can talk to your desktop: the clipboard, and
+  on a desktop without the Wayland security context protocol also things such as reading the screen. Give it
+  only to projects you trust.
+- **The helper** behind both is one `vmgen _watch NAME` process per running machine, holding an ssh connection
+  into it; its log is `envs/NAME/helper.log`. It does not keep an idle machine on; an open window or a
+  connected port does.
 
 ## Files
 
