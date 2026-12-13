@@ -62,6 +62,9 @@ vmgen                                                # full-screen dashboard
   0.9.2 once; 0.11 broke Vulkan programs). A machine with windows can talk to your desktop: the clipboard, and
   on a desktop without the Wayland security context protocol also things such as reading the screen. Give it
   only to projects you trust.
+- **Building GUI apps** needs their headers too, which `gui` does not add. A GPUI 0.2 app built with
+  `--with gui,rust --apt libxkbcommon-dev,libxkbcommon-x11-dev,libwayland-dev,libvulkan-dev,libfontconfig-dev,libfreetype-dev,libx11-xcb-dev,libxcb1-dev,libzstd-dev,libasound2-dev,cmake,clang`
+  (give it `-m 4096 -c 4`).
 - **The helper** behind both is one `vmgen _watch NAME` process per running machine, holding an ssh connection
   into it; its log is `envs/NAME/helper.log`. It does not keep an idle machine on; an open window or a
   connected port does.

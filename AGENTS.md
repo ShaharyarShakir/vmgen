@@ -39,7 +39,7 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - `internal/envs`: env.go (state, validation), base.go (image, kernel, base build over the serial console),
   guest.go (scripts and units inside the machine; changing them changes the base key and rebuilds the base),
   tools.go (mise install and `mise env --json`, rewritten to /opt/vmgen-tools), vm.go (create, start, stop,
-  ssh, proxy, ssh-config), sets.go.
+  ssh, proxy, ssh-config), sets.go, forward.go (the per-machine helper: ports and windows), waypipe.go.
 - `internal/cli`: commands (`cmd_env.go`, `cmd_doctor.go`, `cmd_tools.go`, help in `cmd_help.go`).
 - Snapshots: internal/envs/snap.go, internal/cli/cmd_snap.go. Paused-machine resume: qmp.go.
 - `internal/dash`: the dashboard (Overview, Environments, Tools, Activity); it runs the vmgen binary for actions.
@@ -80,6 +80,18 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   inside): QEMU paused with io-error, `ls` said why, `start` and `run` refused while under 1 GiB was free, `start`
   resumed once there was space, the write finished with a matching checksum and dmesg showed no disk errors.
 
+## Verified 2026-12-13 (ports and windows; windows on hidden compositors, not the owner's desktop)
+- A localhost-only server inside was reachable here 1.7 s later (`vmgen doctor` checks this).
+- `--with gui` on headless weston: vkcube (Vulkan) and es2gears (OpenGL) drew; on headless cage a GPUI 0.2.2
+  app drew (145 MB, 9% CPU). GPUI panics on a compositor with no seat (weston headless); that is GPUI's.
+- A killed helper came back at the next `run`. Idle stop with `--idle 1`: stayed on with a window open or a
+  connected port; stopped 60-100 s after the last one closed, also with a port still listening.
+- waypipe 0.11 here with Debian's 0.9.2 inside broke every Vulkan program; 0.9.2 built by nix-build works.
+- Hyprland accepted waypipe's security context (the client stayed up); what it then restricts is not checked.
+
 ## Not supported / open
+- No GPU inside (the kernel has no DRM): drawing is by the CPU. Next step: virtio-gpu with Venus.
+- X11-only programs do not show.
+- Not tried: windows on the real desktop, keyboard, mouse, clipboard, resizing; Qt, GTK, Electron, Tauri.
 - aarch64: the Go code compiles for it, but QEMU (`qemu-system-x86_64`, `-M microvm`), the kernel and the Debian
   image are x86_64 only.
