@@ -1,19 +1,23 @@
 package dash
 
+// The new-machine form. What goes into the machine is picked with the same search as for an existing one.
+
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"vmgen/internal/catalog"
 	"vmgen/internal/envs"
 )
 
 const (
 	fieldText = iota
 	fieldChoice
-	fieldToggle
+	fieldAdd // opens the search
 )
 
 type field struct {
@@ -23,11 +27,10 @@ type field struct {
 }
 
 type form struct {
-	title  string
 	fields []field
+	picks  []catalog.Item
 	cursor int // len(fields) is the Create button
 	err    string
-	args   func(f *form) ([]string, string) // command line, or what is wrong
 }
 
 func (f *form) get(label string) string {
@@ -39,19 +42,13 @@ func (f *form) get(label string) string {
 	return ""
 }
 
-func newEnvForm(picked []string) *form {
-	return &form{
-		title: "New environment",
-		fields: []field{
-			{label: "Folder", value: startFolder(), hint: "project folder; the same path inside"},
-			{label: "Name", hint: "empty: from the folder's name"},
-			{label: "With", value: strings.Join(picked, ","), hint: strings.Join(envs.SetNames(), ", ") + ", or any mise tool"},
-			{label: "Debian packages", hint: "extra, comma separated"},
-			{label: "Ports", hint: "always forwarded; others follow by themselves"},
-			{label: "RAM", value: "2048", kind: fieldChoice, choices: []string{"1024", "2048", "4096", "8192"}, hint: "MiB at most"},
-		},
-		args: envArgs,
-	}
+func newEnvForm() *form {
+	return &form{fields: []field{
+		{label: "Folder", value: startFolder(), hint: "project folder; the same path inside"},
+		{label: "Name", hint: "empty: from the folder's name"},
+		{label: "With", kind: fieldAdd, hint: "enter to search: tauri, rust, postgres…"},
+		{label: "RAM", value: "2048", kind: fieldChoice, choices: []string{"1024", "2048", "4096", "8192"}, hint: "MiB at most"},
+	}}
 }
 
 // startFolder is the folder the dashboard was opened in, as "vmgen new ." would use it,
@@ -61,72 +58,53 @@ func startFolder() string {
 	if err != nil || wd == "/" || wd == homeDir() {
 		return ""
 	}
-	if h := homeDir(); h != "" && strings.HasPrefix(wd, h+"/") {
-		return "~/" + wd[len(h)+1:]
-	}
-	return wd
+	return tilde(wd)
 }
 
-func envArgs(f *form) ([]string, string) {
-	name, folder := strings.TrimSpace(f.get("Name")), strings.TrimSpace(f.get("Folder"))
+// args is the command the form stands for, or what is wrong with it.
+func (f *form) args() (name string, args []string, wrong string) {
+	name, folder := f.get("Name"), f.get("Folder")
 	if folder == "" || strings.HasPrefix(folder, "-") {
-		return nil, "give a project folder"
+		return "", nil, "give a project folder"
 	}
 	if strings.HasPrefix(folder, "~/") {
 		folder = filepath.Join(homeDir(), folder[2:])
 	}
 	if !filepath.IsAbs(folder) {
-		return nil, "give the folder as a full path or ~/..."
+		return "", nil, "give the folder as a full path or ~/..."
 	}
 	if name == "" {
 		if name = envs.NameFor(envs.ProjectRoot(folder)); name == "" {
-			return nil, "cannot make a name from that folder; type one"
+			return "", nil, "cannot make a name from that folder; type one"
 		}
 	}
 	if !envs.ValidName(name) {
-		return nil, "name: small letters, digits and -, starting with a letter"
+		return "", nil, "name: small letters, digits and -, starting with a letter"
 	}
-	args := []string{"new", name, folder, "-m", f.get("RAM")}
-	for _, lf := range [][2]string{{"With", "--with"}, {"Debian packages", "--apt"}, {"Ports", "-p"}} {
-		label, flag := lf[0], lf[1]
-		if v := strings.ReplaceAll(f.get(label), " ", ""); v != "" {
-			if strings.HasPrefix(v, "-") {
-				return nil, label + " cannot start with -"
-			}
-			args = append(args, flag, v)
-		}
-	}
-	return args, ""
-}
-
-// change turns a choice or toggle by d steps.
-func (fl *field) change(d int) {
-	switch fl.kind {
-	case fieldToggle:
-		if fl.value == "yes" {
-			fl.value = "no"
-		} else {
-			fl.value = "yes"
-		}
-	case fieldChoice:
-		for i, c := range fl.choices {
-			if c == fl.value {
-				fl.value = fl.choices[(i+d+len(fl.choices))%len(fl.choices)]
-				return
-			}
-		}
-	}
+	return name, append([]string{"new", name, folder, "-m", f.get("RAM")}, catalog.Args(f.picks)...), ""
 }
 
 func (m *model) submit() tea.Cmd {
-	args, wrong := m.form.args(m.form)
+	name, args, wrong := m.form.args()
 	if wrong != "" {
 		m.form.err = wrong
 		return nil
 	}
-	m.form = nil
-	m.picked = map[string]bool{}
-	return m.start(args...)
+	m.form, m.follow = nil, name
+	return m.start(name, args...)
+}
+
+// openFormPicker searches for what the new machine gets.
+func (m *model) openFormPicker() tea.Cmd {
+	f := m.form
+	m.picker = &picker{title: "What goes into the new machine", verb: "go into the new machine", fixed: catalog.Ready(),
+		search: true, picks: slices.Clone(f.picks),
+		done: func(items []catalog.Item) tea.Cmd {
+			f.picks = items
+			f.cursor++
+			return nil
+		}}
+	return m.load()
 }
 
 func (m *model) formKey(k tea.KeyMsg) tea.Cmd {
@@ -143,8 +121,11 @@ func (m *model) formKey(k tea.KeyMsg) tea.Cmd {
 		f.cursor = (f.cursor + 1) % (n + 1)
 		return nil
 	case "enter":
-		if f.cursor == n {
+		switch {
+		case f.cursor == n:
 			return m.submit()
+		case f.fields[f.cursor].kind == fieldAdd:
+			return m.openFormPicker()
 		}
 		f.cursor++
 		return nil
@@ -153,12 +134,21 @@ func (m *model) formKey(k tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	fl := &f.fields[f.cursor]
-	if fl.kind != fieldText {
+	switch fl.kind {
+	case fieldChoice:
 		switch k.String() {
 		case "left":
 			fl.change(-1)
 		case "right", " ":
 			fl.change(1)
+		}
+		return nil
+	case fieldAdd:
+		if k.String() == " " || k.String() == "right" {
+			return m.openFormPicker()
+		}
+		if k.Type == tea.KeyBackspace || k.Type == tea.KeyCtrlU {
+			f.picks = nil
 		}
 		return nil
 	}
@@ -174,4 +164,50 @@ func (m *model) formKey(k tea.KeyMsg) tea.Cmd {
 	}
 	f.err = ""
 	return nil
+}
+
+// change turns a choice by d steps.
+func (fl *field) change(d int) {
+	if i := slices.Index(fl.choices, fl.value); i >= 0 {
+		fl.value = fl.choices[(i+d+len(fl.choices))%len(fl.choices)]
+	}
+}
+
+func (m *model) viewForm(w, h int) []string {
+	f := m.form
+	lines := []string{""}
+	for i := range f.fields {
+		fl := &f.fields[i]
+		val := fl.value
+		switch fl.kind {
+		case fieldChoice:
+			val = "‹ " + val + " ›"
+		case fieldAdd:
+			var names []string
+			for _, p := range f.picks {
+				names = append(names, p.Name)
+			}
+			val = strings.Join(names, ", ")
+			if val == "" {
+				val = "nothing yet"
+			}
+		}
+		label := fit(fl.label, 8)
+		if i == f.cursor {
+			label = cSel.Render(label)
+			if fl.kind == fieldText {
+				val += "█"
+			}
+		}
+		idx := i
+		m.click(sideW, m.w, 2+len(lines), func() tea.Cmd { f.cursor = idx; return nil })
+		lines = append(lines, "  "+label+"  "+val, "            "+cMuted.Render(fl.hint))
+	}
+	create := "[ Create ]"
+	if f.cursor == len(f.fields) {
+		create = cSel.Render(create)
+	}
+	m.click(sideW, m.w, 3+len(lines), func() tea.Cmd { return m.submit() })
+	lines = append(lines, "", "  "+create, "  "+cBad.Render(f.err))
+	return box("New machine", w, h, lines)
 }

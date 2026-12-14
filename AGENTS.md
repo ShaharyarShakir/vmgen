@@ -42,7 +42,8 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   ssh, proxy, ssh-config), sets.go (presets and services, files in presets/ and services/), services.go, forward.go (the per-machine helper: ports and windows), waypipe.go, mic.go.
 - `internal/cli`: commands (`cmd_env.go`, `cmd_doctor.go`, `cmd_tools.go`, help in `cmd_help.go`).
 - Snapshots: internal/envs/snap.go, internal/cli/cmd_snap.go. Paused-machine resume: qmp.go.
-- `internal/dash`: the dashboard (Overview, Environments, Tools, Activity); it runs the vmgen binary for actions.
+- `internal/dash`: the dashboard (machines on the left, tabs on the right: tabs.go; one search: picker.go);
+  it runs the vmgen binary for actions. `internal/catalog`: what can be added, and the search.
 - `internal/toolchain`: the shared mise store and cache folders. `internal/nixenv`: host programs on NixOS.
 
 ## Verified on the real host (2026-12-11, `vmgen doctor` and by hand)
@@ -105,6 +106,11 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - `--with tauri,speech`: a starter Tauri app built (4.5 min, 4 CPUs) and drew on headless cage (190 MB, 3% CPU).
   The mic's sound server must not see the session bus, or it gives up beside the Debian package's own.
 - Not tried: mariadb, mongodb, user preset files on the host (tests only), a gpui build from the preset.
+
+## Verified 2026-12-14 (dashboard redesign, driven through a virtual terminal with pyte)
+- Made a machine with redis, added jq and postgres, removed redis, looked at the tabs, deleted it, all from
+  the dashboard. The search and ticks were empty when opened again. Not tried: mouse in a real terminal (tests
+  only), terminals with other colours or sizes on screen.
 
 ## Not supported / open
 - No GPU inside (the kernel has no DRM): drawing is by the CPU. Next step: virtio-gpu with Venus.

@@ -2,109 +2,44 @@ package dash
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
 
-var (
-	accent = lipgloss.AdaptiveColor{Light: "#5b3fd9", Dark: "#a48cff"}
-	muted  = lipgloss.AdaptiveColor{Light: "#6b6b75", Dark: "#7c7c8a"}
-	good   = lipgloss.AdaptiveColor{Light: "#1a7f37", Dark: "#5fd787"}
-	warn   = lipgloss.AdaptiveColor{Light: "#b35900", Dark: "#ffb454"}
-	bad    = lipgloss.AdaptiveColor{Light: "#c0262d", Dark: "#ff6b6b"}
-
-	cAccent = lipgloss.NewStyle().Foreground(accent)
-	cMuted  = lipgloss.NewStyle().Foreground(muted)
-	cGood   = lipgloss.NewStyle().Foreground(good)
-	cBad    = lipgloss.NewStyle().Foreground(bad)
-	cTitle  = lipgloss.NewStyle().Foreground(accent).Bold(true)
-	cSel    = lipgloss.NewStyle().Background(accent).Foreground(lipgloss.AdaptiveColor{Light: "#ffffff", Dark: "#14121c"}).Bold(true)
-)
-
-const sideW = 20
-
-func homeDir() string { h, _ := os.UserHomeDir(); return h }
-
-// fit makes s exactly w cells wide.
-func fit(s string, w int) string {
-	if w <= 0 {
-		return ""
-	}
-	s = ansi.Truncate(s, w, "…")
-	return s + strings.Repeat(" ", max(0, w-ansi.StringWidth(s)))
-}
-
-// box draws a rounded panel of exactly w by h cells.
-func box(title string, w, h int, lines []string) []string {
-	if w < 4 || h < 2 {
-		return make([]string, max(h, 0))
-	}
-	t := ansi.Truncate(title, w-6, "…")
-	out := []string{cMuted.Render("╭─ ") + cTitle.Render(t) + cMuted.Render(" "+strings.Repeat("─", max(0, w-5-ansi.StringWidth(t)))+"╮")}
-	for i := 0; i < h-2; i++ {
-		l := ""
-		if i < len(lines) {
-			l = lines[i]
-		}
-		out = append(out, cMuted.Render("│")+" "+fit(l, w-4)+" "+cMuted.Render("│"))
-	}
-	return append(out, cMuted.Render("╰"+strings.Repeat("─", w-2)+"╯"))
-}
-
-// graph draws the history as vertical bars, w wide and h tall, newest on the right.
-func graph(hist []float64, w, h int, style lipgloss.Style) []string {
-	blocks := []rune(" ▁▂▃▄▅▆▇█")
-	if len(hist) > w {
-		hist = hist[len(hist)-w:]
-	}
-	out := make([]string, h)
-	for row := 0; row < h; row++ {
-		var b strings.Builder
-		b.WriteString(strings.Repeat(" ", max(0, w-len(hist))))
-		for _, v := range hist {
-			level := int(v*float64(h*8)+0.5) - (h-1-row)*8
-			if row == h-1 {
-				level = max(level, 1)
-			}
-			b.WriteRune(blocks[max(0, min(level, 8))])
-		}
-		out[row] = style.Render(b.String())
-	}
-	return out
-}
-
-func meter(frac float64, w int) string {
-	n := int(max(0, min(frac, 1))*float64(w) + 0.5)
-	style := cGood
-	if frac > 0.9 {
-		style = cBad
-	} else if frac > 0.75 {
-		style = lipgloss.NewStyle().Foreground(warn)
-	}
-	return style.Render(strings.Repeat("━", n)) + cMuted.Render(strings.Repeat("─", w-n))
-}
-
-func last(h []float64) float64 {
-	if len(h) == 0 {
-		return 0
-	}
-	return h[len(h)-1]
-}
-
-func gib(mib uint64) string { return fmt.Sprintf("%.1fG", float64(mib)/1024) }
+const sideW = 22
 
 func (m *model) click(x0, x1, y int, do func() tea.Cmd) {
 	m.hits = append(m.hits, hit{x0, x1, y, do})
 }
 
+// covered reports whether something else has the keyboard, so clicks on the list and tabs are ignored.
+func (m *model) covered() bool {
+	return m.picker != nil || m.form != nil || m.confirm != nil || m.help || m.jobOpen
+}
+
+var helpLines = []string{
+	"↑ ↓        choose a machine",
+	"← → 1-5    choose a tab",
+	"a  or  /   add presets, services, tools or Debian packages",
+	"x          remove",
+	"enter      shell inside (starts the machine)",
+	"s          start or stop",
+	"o  z       open in VS Code or Zed",
+	"p          snapshot",
+	"d          delete",
+	"n          new machine",
+	"e          output of the last command",
+	"q          quit",
+	"",
+	"In the search: type, space ticks, enter continues, esc goes back.",
+}
+
 func (m *model) View() string {
 	m.hits = m.hits[:0]
 	if m.w < 70 || m.h < 18 {
-		return fmt.Sprintf("vmgen needs a terminal of at least 70x18 (this is %dx%d). q quits.", m.w, m.h)
+		return fmt.Sprintf("vmgen needs a terminal of at least 70x18 (this is %dx%d). ctrl+c quits.", m.w, m.h)
 	}
 	bodyH, mainW := m.h-3, m.w-sideW
 
@@ -112,57 +47,42 @@ func (m *model) View() string {
 	if m.cur.diskSize > 0 {
 		diskUsed = 1 - float64(m.cur.diskFree)/float64(m.cur.diskSize)
 	}
-	head := " " + cSel.Render(" vmgen ") + "   CPU " + meter(last(m.cpu), 10) + fmt.Sprintf(" %3.0f%%", last(m.cpu)*100) +
-		"   RAM " + meter(last(m.mem), 10) + " " + gib(m.cur.memUsed) + "/" + gib(m.cur.memTotal) +
-		"   Disk " + meter(diskUsed, 10) + " " + gib(m.cur.diskFree) + " free"
-
-	counts := []int{0, len(m.snap.envs), len(m.snap.installed), 0}
-	for _, j := range m.jobs {
-		if !j.done {
-			counts[pageActivity]++
-		}
-	}
-	side := make([]string, bodyH)
-	for i := range side {
-		side[i] = strings.Repeat(" ", sideW)
-	}
-	for i, name := range pageNames {
-		y := 1 + i*2
-		if y >= bodyH {
-			break
-		}
-		n := ""
-		if counts[i] > 0 {
-			n = fmt.Sprint(counts[i])
-		}
-		label := fit(fmt.Sprintf(" %d %s", i+1, name), sideW-5) + fmt.Sprintf("%3s ", n)
-		if i == m.page {
-			label = cSel.Render(label)
-		}
-		side[y] = fit(label, sideW)
-		m.click(0, sideW, y+1, func() tea.Cmd {
-			if m.form != nil || m.confirm != nil {
-				return nil
-			}
-			return m.goTo(i)
-		})
-	}
-
-	var main []string
-	switch {
-	case m.form != nil:
-		main = m.viewForm(mainW, bodyH)
-	case m.page == pageOverview:
-		main = m.viewOverview(mainW, bodyH)
-	case m.page == pageTools:
-		main = m.viewTools(mainW, bodyH)
-	case m.page == pageActivity:
-		main = m.viewActivity(mainW, bodyH)
-	default:
-		main = m.viewTable(mainW, bodyH)
-	}
+	head := " " + cSel.Render(" vmgen ") + "   CPU " + meter(last(m.cpu), 8) + fmt.Sprintf(" %3.0f%%", last(m.cpu)*100) +
+		"   RAM " + meter(last(m.mem), 8) + " " + gib(m.cur.memUsed) + "/" + gib(m.cur.memTotal) +
+		"   Disk " + meter(diskUsed, 8) + " " + gib(m.cur.diskFree) + " free"
 
 	lines := []string{fit(head, m.w)}
+	side := m.viewSide(bodyH)
+
+	// a command's output takes the bottom of the right side while it runs, and stays when it failed
+	var panel []string
+	topH := bodyH
+	if j := m.shownJob(); j != nil && !m.jobOpen {
+		n := max(5, min(9, bodyH/3))
+		topH = bodyH - n
+		panel = m.viewJob(j, mainW, n)
+	}
+	var main []string
+	switch {
+	case m.help:
+		main = box("Keys (any key closes)", mainW, topH, helpLines)
+	case m.picker != nil:
+		main = m.viewPicker(mainW, topH, 1)
+	case m.form != nil:
+		main = m.viewForm(mainW, topH)
+	case m.jobOpen && len(m.jobs) > 0:
+		main = m.viewJob(m.jobs[len(m.jobs)-1], mainW, topH)
+	case m.sel == m.hostRow():
+		main = m.viewHost(mainW, topH)
+	case m.sel == m.newRow():
+		main = box("New machine", mainW, topH, []string{"",
+			"  A machine is a small Linux VM for one project folder.", "",
+			"  Press " + cSel.Render(" enter ") + " to make one."})
+	default:
+		main = m.viewMachine(mainW, topH)
+	}
+	main = append(main, panel...)
+
 	for i := 0; i < bodyH; i++ {
 		l := ""
 		if i < len(main) {
@@ -174,248 +94,190 @@ func (m *model) View() string {
 	status := m.status
 	if m.confirm != nil {
 		status = cBad.Bold(true).Render(m.confirm.question + "  y / n")
-	} else if status == "" && m.loading {
-		status = cMuted.Render("refreshing…")
+	} else if status == "" {
+		status = m.lastDone()
 	}
-	lines = append(lines, fit(" "+status, m.w))
-
-	foot, x := " ", 1
-	buttons := append(m.buttons(), button{"q", "quit"})
-	if m.form != nil {
-		buttons = []button{{"↑↓", "move"}, {"←→", "change"}, {"enter", "next / create"}, {"esc", "cancel"}}
-	}
-	for _, b := range buttons {
-		text := cSel.Render(" "+b.key+" ") + " " + b.label + "  "
-		w := ansi.StringWidth(text)
-		if m.form == nil && m.confirm == nil {
-			key := b.key
-			m.click(x, x+w-2, m.h-1, func() tea.Cmd {
-				if key == "q" {
-					return tea.Quit
-				}
-				if key == "space" {
-					key = " "
-				}
-				return m.act(key)
-			})
-		}
-		foot += text
-		x += w
-	}
-	return strings.Join(append(lines, fit(foot, m.w)), "\n")
+	lines = append(lines, fit(" "+status, m.w), fit(m.viewFoot(), m.w))
+	return strings.Join(lines, "\n")
 }
 
-func (m *model) viewOverview(w, h int) []string {
+func (m *model) lastDone() string {
+	if len(m.jobs) == 0 {
+		return ""
+	}
+	if j := m.jobs[len(m.jobs)-1]; j.done && j.err == nil {
+		return cGood.Render("✓ ") + cMuted.Render(j.title)
+	}
+	return ""
+}
+
+func (m *model) viewSide(h int) []string {
+	n := m.hostRow() + 1
+	// "new machine" and "this computer" are part of the list; a blank line sets them apart
+	m.sideScroll = window(m.sel, m.sideScroll, n, h-2)
+	out := []string{fit(" "+cMuted.Render("MACHINES"), sideW)}
+	for i := m.sideScroll; i < n && len(out) < h; i++ {
+		if i == m.newRow() {
+			out = append(out, strings.Repeat(" ", sideW))
+		}
+		var mark, label string
+		switch i {
+		case m.newRow():
+			mark, label = "+", "new machine"
+		case m.hostRow():
+			mark, label = "≡", "this computer"
+		default:
+			r := m.snap.envs[i]
+			label = r.env.Name
+			switch {
+			case m.busy(label):
+				mark = cAccent.Render("◐")
+			case r.state == "running":
+				mark = cGood.Render("●")
+			case r.running:
+				mark = cBad.Render("!")
+			default:
+				mark = cMuted.Render("○")
+			}
+		}
+		text := " " + mark + " " + fit(label, sideW-5)
+		if i == m.sel {
+			text = cSel.Render(" " + ansi.Strip(mark) + " " + fit(label, sideW-5))
+		}
+		idx := i
+		m.click(0, sideW, 1+len(out), func() tea.Cmd {
+			if !m.covered() {
+				m.selectRow(idx)
+			}
+			return nil
+		})
+		out = append(out, fit(text, sideW))
+	}
+	for len(out) < h {
+		out = append(out, strings.Repeat(" ", sideW))
+	}
+	return out[:h]
+}
+
+func (m *model) viewMachine(w, h int) []string {
+	r, ok := m.selected()
+	if !ok {
+		return box("vmgen", w, h, []string{cMuted.Render("loading…")})
+	}
+	m.tab = max(0, min(m.tab, len(tabs)-1))
+	// the tab bar is the first line inside the box: screen line 2
+	bar, x := "", sideW+2
+	for i, t := range tabs {
+		label := " " + t.name + " "
+		if i == m.tab {
+			bar += cSel.Render(label)
+		} else {
+			bar += cMuted.Render(label)
+		}
+		bar += " "
+		idx := i
+		m.click(x, x+len(label), 2, func() tea.Cmd {
+			if !m.covered() {
+				m.tab, m.scroll = idx, 0
+			}
+			return nil
+		})
+		x += len(label) + 1
+	}
+	t := tabs[m.tab]
+	text := t.lines(m, r)
+	visible := max(1, h-4)
+	m.scroll = max(0, min(m.scroll, len(text)-visible))
+	if t.tail {
+		end := len(text) - m.scroll
+		text = text[max(0, end-visible):end]
+	} else {
+		text = text[min(m.scroll, len(text)):]
+	}
+	return box(r.env.Name+" · "+r.state, w, h, append([]string{bar, ""}, text...))
+}
+
+func (m *model) viewJob(j *job, w, h int) []string {
+	mark := "◐ "
+	if j.done && j.err != nil {
+		mark = "✗ failed: "
+	} else if j.done {
+		mark = "✓ "
+	}
+	out := j.lines
+	if j.done && j.err != nil {
+		out = append(append([]string{}, out...), cBad.Render(j.err.Error()+"  (esc closes)"))
+	}
+	visible := max(0, h-2)
+	up := 0
+	if m.jobOpen {
+		m.scroll = max(0, min(m.scroll, len(out)-visible))
+		up = m.scroll
+	}
+	end := len(out) - up
+	return box(mark+j.title, w, h, out[max(0, end-visible):end])
+}
+
+// viewHost is this computer: its load, what vmgen keeps on disk, and the shared tools.
+func (m *model) viewHost(w, h int) []string {
 	half := w / 2
-	gh := max(3, min(8, h/3))
+	gh := max(2, min(5, h/4))
 	cpu := box(fmt.Sprintf("CPU %.0f%%", last(m.cpu)*100), half, gh+2, graph(m.cpu, half-4, gh, cAccent))
 	mem := box("Memory "+gib(m.cur.memUsed)+" of "+gib(m.cur.memTotal), w-half, gh+2, graph(m.mem, w-half-4, gh, cGood))
 	var out []string
 	for i := range cpu {
 		out = append(out, cpu[i]+mem[i])
 	}
-
-	var running []string
-	for _, r := range m.snap.envs {
-		if r.running {
-			running = append(running, cGood.Render("● ")+fit(r.name, 24)+cMuted.Render(r.cells[2]))
-		}
+	var names, tools []string
+	for n := range m.snap.installed {
+		names = append(names, n)
 	}
-	if len(running) == 0 {
-		running = []string{cMuted.Render("Nothing is running. Press 2, then c, to make an environment.")}
+	for _, n := range unique(names) {
+		tools = append(tools, fit(n, 16)+cMuted.Render(m.snap.installed[n]))
 	}
-	left := box("Running", half, h-len(out), running)
+	if len(tools) == 0 {
+		tools = []string{cMuted.Render("empty")}
+	}
 	var store []string
 	for _, u := range m.storage {
-		store = append(store, fit(u.name, 14)+fmt.Sprintf("%7s ", gib(u.mib))+meter(float64(u.mib)/float64(max(m.storage[0].mib, 1)), max(0, w-half-27)))
+		store = append(store, fit(u.name, 10)+fmt.Sprintf("%7s ", gib(u.mib))+
+			meter(float64(u.mib)/float64(max(m.storage[0].mib, 1)), max(0, w-half-23)))
 	}
 	if m.storage == nil {
 		store = []string{cMuted.Render("measuring…")}
 	}
-	right := box("vmgen storage", w-half, h-len(out), store)
+	left := box("Shared tools", half, h-len(out), tools)
+	right := box("vmgen on disk", w-half, h-len(out), store)
 	for i := range left {
 		out = append(out, left[i]+right[i])
 	}
 	return out
 }
 
-// window returns the first visible index so that the cursor stays on screen.
-func (m *model) window(n, visible int) int {
-	p := m.page
-	if m.cursor[p] < m.scroll[p] {
-		m.scroll[p] = m.cursor[p]
+// viewFoot shows the keys that work now; each is a button. What does not fit is left to "?".
+func (m *model) viewFoot() string {
+	buttons := m.buttons()
+	width := func(b button) int { return ansi.StringWidth(b.key) + ansi.StringWidth(b.label) + 5 }
+	total := 1
+	for _, b := range buttons {
+		total += width(b)
 	}
-	if m.cursor[p] >= m.scroll[p]+visible {
-		m.scroll[p] = m.cursor[p] - visible + 1
+	// drop from the middle of the list, keeping the first ones and the last two (help, quit)
+	for total > m.w+2 && len(buttons) > 3 {
+		i := len(buttons) - 3
+		total -= width(buttons[i])
+		buttons = append(buttons[:i:i], buttons[i+1:]...)
 	}
-	m.scroll[p] = max(0, min(m.scroll[p], n-visible))
-	return m.scroll[p]
-}
-
-var tableHead = map[int][]string{
-	pageEnvs: {"NAME", "STATE", "MEMORY", "WITH", "FOLDER"},
-}
-
-// rowClicks makes the visible rows of a list selectable; top is the screen line of the first one.
-func (m *model) rowClicks(first, n, top int) {
-	for i := 0; i < n; i++ {
-		idx := first + i
-		m.click(sideW, m.w, top+i, func() tea.Cmd { m.cursor[m.page] = idx; return nil })
-	}
-}
-
-func (m *model) viewTable(w, h int) []string {
-	rows := m.rows()
-	detailH := min(10, h/2)
-	listH := h - detailH
-	visible := listH - 3
-	cols := []int{22, 10, 14, 18}
-	if w < 90 {
-		cols = []int{18, 9, 10, 12}
-	}
-	line := func(cells []string) string {
-		s := ""
-		for i, c := range cells {
-			if i < len(cols) {
-				c = fit(c, cols[i]-1) + " "
-			}
-			s += c
+	foot, x := " ", 1
+	for _, b := range buttons {
+		text := cSel.Render(" "+b.key+" ") + " " + b.label + "  "
+		w := ansi.StringWidth(text)
+		if !m.covered() {
+			key := b.key
+			m.click(x, x+w-2, m.h-1, func() tea.Cmd { return m.act(key) })
 		}
-		return s
+		foot += text
+		x += w
 	}
-	lines := []string{cMuted.Render("  " + line(tableHead[m.page]))}
-	first := m.window(len(rows), visible)
-	for i := first; i < len(rows) && i < first+visible; i++ {
-		r := rows[i]
-		dot := cMuted.Render("○ ")
-		if r.running {
-			dot = cGood.Render("● ")
-		}
-		if i == m.cursor[m.page] {
-			lines = append(lines, cSel.Render(fit("▸ "+line(r.cells), w-4)))
-		} else {
-			lines = append(lines, dot+line(r.cells))
-		}
-	}
-	if len(rows) == 0 {
-		lines = append(lines, cMuted.Render("  Nothing here yet. Press c to create one."))
-	}
-	// header line, panel border, then the column titles
-	m.rowClicks(first, min(visible, len(rows)-first), 3)
-
-	var detail []string
-	title := "Details"
-	if r, ok := m.selected(); ok {
-		title = r.name
-		for _, kv := range r.detail {
-			detail = append(detail, cMuted.Render(fit(kv[0], 14))+kv[1])
-		}
-	}
-	return append(box(pageNames[m.page], w, listH, lines), box(title, w, detailH, detail)...)
-}
-
-func (m *model) viewTools(w, h int) []string {
-	list := m.toolRows()
-	visible := h - 4
-	search := cMuted.Render("press / to search " + fmt.Sprint(len(m.tools)) + " toolchains")
-	if m.typing {
-		search = cAccent.Render("search: ") + m.filter + "█"
-	} else if m.filter != "" {
-		search = cAccent.Render("search: ") + m.filter + cMuted.Render("  (esc clears)")
-	}
-	lines := []string{search, cMuted.Render("    " + fit("TOOL", 28) + fit("INSTALLED", 20) + "SOURCE")}
-	first := m.window(len(list), visible)
-	for i := first; i < len(list) && i < first+visible; i++ {
-		name := list[i][0]
-		mark := "[ ] "
-		if m.picked[name] {
-			mark = "[x] "
-		}
-		text := mark + fit(name, 28) + fit(m.snap.installed[name], 20) + list[i][1]
-		if i == m.cursor[pageTools] {
-			text = cSel.Render(fit(text, w-4))
-		} else if m.snap.installed[name] != "" {
-			text = cGood.Render(text)
-		}
-		lines = append(lines, text)
-	}
-	if m.tools == nil {
-		lines = append(lines, cMuted.Render("    loading the catalogue…"))
-	}
-	m.rowClicks(first, min(visible, len(list)-first), 4)
-	title := fmt.Sprintf("Toolchains: %d match, %d picked", len(list), len(m.picked))
-	return box(title, w, h, lines)
-}
-
-func (m *model) viewActivity(w, h int) []string {
-	if len(m.jobs) == 0 {
-		return box("Activity", w, h, []string{cMuted.Render("What you start from here shows its output on this page.")})
-	}
-	listH := min(len(m.jobs), 5) + 2
-	first := m.window(len(m.jobs), listH-2)
-	var list []string
-	for i := first; i < len(m.jobs) && i < first+listH-2; i++ {
-		j := m.jobs[i]
-		state := cAccent.Render("◐ running ")
-		if j.done && j.err != nil {
-			state = cBad.Render("✗ failed  ")
-		} else if j.done {
-			state = cGood.Render("✓ done    ")
-		}
-		title := j.title
-		if i == m.cursor[pageActivity] {
-			title = cSel.Render(title)
-		}
-		list = append(list, state+title)
-	}
-	m.rowClicks(first, len(list), 2)
-	j := m.jobs[max(0, min(m.cursor[pageActivity], len(m.jobs)-1))]
-	out := j.lines
-	if j.done && j.err != nil {
-		out = append(append([]string{}, out...), cBad.Render(j.err.Error()))
-	}
-	if n := h - listH - 2; len(out) > n && n >= 0 {
-		out = out[len(out)-n:]
-	}
-	return append(box("Activity", w, listH, list), box("Output", w, h-listH, out)...)
-}
-
-func (m *model) viewForm(w, h int) []string {
-	f := m.form
-	lines := []string{""}
-	for i := range f.fields {
-		fl := &f.fields[i]
-		val := fl.value
-		switch fl.kind {
-		case fieldChoice:
-			val = "‹ " + val + " ›"
-		case fieldToggle:
-			if val == "yes" {
-				val = "[x]"
-			} else {
-				val = "[ ]"
-			}
-		}
-		label := fit(fl.label, 10)
-		if i == f.cursor {
-			label = cSel.Render(label)
-			if fl.kind == fieldText {
-				val += "█"
-			}
-		}
-		y := 2 + len(lines)
-		m.click(sideW, m.w, y, func() tea.Cmd {
-			f.cursor = i
-			f.fields[i].change(1)
-			return nil
-		})
-		lines = append(lines, "  "+label+"  "+fit(val, max(24, w/2-14))+" "+cMuted.Render(fl.hint), "")
-	}
-	create := "[ Create ]"
-	if f.cursor == len(f.fields) {
-		create = cSel.Render(create)
-	}
-	m.click(sideW, m.w, 2+len(lines), func() tea.Cmd { return m.submit() })
-	lines = append(lines, "  "+create, "", "  "+cBad.Render(f.err))
-	return box(f.title, w, h, lines)
+	return foot
 }
