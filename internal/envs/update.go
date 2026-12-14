@@ -89,6 +89,8 @@ func Update(base string, e *Env, c Change, out io.Writer) (restart bool, err err
 	old := *e
 	old.Tools, old.Packages, old.Ports = slices.Clone(e.Tools), slices.Clone(e.Packages), slices.Clone(e.Ports)
 	old.Services = slices.Clone(e.Services)
+	old.Sets = slices.Clone(e.Sets)
+	hadGPU := old.GPU()
 	if err := c.apply(e); err != nil {
 		return false, err
 	}
@@ -133,7 +135,18 @@ func Update(base string, e *Env, c Change, out io.Writer) (restart bool, err err
 			e.stopHelper()
 			e.ensureHelper(base, out)
 		}
-		restart = running && (!slices.Equal(old.Ports, e.Ports) || old.Memory != e.Memory || old.CPUs != e.CPUs)
+		if e.GPU() {
+			if err := e.copyKernel(base); err != nil {
+				return false, err
+			}
+		}
+		if !running && e.GPU() != hadGPU {
+			// it was started only for the install, without the change
+			if err := Stop(base, e); err != nil {
+				return false, err
+			}
+		}
+		restart = running && (hadGPU != e.GPU() || !slices.Equal(old.Ports, e.Ports) || old.Memory != e.Memory || old.CPUs != e.CPUs)
 	}
 	return restart, nil
 }

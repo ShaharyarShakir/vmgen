@@ -1,0 +1,5 @@
+about: Vulkan on this computer's GPU instead of the CPU; programs inside reach the host's graphics driver
+include: gui
+gpu: yes
+apt: vulkan-tools
+check: vulkaninfo --summary | grep -q Venus

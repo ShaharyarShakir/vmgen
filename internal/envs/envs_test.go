@@ -12,6 +12,33 @@ import (
 // These tests check text and arguments only. They do not boot a machine, run mise or reach Debian's
 // mirrors; `vmgen doctor` does that on a real host.
 
+// Does not prove that QEMU accepts the device, or that anything draws: that needs the real host.
+func TestGPUPreset(t *testing.T) {
+	all, err := expand([]string{"gpu"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !all.GPU || !slices.Contains(all.Packages, "waypipe") {
+		t.Fatalf("gpu preset: %+v", all)
+	}
+	e := &Env{Name: "a", Sets: []string{"gui"}, Memory: 2048, CPUs: 2}
+	if e.GPU() {
+		t.Fatal("gui alone has no GPU")
+	}
+	if err := (Change{With: []string{"gpu"}}).apply(e); err != nil || !e.GPU() {
+		t.Fatal(err)
+	}
+	if err := (Change{Without: []string{"gpu"}}).apply(e); err != nil || e.GPU() {
+		t.Fatal("still has a GPU", err)
+	}
+	args := strings.Join(gpuArgs([]string{"-display", "none"}, "/x/initrd"), " ")
+	for _, want := range []string{"-display egl-headless", "-initrd /x/initrd", "venus=true"} {
+		if !strings.Contains(args, want) {
+			t.Fatalf("missing %q in %s", want, args)
+		}
+	}
+}
+
 func TestExpandSetsAndSpecs(t *testing.T) {
 	all, err := expand([]string{"node,c", "zig@0.13", "node", "github:owner/repo"})
 	tools, pkgs := all.Tools, all.Packages

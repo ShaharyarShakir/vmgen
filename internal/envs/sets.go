@@ -25,6 +25,7 @@ type Set struct {
 	Tools    []string
 	Packages []string
 	Services []string
+	GPU      bool     // the machine gets a GPU
 	Checks   []string // commands "vmgen doctor --presets" runs inside to see the preset still works
 	include  []string
 }
@@ -136,6 +137,11 @@ func load(dir fs.FS, sets map[string]Set, services map[string]Service) error {
 					}
 				}
 				s.Services = append(s.Services, words...)
+			case "gpu":
+				if kv[1] != "yes" {
+					return fmt.Errorf("gpu wants yes, not %q", kv[1])
+				}
+				s.GPU = true
 			case "check":
 				s.Checks = append(s.Checks, kv[1])
 			case "include":
@@ -189,6 +195,7 @@ func load(dir fs.FS, sets map[string]Set, services map[string]Service) error {
 }
 
 func (s *Set) add(o Set) {
+	s.GPU = s.GPU || o.GPU
 	s.Tools = union(s.Tools, o.Tools)
 	s.Packages = union(s.Packages, o.Packages)
 	s.Services = union(s.Services, o.Services)
