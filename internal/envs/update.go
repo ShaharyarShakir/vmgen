@@ -118,6 +118,10 @@ func Update(base string, e *Env, c Change, out io.Writer) (restart bool, err err
 		if err := s.Run(); err != nil {
 			return false, fmt.Errorf("applying it inside failed: %w", err)
 		}
+		if pkgs || !slices.Equal(old.Ports, e.Ports) {
+			e.stopHelper()
+			e.ensureHelper(base, out)
+		}
 		restart = running && (!slices.Equal(old.Ports, e.Ports) || old.Memory != e.Memory || old.CPUs != e.CPUs)
 	}
 	return restart, nil

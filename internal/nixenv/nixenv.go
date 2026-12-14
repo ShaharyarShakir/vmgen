@@ -63,7 +63,8 @@ func CachedDirs() []string {
 func Ensure() {
 	once.Do(func() {
 		defer os.Setenv("VMGEN_IN_NIX", "1")
-		hostdeps.AddToolsToPath() // quickemu fetched by `vmgen setup --install` on non-Nix hosts
+		hostdeps.AddSystemDirs()
+		hostdeps.AddToolsToPath() // mise, when vmgen downloaded it
 		if os.Getenv("VMGEN_NO_NIX") != "" || os.Getenv("VMGEN_IN_NIX") != "" {
 			return
 		}
@@ -74,8 +75,7 @@ func Ensure() {
 				return
 			}
 			if _, err := exec.LookPath("nix-shell"); err != nil {
-				fmt.Fprintln(os.Stderr, "vmgen: some programs are missing; run: vmgen setup --install   (installs them with your package manager)")
-				return
+				return // envs.CheckHost says what is missing and how to install it
 			}
 			fmt.Fprintln(os.Stderr, "vmgen: first run, fetching dependencies with nix-shell (cached afterwards)...")
 			_ = os.MkdirAll(filepath.Dir(cache), 0o755)
