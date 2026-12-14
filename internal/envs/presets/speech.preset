@@ -1,0 +1,4 @@
+about: voice apps: the microphone and what speech engines such as Whisper build against
+include: mic
+apt: libasound2-dev cmake clang pkg-config
+check: cmake --version && pkg-config --exists alsa

@@ -1,0 +1,3 @@
+about: Zig
+tools: zig@latest
+check: zig version

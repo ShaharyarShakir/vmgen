@@ -47,7 +47,8 @@ if command -v pulseaudio >/dev/null; then
     PULSE_RUNTIME_PATH=/tmp/vmgen-pulse.run
     export PULSE_RUNTIME_PATH
     rm -f ` + guestMicPipe + `
-    pulseaudio -n -D --exit-idle-time=-1 --log-target=syslog \
+    # no session bus: where one exists, the Debian package's server owns the name and ours would give up
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent pulseaudio -n -D --exit-idle-time=-1 --log-target=syslog \
       -L "module-native-protocol-unix socket=${PULSE_SERVER#unix:}" \
       -L 'module-pipe-source source_name=mic file=` + guestMicPipe + ` format=s16le rate=48000 channels=1' \
       -L 'module-null-sink sink_name=speaker'
@@ -57,6 +58,10 @@ if command -v pulseaudio >/dev/null; then
   mic() { if pactl list source-outputs | grep -q 'Corked: no'; then echo "mic on"; else echo "mic off"; fi; }
   pkill -f '^pactl subscribe' || true
   { mic; pactl subscribe | grep --line-buffered source-output | while read -r _; do mic || exit; done; } &
+fi
+# bring the services up after a start; the script does nothing when they already run
+if grep -q 'podman pod' $C/services.sh 2>/dev/null; then
+  bash $C/services.sh >/tmp/vmgen-services.log 2>&1 &
 fi
 # one line every 2 s; writing to a connection that is gone ends this script
 while echo "ports $(ss -Htln | awk '{print $4}' | tr '\n' ' ')"; do sleep 2; done

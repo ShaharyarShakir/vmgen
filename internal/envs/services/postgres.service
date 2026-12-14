@@ -1,0 +1,5 @@
+about: PostgreSQL 17, user postgres, password dev
+image: docker.io/library/postgres:17-alpine
+port: 5432
+env: POSTGRES_PASSWORD=dev
+volume: /var/lib/postgresql/data

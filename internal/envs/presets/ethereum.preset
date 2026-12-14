@@ -1,0 +1,3 @@
+about: Foundry (forge, cast, anvil) and Node.js 22
+tools: node@22 foundry@latest
+check: forge --version

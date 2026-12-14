@@ -13,7 +13,8 @@ import (
 // mirrors; `vmgen doctor` does that on a real host.
 
 func TestExpandSetsAndSpecs(t *testing.T) {
-	tools, pkgs, err := expand([]string{"node,c", "zig@0.13", "node", "github:owner/repo"})
+	all, err := expand([]string{"node,c", "zig@0.13", "node", "github:owner/repo"})
+	tools, pkgs := all.Tools, all.Packages
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +26,7 @@ func TestExpandSetsAndSpecs(t *testing.T) {
 		t.Fatalf("pkgs %v", pkgs)
 	}
 	for _, bad := range []string{"-rf", "a;b", "$(x)"} {
-		if _, _, err := expand([]string{bad}); err == nil {
+		if _, err := expand([]string{bad}); err == nil {
 			t.Fatalf("accepted %q", bad)
 		}
 	}

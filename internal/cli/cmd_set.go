@@ -13,9 +13,9 @@ import (
 func init() { register(cmdSet, "set") }
 
 const setUsage = `usage: vmgen set NAME [--with SET,TOOL...] [--without SET,TOOL...] [--apt PKG,...]
-                      [-p PORT,...|none] [-m MiB] [-c CPUS] [--idle MIN] [--restart]
+                      [--service NAME,...] [-p PORT,...|none] [-m MiB] [-c CPUS] [--idle MIN] [--restart]
 
-  Tools, packages and --idle apply at once (a stopped environment is started to install packages).
+  Tools, packages, services and --idle apply at once (a stopped environment is started to install packages).
   Ports, memory and CPUs apply at the next start; --restart does that now.`
 
 func parseSet(args []string) (envs.Change, bool, error) {
@@ -47,6 +47,8 @@ func parseSet(args []string) (envs.Change, bool, error) {
 			c.Without = append(c.Without, splitList(v)...)
 		case "--apt", "--packages":
 			c.Apt = append(c.Apt, splitList(v)...)
+		case "--service", "--services":
+			c.Service = append(c.Service, splitList(v)...)
 		case "-p", "--ports":
 			ports := []int{}
 			if v != "none" {
@@ -110,6 +112,7 @@ func describe(e *envs.Env) string {
 		ports = append(ports, strconv.Itoa(p))
 	}
 	return "tools " + dashIfEmpty(strings.Join(e.Tools, " ")) + "; packages " + dashIfEmpty(strings.Join(e.Packages, " ")) +
+		"; services " + dashIfEmpty(strings.Join(e.Services, " ")) +
 		"; ports " + dashIfEmpty(strings.Join(ports, ",")) + "; " + strconv.Itoa(e.Memory) + " MiB, " +
 		strconv.Itoa(e.CPUs) + " cpus, idle " + strconv.Itoa(e.Idle) + " min"
 }

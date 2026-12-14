@@ -13,11 +13,15 @@ import (
 
 	"vmgen/internal/envs"
 	"vmgen/internal/registry"
+	"vmgen/internal/sh"
 	"vmgen/internal/ui"
 )
 
 // cmdDoctor runs a real environment end to end and says what works, with timings.
 func cmdDoctor(args []string) error {
+	if len(args) > 0 && args[0] == "--presets" {
+		return doctorPresets(args[1:])
+	}
 	keep := len(args) > 0 && args[0] == "--keep"
 	base := registry.Base()
 	if err := envs.CheckHost(); err != nil {
@@ -118,6 +122,60 @@ func cmdDoctor(args []string) error {
 		return ui.Die("%d checks failed", failed)
 	}
 	ui.OK("all checks passed")
+	return nil
+}
+
+// doctorPresets makes a throwaway machine for each named preset and runs the preset's own check lines in it.
+func doctorPresets(names []string) error {
+	if len(names) == 0 {
+		return ui.Die("usage: vmgen doctor --presets NAME... (vmgen sets lists them; each takes a few minutes)")
+	}
+	base := registry.Base()
+	folder := filepath.Join(envs.Dir(base), ".doctor-project")
+	var failed []string
+	for _, n := range names {
+		s, ok := envs.Sets[n]
+		if !ok || len(s.Checks) == 0 {
+			return ui.Die("%q is not a preset with a check: line", n)
+		}
+		if old, err := envs.Load(base, "vmgen-doctor"); err == nil {
+			_ = envs.Remove(base, old)
+		}
+		_ = os.RemoveAll(folder)
+		if err := os.MkdirAll(folder, 0o755); err != nil {
+			return err
+		}
+		t := time.Now()
+		log := &strings.Builder{}
+		e, err := envs.Create(base, envs.Options{Name: "vmgen-doctor", Folder: folder, Sets: []string{n},
+			Memory: 2048, CPUs: 2}, log)
+		for _, c := range s.Checks {
+			if err != nil {
+				break
+			}
+			run := e.SSH(base, false, "bash -lc "+sh.Quote(c))
+			run.Stdin, run.Stdout, run.Stderr = nil, log, log
+			if x := run.Run(); x != nil {
+				err = fmt.Errorf("%q: %w", c, x)
+			}
+		}
+		took := time.Since(t).Round(time.Second).String()
+		if err != nil {
+			out := strings.Split(strings.TrimSpace(log.String()), "\n")
+			fmt.Println(strings.Join(out[max(0, len(out)-15):], "\n"))
+			fmt.Printf("FAIL %-12s %s  %v\n", n, took, err)
+			failed = append(failed, n)
+		} else {
+			fmt.Printf("ok   %-12s %s\n", n, took)
+		}
+		if e != nil {
+			_ = envs.Remove(base, e)
+		}
+	}
+	_ = os.RemoveAll(folder)
+	if len(failed) > 0 {
+		return ui.Die("presets that failed: %s", strings.Join(failed, " "))
+	}
 	return nil
 }
 

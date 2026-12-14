@@ -1,0 +1,5 @@
+about: MariaDB 11, user root, password dev
+image: docker.io/library/mariadb:11
+port: 3306
+env: MARIADB_ROOT_PASSWORD=dev
+volume: /var/lib/mysql

@@ -1,0 +1,4 @@
+about: Podman, to run containers inside (not Docker: the kernel lacks what it needs)
+# dbus-user-session: containers live in the user session, not in the ssh login that started them
+apt: podman uidmap passt catatonit dbus-user-session
+check: podman run --rm docker.io/library/hello-world

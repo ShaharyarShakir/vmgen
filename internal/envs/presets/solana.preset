@@ -1,0 +1,4 @@
+about: Rust, Node.js 22, solana CLI (agave) and anchor
+# versions are pinned where "latest" has broken: agave publishes a release before its files are uploaded
+tools: rust@stable node@22 github:anza-xyz/agave@4.4.2 github:solana-foundation/anchor@1.2.2
+check: solana --version && anchor --version

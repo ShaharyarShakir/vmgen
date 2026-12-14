@@ -34,6 +34,7 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
        vmgen tools ls|add|rm|update|caches   the shared tool store (mise) every environment reads
        vmgen base [--refresh]        build the shared base disk now (new does it when needed); --refresh: newest Debian
        vmgen doctor [--keep]         make a test environment, check everything, report timings, remove it
+       vmgen doctor --presets NAME...  try presets in throwaway environments (a few minutes each)
 
 How it works: one base disk (Debian 13, build tools, your user) is built once. Each environment is a
 small disk on top of it plus its own settings; it boots in about 2 seconds. The project folder is at the

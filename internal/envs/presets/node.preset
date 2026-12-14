@@ -1,0 +1,3 @@
+about: Node.js 22 and pnpm
+tools: node@22 pnpm@latest
+check: node -e 1 && pnpm --version

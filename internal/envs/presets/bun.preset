@@ -1,0 +1,3 @@
+about: Bun
+tools: bun@latest
+check: bun --version

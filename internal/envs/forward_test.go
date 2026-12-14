@@ -42,7 +42,8 @@ func TestForwarderFollowsWhatListens(t *testing.T) {
 }
 
 func TestGUISetAsksForAMatchingWaypipe(t *testing.T) {
-	_, pkgs, err := expand([]string{"gui"})
+	all, err := expand([]string{"gui"})
+	pkgs := all.Packages
 	if err != nil {
 		t.Fatal(err)
 	}

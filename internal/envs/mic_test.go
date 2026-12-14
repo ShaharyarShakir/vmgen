@@ -8,7 +8,8 @@ import (
 
 // These check what is decided here. Neither records nor reaches a machine; the sound path was tried by hand.
 func TestMic(t *testing.T) {
-	_, pkgs, err := expand([]string{"mic"})
+	all, err := expand([]string{"mic"})
+	pkgs := all.Packages
 	if err != nil {
 		t.Fatal(err)
 	}

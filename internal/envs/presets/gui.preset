@@ -1,0 +1,5 @@
+about: windows on this desktop, with OpenGL and Vulkan drawn by the CPU (Wayland apps)
+apt: waypipe libgl1 libegl1 libgl1-mesa-dri libvulkan1 mesa-vulkan-drivers
+apt: libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 libxkbcommon-x11-0
+apt: libfontconfig1 fonts-dejavu-core
+check: waypipe --version

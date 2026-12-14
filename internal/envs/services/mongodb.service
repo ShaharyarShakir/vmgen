@@ -1,0 +1,4 @@
+about: MongoDB 8, no password
+image: docker.io/library/mongo:8
+port: 27017
+volume: /data/db
