@@ -39,6 +39,25 @@ echo "$port" > /tmp/vmgen-helper
 if ! cmp -s $C/idle.sh /usr/local/sbin/vmgen-idle; then
   sudo install -m 755 $C/idle.sh /usr/local/sbin/vmgen-idle && sudo systemctl restart vmgen-idle
 fi
+# a sound server of its own, only for the microphone: the computer's audio goes into a pipe it reads
+if command -v pulseaudio >/dev/null; then
+  export LC_ALL=C PULSE_SERVER=` + guestPulse + `
+  if ! pactl info >/dev/null 2>&1; then
+    # a runtime folder of its own: the Debian package also starts a sound server, which has no microphone
+    PULSE_RUNTIME_PATH=/tmp/vmgen-pulse.run
+    export PULSE_RUNTIME_PATH
+    rm -f ` + guestMicPipe + `
+    pulseaudio -n -D --exit-idle-time=-1 --log-target=syslog \
+      -L "module-native-protocol-unix socket=${PULSE_SERVER#unix:}" \
+      -L 'module-pipe-source source_name=mic file=` + guestMicPipe + ` format=s16le rate=48000 channels=1' \
+      -L 'module-null-sink sink_name=speaker'
+    pactl set-default-source mic
+  fi
+  # "mic on" while a program here records (a paused stream does not count)
+  mic() { if pactl list source-outputs | grep -q 'Corked: no'; then echo "mic on"; else echo "mic off"; fi; }
+  pkill -f '^pactl subscribe' || true
+  { mic; pactl subscribe | grep --line-buffered source-output | while read -r _; do mic || exit; done; } &
+fi
 # one line every 2 s; writing to a connection that is gone ends this script
 while echo "ports $(ss -Htln | awk '{print $4}' | tr '\n' ' ')"; do sleep 2; done
 `
@@ -366,9 +385,20 @@ func (e *Env) helperSession(base string, n int) error {
 	f := &forwarder{fixed: e.Ports, have: map[int]int{}, free: portFree,
 		add:  func(here, inside int) error { return ctl("forward", here, inside) },
 		drop: func(here, inside int) error { return ctl("cancel", here, inside) }}
+	mic := &recorder{control: control}
+	defer mic.stop()
 	s := bufio.NewScanner(lines)
 	s.Buffer(make([]byte, 64<<10), 1<<20)
 	for s.Scan() {
+		// only a machine made with a microphone may turn it on, whatever it sends
+		if on, ok := strings.CutPrefix(s.Text(), "mic "); ok && e.Mic() {
+			if on == "on" {
+				mic.start()
+			} else {
+				mic.stop()
+			}
+			continue
+		}
 		if !strings.HasPrefix(s.Text(), "ports ") {
 			continue
 		}

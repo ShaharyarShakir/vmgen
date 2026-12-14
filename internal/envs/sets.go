@@ -28,6 +28,8 @@ var Sets = map[string]Set{
 		"waypipe", "libgl1", "libegl1", "libgl1-mesa-dri", "libvulkan1", "mesa-vulkan-drivers",
 		"libwayland-client0", "libwayland-cursor0", "libwayland-egl1", "libxkbcommon0", "libxkbcommon-x11-0",
 		"libfontconfig1", "fonts-dejavu-core"}},
+	"mic": {About: "this computer's microphone, only while a program inside is recording", Packages: []string{
+		"pulseaudio", "pulseaudio-utils", "libasound2-plugins"}},
 	"ethereum": {About: "Foundry (forge, cast, anvil) and Node.js 22", Tools: []string{"node@22", "foundry@latest"}},
 	"solana":   {About: "Rust, Node.js 22, solana CLI (agave) and anchor", Tools: []string{"rust@stable", "node@22", "github:anza-xyz/agave@4.4.2", "github:solana-foundation/anchor@1.2.2"}},
 }

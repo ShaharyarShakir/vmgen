@@ -62,6 +62,10 @@ vmgen                                                # full-screen dashboard
   0.9.2 once; 0.11 broke Vulkan programs). A machine with windows can talk to your desktop: the clipboard, and
   on a desktop without the Wayland security context protocol also things such as reading the screen. Give it
   only to projects you trust.
+- **Microphone** (`--with mic`): a program inside can record from this computer's microphone. It is captured
+  here only while something inside records, and sound goes one way: the machine cannot reach this computer's
+  sound server, and nothing it plays is heard. Any program in such a machine can record while it runs.
+  `VMGEN_MIC=NODE` picks another PipeWire source than the default. Needs `pw-record` here.
 - **Building GUI apps** needs their headers too, which `gui` does not add. A GPUI 0.2 app built with
   `--with gui,rust --apt libxkbcommon-dev,libxkbcommon-x11-dev,libwayland-dev,libvulkan-dev,libfontconfig-dev,libfreetype-dev,libx11-xcb-dev,libxcb1-dev,libzstd-dev,libasound2-dev,cmake,clang`
   (give it `-m 4096 -c 4`).

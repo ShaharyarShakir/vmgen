@@ -80,7 +80,7 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 		if err := c.Run(); err != nil {
 			return e, fmt.Errorf("installing packages failed: %w", err)
 		}
-		if e.GUI() {
+		if e.GUI() || e.Mic() {
 			e.stopHelper()
 			e.ensureHelper(base, out)
 		}
@@ -100,6 +100,9 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 	}
 	if e.GUI() {
 		vars = withWindowVars(vars)
+	}
+	if e.Mic() {
+		vars = withSoundVars(vars)
 	}
 	environment, profile, err := guestFiles(vars, "/home/"+u.Name)
 	if err != nil {
@@ -121,6 +124,15 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 		}
 	}
 	return nil
+}
+
+// withSoundVars points programs at the machine's sound server, which only has the microphone.
+func withSoundVars(tools map[string]string) map[string]string {
+	vars := map[string]string{"PULSE_SERVER": guestPulse}
+	for k, v := range tools {
+		vars[k] = v
+	}
+	return vars
 }
 
 // withWindowVars adds what toolkits read to draw on the machine's display, by the CPU.

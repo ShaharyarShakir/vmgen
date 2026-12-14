@@ -27,7 +27,7 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
                                      change it later (vmgen set --help)
        vmgen log NAME [LINES]        the end of its console (boot messages), when something does not start
        vmgen rm [-y] NAME...         delete the environment and its disk; the project folder stays
-       vmgen sets                    the ready-made sets for --with (node, python, rust, go, c, gui...)
+       vmgen sets                    the ready-made sets for --with (node, python, rust, go, c, gui, mic...)
        vmgen code NAME | zed NAME    open the project inside in VS Code or Zed (over ssh; starts it when stopped)
        vmgen ssh-config [--install|--remove|--print]   ~/.ssh/vmgen.config ("ssh NAME.vmgen"); --install adds its
                                      Include line to ~/.ssh/config (code and zed do that themselves)
