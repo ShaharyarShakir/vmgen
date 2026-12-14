@@ -80,6 +80,11 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   inside): QEMU paused with io-error, `ls` said why, `start` and `run` refused while under 1 GiB was free, `start`
   resumed once there was space, the write finished with a matching checksum and dmesg showed no disk errors.
 
+## Other Linux distributions, verified 2026-12-12 (podman containers with /dev/kvm, `vmgen doctor`)
+- All checks passed with the distribution's own packages on Debian 13, Fedora and Arch, and with the Nix package
+  on Ubuntu 24.04 (its own virtiofsd 1.10 has no --readonly, and vmgen says so).
+- A container shares this host's kernel: no real distro kernel, SELinux, AppArmor, kvm group or login session.
+
 ## Verified 2026-12-13 (ports and windows; windows on hidden compositors, not the owner's desktop)
 - A localhost-only server inside was reachable here 1.7 s later (`vmgen doctor` checks this).
 - `--with gui` on headless weston: vkcube (Vulkan) and es2gears (OpenGL) drew; on headless cage a GPUI 0.2.2
@@ -95,3 +100,4 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - Not tried: windows on the real desktop, keyboard, mouse, clipboard, resizing; Qt, GTK, Electron, Tauri.
 - aarch64: the Go code compiles for it, but QEMU (`qemu-system-x86_64`, `-M microvm`), the kernel and the Debian
   image are x86_64 only.
+- macOS and Windows: not supported. The owner wants them through each system's own virtualization.

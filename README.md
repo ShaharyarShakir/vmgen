@@ -80,6 +80,25 @@ $VMGEN_HOME (default ~/.vms)
   .cache/             shared download caches
 ```
 
+## Other Linux distributions
+
+vmgen needs `/dev/kvm` (x86_64) and a few host programs. With Nix it brings them itself:
+
+```
+git clone git@github.com:ShaharyarShakir/vmgen.git && cd vmgen && nix profile install .
+```
+
+Without Nix, install the distribution's packages and build the binary (`make build && make install`):
+
+```
+sudo apt install qemu-system-x86 qemu-utils virtiofsd fdisk openssh-client          # Debian 13
+sudo dnf install qemu-system-x86-core qemu-img virtiofsd util-linux openssh-clients # Fedora
+sudo pacman -S qemu-system-x86 qemu-img virtiofsd util-linux openssh                # Arch
+```
+
+virtiofsd must be 1.11 or later. Ubuntu 24.04 ships 1.10, so use Nix there. If `/dev/kvm` says permission
+denied: `sudo usermod -aG kvm $USER`, then log out and in.
+
 ## Check it
 
 `vmgen doctor` makes a throwaway environment, checks tools, file ownership, the caches, DNS, stop and start,
