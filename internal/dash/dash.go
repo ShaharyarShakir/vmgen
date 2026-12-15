@@ -1,55 +1,31 @@
+// Package dash is vmgen's full-screen terminal dashboard. It reads state from the same files the commands
+// use and changes it only by running the vmgen binary, so both always behave the same.
 package dash
 
+// The screen is built around the machines: the list on the left, and the selected one on the right with a
+// tab per subject (tabs.go). Things are added and removed through one search (picker.go).
+
 import (
-	"bufio"
-	"io"
 	"os"
 	"os/exec"
-	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"vmgen/internal/catalog"
 	"vmgen/internal/registry"
 )
 
-// Pages, in sidebar order.
-const (
-	pageOverview = iota
-	pageEnvs
-	pageTools
-	pageActivity
-)
-
-var pageNames = []string{"Overview", "Environments", "Tools", "Activity"}
-
-type job struct {
-	title string
-	lines []string
-	done  bool
-	err   error
-	ch    chan tea.Msg
-}
-
 type (
-	tickMsg      time.Time
-	snapMsg      snapshot
-	catalogueMsg [][2]string
-	lineMsg      struct {
-		j    *job
-		text string
-	}
-	endMsg struct {
-		j   *job
-		err error
-	}
+	tickMsg    time.Time
+	snapMsg    snapshot
 	execMsg    struct{ err error }
 	storageMsg []usage
 )
 
-// button is an action offered for the current page: a key, and a clickable label in the footer.
+// button is an action offered now: a key, and a clickable label in the footer.
 type button struct{ key, label string }
 
 type hit struct {
@@ -57,33 +33,41 @@ type hit struct {
 	do        func() tea.Cmd
 }
 
+type confirm struct {
+	question string
+	yes      func() tea.Cmd
+}
+
 type model struct {
 	base, exe string
 	w, h      int
-	page      int
-	cursor    [7]int
-	scroll    [7]int
-	snap      snapshot
-	loading   bool
-	tools     [][2]string
-	filter    string
-	typing    bool // typing in the toolchain search
-	picked    map[string]bool
+
+	sel, sideScroll int // left list: the machines, then "new machine", then "this computer"
+	tab, scroll     int // the right side's tab, and how far its text is scrolled
+
+	snap    snapshot
+	loading bool
+	follow  string // a machine being made: select it once it is in the list
 
 	storage   []usage
 	cur, prev sample
 	cpu, mem  []float64
 
-	jobs    []*job
+	// what the search looks through, loaded when first needed
+	tools, packages []catalog.Item
+	asked           bool
+	loadErr         string
+
+	picker  *picker
 	form    *form
 	confirm *confirm
-	status  string
-	hits    []hit
-}
+	help    bool
 
-type confirm struct {
-	question string
-	yes      func() tea.Cmd
+	jobs    []*job
+	jobOpen bool // the output of the last job fills the right side
+
+	status string
+	hits   []hit
 }
 
 // Run opens the dashboard and returns when the user quits.
@@ -98,14 +82,14 @@ func Run() error {
 }
 
 func newModel(base, exe string) *model {
-	return &model{base: base, exe: exe, w: 100, h: 30, picked: map[string]bool{}}
+	return &model{base: base, exe: exe, w: 100, h: 30}
 }
 
 func (m *model) Init() tea.Cmd {
 	m.cur = readSample(m.base)
 	m.loading = true
 	base := m.base
-	return tea.Batch(tick(), m.refresh(), func() tea.Msg { return storageMsg(storage(base)) }, func() tea.Msg { return catalogueMsg(catalogue(m.base)) })
+	return tea.Batch(tick(), m.refresh(), func() tea.Msg { return storageMsg(storage(base)) })
 }
 
 func tick() tea.Cmd {
@@ -117,213 +101,131 @@ func (m *model) refresh() tea.Cmd {
 	return func() tea.Msg { return snapMsg(collect(base)) }
 }
 
-var ansiRE = regexp.MustCompile("\x1b\\[[0-9;?]*[a-zA-Z]")
+// The left list has two rows after the machines.
+func (m *model) newRow() int  { return len(m.snap.envs) }
+func (m *model) hostRow() int { return len(m.snap.envs) + 1 }
 
-// clean makes command output safe to draw: no escape sequences, and only the last frame of a progress line.
-func clean(s string) string {
-	s = ansiRE.ReplaceAllString(s, "")
-	if i := strings.LastIndex(strings.TrimRight(s, "\r"), "\r"); i >= 0 {
-		s = s[i+1:]
+// selected is the machine the left list is on.
+func (m *model) selected() (row, bool) {
+	if m.sel >= 0 && m.sel < len(m.snap.envs) {
+		return m.snap.envs[m.sel], true
 	}
-	return strings.Map(func(r rune) rune {
-		if r == '\t' {
-			return ' '
-		}
-		if r < 32 || r == 127 {
-			return -1
-		}
-		return r
-	}, s)
+	return row{}, false
 }
 
-// start runs "vmgen args..." and streams its output into the Activity page.
-func (m *model) start(args ...string) tea.Cmd {
-	j := &job{title: "vmgen " + strings.Join(args, " "), ch: make(chan tea.Msg, 64)}
-	m.jobs = append(m.jobs, j)
-	m.page = pageActivity
-	m.cursor[pageActivity] = len(m.jobs) - 1
-	cmd := exec.Command(m.exe, args...)
-	cmd.Env = append(os.Environ(), "VMGEN_PLAIN=1")
-	r, w := io.Pipe()
-	cmd.Stdout, cmd.Stderr = w, w
-	if err := cmd.Start(); err != nil {
-		j.done, j.err = true, err
-		return nil
+func (m *model) selectRow(i int) {
+	i = max(0, min(i, m.hostRow()))
+	if i != m.sel {
+		m.sel, m.scroll, m.status = i, 0, ""
 	}
-	read := make(chan struct{})
-	go func() {
-		sc := bufio.NewScanner(r)
-		sc.Buffer(make([]byte, 64*1024), 1024*1024)
-		for sc.Scan() {
-			j.ch <- lineMsg{j, clean(sc.Text())}
-		}
-		_, _ = io.Copy(io.Discard, r) // a line too long for the scanner must not block the command
-		close(read)
-	}()
-	go func() {
-		err := cmd.Wait()
-		w.Close()
-		<-read
-		j.ch <- endMsg{j, err}
-	}()
-	return wait(j)
 }
-
-func wait(j *job) tea.Cmd { return func() tea.Msg { return <-j.ch } }
 
 // attach hands the terminal to an interactive command (a shell) and comes back afterwards.
 func (m *model) attach(args ...string) tea.Cmd {
 	return tea.ExecProcess(exec.Command(m.exe, args...), func(err error) tea.Msg { return execMsg{err} })
 }
 
-func (m *model) rows() []row {
-	switch m.page {
-	case pageEnvs:
-		return m.snap.envs
-	}
-	return nil
-}
-
-// toolRows is the catalogue narrowed by the search, installed tools first.
-func (m *model) toolRows() [][2]string {
-	q := strings.ToLower(m.filter)
-	var out [][2]string
-	for _, t := range m.tools {
-		if q == "" || strings.Contains(t[0], q) || strings.Contains(strings.ToLower(t[1]), q) {
-			out = append(out, t)
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool {
-		a, b := m.snap.installed[out[i][0]] != "", m.snap.installed[out[j][0]] != ""
-		if a != b {
-			return a
-		}
-		if q != "" {
-			return strings.HasPrefix(out[i][0], q) && !strings.HasPrefix(out[j][0], q)
-		}
-		return false
-	})
-	return out
-}
-
-func (m *model) count() int {
-	switch m.page {
-	case pageTools:
-		return len(m.toolRows())
-	case pageActivity:
-		return len(m.jobs)
-	}
-	return len(m.rows())
-}
-
-func (m *model) selected() (row, bool) {
-	rows := m.rows()
-	if i := m.cursor[m.page]; i >= 0 && i < len(rows) {
-		return rows[i], true
-	}
-	return row{}, false
-}
-
-func (m *model) move(d int) {
-	m.cursor[m.page] = max(0, min(m.cursor[m.page]+d, m.count()-1))
-}
-
 func (m *model) buttons() []button {
-	switch m.page {
-	case pageEnvs:
-		return []button{{"enter", "shell"}, {"c", "new"}, {"s", "start/stop"}, {"o", "VS Code"}, {"z", "Zed"}, {"l", "console log"}, {"p", "snapshot"}, {"d", "delete"}}
-	case pageTools:
-		return []button{{"/", "search"}, {"space", "pick"}, {"enter", "install"}, {"n", "new env with picked"}, {"x", "remove"}}
+	switch {
+	case m.picker != nil:
+		return m.picker.buttons()
+	case m.form != nil:
+		return []button{{"↑↓", "move"}, {"←→", "change"}, {"enter", "next / create"}, {"esc", "cancel"}}
+	case m.jobOpen:
+		return []button{{"↑↓", "scroll"}, {"esc", "close"}}
 	}
-	return []button{{"c", "new environment"}, {"r", "refresh"}}
+	var out []button
+	if r, ok := m.selected(); ok {
+		start := button{"s", "start"}
+		if r.running && r.state == "running" {
+			start.label = "stop"
+		}
+		out = []button{{"a", "add"}, {"x", "remove"}, {"enter", "shell"}, start, {"o", "VS Code"}, {"z", "Zed"},
+			{"p", "snapshot"}, {"d", "delete"}}
+	} else if m.sel == m.hostRow() {
+		out = []button{{"x", "remove a tool"}, {"r", "refresh"}}
+	} else {
+		out = []button{{"enter", "new machine"}}
+	}
+	if len(m.jobs) > 0 {
+		out = append(out, button{"e", "output"})
+	}
+	return append(out, button{"?", "help"}, button{"q", "quit"})
 }
 
-// act does what a key or footer button means on the current page.
+// act does what a key or a footer button means on the main screen.
 func (m *model) act(key string) tea.Cmd {
-	r, ok := m.selected()
+	r, onMachine := m.selected()
 	switch key {
+	case "q":
+		return tea.Quit
+	case "up", "k":
+		m.selectRow(m.sel - 1)
+	case "down", "j":
+		m.selectRow(m.sel + 1)
+	case "tab", "right", "l":
+		m.tab, m.scroll = (m.tab+1)%len(tabs), 0
+	case "shift+tab", "left", "h":
+		m.tab, m.scroll = (m.tab+len(tabs)-1)%len(tabs), 0
+	case "1", "2", "3", "4", "5", "6", "7", "8", "9":
+		if i := int(key[0] - '1'); i < len(tabs) {
+			m.tab, m.scroll = i, 0
+		}
+	case "pgup":
+		m.scroll += 10
+	case "pgdown":
+		m.scroll = max(0, m.scroll-10)
 	case "r":
 		m.loading = true
-		return m.refresh()
-	case "c", "n":
-		m.form = newEnvForm(m.pickedList())
-		return nil
-	}
-	if m.page == pageTools {
-		return m.toolAct(key)
-	}
-	if !ok {
-		return nil
-	}
-	if m.page != pageEnvs {
-		return nil
-	}
-	args := func(verb string, extra ...string) []string {
-		return append([]string{verb, r.name}, extra...)
-	}
-	switch key {
+		base := m.base
+		return tea.Batch(m.refresh(), func() tea.Msg { return storageMsg(storage(base)) })
+	case "n":
+		m.form = newEnvForm()
+	case "?":
+		m.help = true
+	case "e":
+		if len(m.jobs) > 0 {
+			m.jobOpen, m.scroll = true, 0
+		}
+	case "esc":
+		m.status = ""
+		m.dismissJobs()
 	case "enter":
-		return m.attach(args("shell")...)
-	case "s":
-		if r.running && !r.paused {
-			return m.start(args("stop")...)
+		switch {
+		case onMachine:
+			return m.attach("shell", r.env.Name)
+		case m.sel == m.newRow():
+			m.form = newEnvForm()
 		}
-		return m.start(args("start")...)
-	case "o":
-		return m.start("code", r.name)
-	case "z":
-		return m.start("zed", r.name)
-	case "l":
-		return m.start("log", r.name)
-	case "p":
-		return m.start("snap", r.name)
-	case "d":
-		m.confirm = &confirm{"Delete " + r.name + " and its disk? (the folder stays)", func() tea.Cmd { return m.start("rm", "-y", r.name) }}
-	}
-	return nil
-}
-
-func (m *model) pickedList() []string {
-	var list []string
-	for t := range m.picked {
-		list = append(list, t)
-	}
-	sort.Strings(list)
-	return list
-}
-
-func (m *model) toolAct(key string) tea.Cmd {
-	list := m.toolRows()
-	i := m.cursor[pageTools]
-	if i < 0 || i >= len(list) {
-		return nil
-	}
-	name := list[i][0]
-	switch key {
-	case "/":
-		m.typing = true
-	case " ", "space":
-		if m.picked[name] {
-			delete(m.picked, name)
-		} else {
-			m.picked[name] = true
-		}
-	case "enter":
-		names := m.pickedList()
-		if len(names) == 0 {
-			names = []string{name}
-		}
-		return m.start(append([]string{"tools", "add"}, names...)...)
 	case "x":
-		if m.snap.installed[name] != "" {
-			m.confirm = &confirm{"Remove " + name + " from the shared store?", func() tea.Cmd { return m.start("tools", "rm", name) }}
+		if m.sel == m.hostRow() {
+			return m.openStoreRemove()
+		}
+		if onMachine {
+			return m.openRemove(r)
 		}
 	}
-	return nil
-}
-
-func (m *model) goTo(page int) tea.Cmd {
-	m.page, m.typing = page, false
+	if !onMachine {
+		return nil
+	}
+	name := r.env.Name
+	switch key {
+	case "a", "/":
+		return m.openAdd(r)
+	case "s":
+		if r.running && r.state == "running" {
+			return m.start(name, "stop", name)
+		}
+		return m.start(name, "start", name)
+	case "o":
+		return m.start(name, "code", name)
+	case "z":
+		return m.start(name, "zed", name)
+	case "p":
+		return m.start(name, "snap", name)
+	case "d":
+		m.confirm = &confirm{"Delete " + name + " and its disk? (the folder stays)", func() tea.Cmd { return m.start(name, "rm", "-y", name) }}
+	}
 	return nil
 }
 
@@ -340,26 +242,27 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.mem = push(m.mem, float64(m.cur.memUsed)/float64(m.cur.memTotal))
 		}
 		cmds := []tea.Cmd{tick()}
-		if !m.loading && time.Time(msg).Second()%5 == 0 {
+		if !m.loading && time.Time(msg).Second()%3 == 0 {
 			m.loading = true
 			cmds = append(cmds, m.refresh())
 		}
 		return m, tea.Batch(cmds...)
 	case snapMsg:
-		m.snap, m.loading = snapshot(msg), false
-		m.cursor[pageEnvs] = max(0, min(m.cursor[pageEnvs], len(m.snap.envs)-1))
-	case catalogueMsg:
-		m.tools = msg
+		m.setSnapshot(snapshot(msg))
 	case storageMsg:
 		m.storage = msg
+	case toolsMsg:
+		m.tools = msg.items
+		m.noteLoad(msg.err)
+	case packagesMsg:
+		m.packages = msg.items
+		m.noteLoad(msg.err)
 	case lineMsg:
-		msg.j.lines = append(msg.j.lines, msg.text)
-		if len(msg.j.lines) > 2000 {
-			msg.j.lines = msg.j.lines[len(msg.j.lines)-2000:]
-		}
+		msg.j.add(msg.text)
 		return m, wait(msg.j)
 	case endMsg:
 		msg.j.done, msg.j.err = true, msg.err
+		m.loading = true
 		return m, m.refresh()
 	case execMsg:
 		m.status = ""
@@ -375,84 +278,107 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// setSnapshot keeps the same row selected when the list of machines changes under it.
+func (m *model) setSnapshot(s snapshot) {
+	old, had := m.selected()
+	wasHost, wasNew := m.sel == m.hostRow(), m.sel == m.newRow()
+	first := len(m.snap.envs) == 0
+	m.snap, m.loading = s, false
+	switch {
+	case had:
+		if i := slices.IndexFunc(s.envs, func(r row) bool { return r.env.Name == old.env.Name }); i >= 0 {
+			m.sel = i
+		} else {
+			m.sel = max(0, min(m.sel, len(s.envs)-1)) // it was deleted: stay on a machine
+			if len(s.envs) == 0 {
+				m.sel = m.newRow()
+			}
+		}
+	case !first && wasHost:
+		m.sel = m.hostRow()
+	case !first && wasNew:
+		m.sel = m.newRow()
+	}
+	if i := slices.IndexFunc(s.envs, func(r row) bool { return r.env.Name == m.follow }); i >= 0 {
+		m.sel, m.follow, m.scroll = i, "", 0
+	}
+	m.sel = max(0, min(m.sel, m.hostRow()))
+}
+
 func (m *model) mouse(msg tea.MouseMsg) tea.Cmd {
 	if msg.Action != tea.MouseActionPress {
 		return nil
 	}
+	wheel := 0
 	switch msg.Button {
 	case tea.MouseButtonWheelUp:
-		m.move(-3)
+		wheel = -1
 	case tea.MouseButtonWheelDown:
-		m.move(3)
+		wheel = 1
 	case tea.MouseButtonLeft:
 		for _, h := range m.hits {
 			if msg.Y == h.y && msg.X >= h.x0 && msg.X < h.x1 {
 				return h.do()
 			}
 		}
+		return nil
+	default:
+		return nil
+	}
+	switch {
+	case m.picker != nil:
+		m.picker.move(3 * wheel)
+	case m.jobOpen || (tabs[m.tab].tail):
+		m.scroll = max(0, m.scroll-3*wheel) // counted back from the end
+	default:
+		m.scroll = max(0, m.scroll+3*wheel)
 	}
 	return nil
 }
 
 func (m *model) key(k tea.KeyMsg) tea.Cmd {
 	s := k.String()
-	if s == "ctrl+c" {
+	switch {
+	case s == "ctrl+c":
 		return tea.Quit
-	}
-	if m.confirm != nil {
+	case m.confirm != nil:
 		c := m.confirm
 		m.confirm = nil
 		if s == "y" || s == "Y" {
 			return c.yes()
 		}
 		return nil
-	}
-	if m.form != nil {
+	case m.help:
+		m.help = false
+		return nil
+	case m.picker != nil:
+		return m.pickerKey(k)
+	case m.form != nil:
 		return m.formKey(k)
-	}
-	if m.typing {
-		switch k.Type {
-		case tea.KeyEsc:
-			m.typing, m.filter = false, ""
-		case tea.KeyEnter:
-			m.typing = false
-		case tea.KeyBackspace:
-			if r := []rune(m.filter); len(r) > 0 {
-				m.filter = string(r[:len(r)-1])
-			}
-		case tea.KeyRunes:
-			m.filter += string(k.Runes)
-		case tea.KeyUp:
-			m.move(-1)
-		case tea.KeyDown:
-			m.move(1)
+	case m.jobOpen:
+		switch s {
+		case "esc", "e", "q":
+			m.jobOpen, m.scroll = false, 0
+			m.dismissJobs()
+		case "up", "k":
+			m.scroll++
+		case "down", "j":
+			m.scroll = max(0, m.scroll-1)
+		case "pgup":
+			m.scroll += 10
+		case "pgdown":
+			m.scroll = max(0, m.scroll-10)
 		}
-		m.move(0)
 		return nil
 	}
-	switch s {
-	case "q":
-		return tea.Quit
-	case "up", "k":
-		m.move(-1)
-	case "down", "j":
-		m.move(1)
-	case "pgup":
-		m.move(-10)
-	case "pgdown":
-		m.move(10)
-	case "tab", "right":
-		return m.goTo((m.page + 1) % len(pageNames))
-	case "shift+tab", "left":
-		return m.goTo((m.page + len(pageNames) - 1) % len(pageNames))
-	case "1", "2", "3", "4":
-		return m.goTo(int(s[0] - '1'))
-	case "esc":
-		m.filter, m.status = "", ""
-	default:
-		return m.act(s)
-	}
-	return nil
+	return m.act(s)
+}
+
+// unique is the values without repeats, sorted.
+func unique(list []string) []string {
+	out := slices.Clone(list)
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 func push(h []float64, v float64) []float64 {
@@ -461,4 +387,11 @@ func push(h []float64, v float64) []float64 {
 		h = h[len(h)-240:]
 	}
 	return h
+}
+
+func dashed(list []string) string {
+	if len(list) == 0 {
+		return "-"
+	}
+	return strings.Join(list, " ")
 }

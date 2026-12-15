@@ -16,18 +16,18 @@ import (
 	"vmgen/internal/toolchain"
 )
 
-// row is one line of a table: cells for the columns, plus what the detail pane shows.
+// row is one machine as the dashboard shows it.
 type row struct {
-	name    string
-	cells   []string
+	env     envs.Env
+	state   string // "running", "stopped", or why QEMU paused it
 	running bool
-	paused  bool // QEMU stopped it; start resumes it
-	detail  [][2]string
+	memory  string // what it uses here now
+	ports   []string
 }
 
 type snapshot struct {
 	envs      []row
-	installed map[string]string // tool name -> versions
+	installed map[string]string // tool name -> versions in the shared store
 }
 
 type sample struct {
@@ -81,33 +81,22 @@ func readSample(base string) sample {
 	return s
 }
 
-// collect reads everything the tables show. It runs off the UI loop.
+// collect reads everything the screen shows. It runs off the UI loop.
 func collect(base string) snapshot {
 	var snap snapshot
 	for _, e := range envs.List(base) {
-		state, mem := "stopped", "-"
+		r := row{env: *e, state: "stopped", memory: "-"}
 		if pid := e.PID(base); pid > 0 {
-			state, mem = "running", rss(pid)
+			r.state, r.running, r.memory = "running", true, rss(pid)
 			if st := e.Status(base); st != "" && st != "running" {
-				state = st // QEMU paused it, for example on a disk error
+				r.state = st // QEMU paused it, for example on a disk error
 				if st == "io-error" {
-					state = "paused: disk full"
+					r.state = "paused: disk full"
 				}
 			}
 		}
-		with := strings.Join(e.Sets, ",")
-		ports := "-"
-		if list := e.PortList(base); len(list) > 0 {
-			ports = strings.Join(list, " ")
-		}
-		snap.envs = append(snap.envs, row{
-			name: e.Name, running: state != "stopped", paused: state != "stopped" && state != "running",
-			cells: []string{e.Name, state, mem, dash(with), e.Folder},
-			detail: [][2]string{{"folder", e.Folder}, {"tools", dash(strings.Join(e.Tools, " "))},
-				{"packages", dash(strings.Join(e.Packages, " "))}, {"ports", ports},
-				{"memory", strconv.Itoa(e.Memory) + "M at most"}, {"cpus", strconv.Itoa(e.CPUs)},
-				{"idle stop", strconv.Itoa(e.Idle) + " min"}, {"ssh", "ssh " + e.Name + ".vmgen"}},
-		})
+		r.ports = e.PortList(base)
+		snap.envs = append(snap.envs, r)
 	}
 	snap.installed = map[string]string{}
 	if list, err := toolchain.List(base); err == nil {
@@ -155,25 +144,6 @@ func storage(base string) []usage {
 	return out
 }
 
-// catalogue lists every tool mise can install, as [name, source] pairs.
-func catalogue(base string) [][2]string {
-	cmd, err := toolchain.MiseCmd(base, "registry")
-	if err != nil {
-		return nil
-	}
-	out, err := cmd.Output()
-	if err != nil {
-		return nil
-	}
-	var list [][2]string
-	for _, line := range strings.Split(string(out), "\n") {
-		if f := strings.Fields(line); len(f) >= 2 {
-			list = append(list, [2]string{f[0], f[1]})
-		}
-	}
-	return list
-}
-
 func rss(pid int) string {
 	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/status")
 	if err != nil {
@@ -186,11 +156,4 @@ func rss(pid int) string {
 		}
 	}
 	return "-"
-}
-
-func dash(s string) string {
-	if strings.TrimSpace(s) == "" {
-		return "-"
-	}
-	return s
 }

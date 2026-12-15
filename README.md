@@ -17,7 +17,18 @@ vmgen snap web before-upgrade | snaps web | restore web before-upgrade   # disk 
 vmgen code web | vmgen zed web                       # the project inside, in VS Code or Zed
 vmgen ssh-config --install                           # "ssh web.vmgen" for anything else (scp, rsync, other editors)
 vmgen                                                # full-screen dashboard
+vmgen search redis                                   # presets, services, tools and Debian packages
 ```
+
+## The dashboard
+
+The machines are on the left (also "new machine" and "this computer": its load, vmgen's disk use and the
+shared tools). The selected machine has the tabs Info, Tools, Services, Ports and Log. `a` (or `/`) opens one
+search over presets, services, mise tools and Debian packages: type, `space` ticks, `enter` shows what will
+happen, `enter` again does it; the search and ticks are gone afterwards. `x` removes. `enter` opens a shell,
+`s` starts or stops, `o`/`z` open VS Code/Zed, `p` takes a snapshot, `d` deletes, `?` lists the keys. A
+command's output shows at the bottom while it runs, and stays when it failed. The Debian package list (13 MB
+from deb.debian.org) is fetched on the first search and at most weekly, into `~/.vms/.host`.
 
 ## How it works
 
