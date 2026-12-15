@@ -1,0 +1,4 @@
+about: Redis
+image: docker.io/library/redis:alpine
+port: 6379
+volume: /data

@@ -27,13 +27,14 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
                                      change it later (vmgen set --help)
        vmgen log NAME [LINES]        the end of its console (boot messages), when something does not start
        vmgen rm [-y] NAME...         delete the environment and its disk; the project folder stays
-       vmgen sets                    the ready-made sets for --with (node, python, rust, go, c, gui...)
+       vmgen sets                    the ready-made sets for --with (node, python, rust, go, c, gui, mic...)
        vmgen code NAME | zed NAME    open the project inside in VS Code or Zed (over ssh; starts it when stopped)
        vmgen ssh-config [--install|--remove|--print]   ~/.ssh/vmgen.config ("ssh NAME.vmgen"); --install adds its
                                      Include line to ~/.ssh/config (code and zed do that themselves)
        vmgen tools ls|add|rm|update|caches   the shared tool store (mise) every environment reads
        vmgen base [--refresh]        build the shared base disk now (new does it when needed); --refresh: newest Debian
        vmgen doctor [--keep]         make a test environment, check everything, report timings, remove it
+       vmgen doctor --presets NAME...  try presets in throwaway environments (a few minutes each)
 
 How it works: one base disk (Debian 13, build tools, your user) is built once. Each environment is a
 small disk on top of it plus its own settings; it boots in about 2 seconds. The project folder is at the

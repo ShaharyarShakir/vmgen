@@ -12,6 +12,7 @@ type Change struct {
 	With    []string // sets or mise specs to add
 	Without []string // sets or tool names to take out
 	Apt     []string // Debian packages to add
+	Service []string // services to add
 	Ports   *[]int   // the new list of forwarded ports
 	Memory  *int
 	CPUs    *int
@@ -23,6 +24,10 @@ func toolName(spec string) string { n, _ := splitSpec(spec); return n }
 // apply changes e in memory and checks the result.
 func (c Change) apply(e *Env) error {
 	for _, w := range c.Without {
+		if slices.Contains(e.Services, w) {
+			e.Services = slices.DeleteFunc(e.Services, func(x string) bool { return x == w })
+			continue
+		}
 		if s, ok := Sets[w]; ok && slices.Contains(e.Sets, w) {
 			e.Sets = slices.DeleteFunc(e.Sets, func(x string) bool { return x == w })
 			e.Tools = slices.DeleteFunc(e.Tools, func(t string) bool { return slices.Contains(s.Tools, t) })
@@ -36,20 +41,17 @@ func (c Change) apply(e *Env) error {
 		}
 	}
 	if len(c.With) > 0 {
-		tools, pkgs, err := expand(c.With)
+		with, err := expand(c.With)
 		if err != nil {
 			return err
 		}
-		for _, t := range tools {
+		e.Services = union(e.Services, with.Services)
+		for _, t := range with.Tools {
 			// a new version of a tool replaces the old one
 			e.Tools = slices.DeleteFunc(e.Tools, func(x string) bool { return toolName(x) == toolName(t) })
 			e.Tools = append(e.Tools, t)
 		}
-		for _, p := range pkgs {
-			if !slices.Contains(e.Packages, p) {
-				e.Packages = append(e.Packages, p)
-			}
-		}
+		e.Packages = union(e.Packages, with.Packages)
 		for _, w := range c.With {
 			for _, x := range strings.FieldsFunc(w, func(r rune) bool { return r == ',' || r == ' ' }) {
 				if !slices.Contains(e.Sets, x) {
@@ -63,6 +65,8 @@ func (c Change) apply(e *Env) error {
 			e.Packages = append(e.Packages, p)
 		}
 	}
+	e.Services = union(e.Services, c.Service)
+	e.needs()
 	if c.Ports != nil {
 		e.Ports = *c.Ports
 	}
@@ -75,7 +79,7 @@ func (c Change) apply(e *Env) error {
 	if c.Idle != nil {
 		e.Idle = *c.Idle
 	}
-	o := Options{Name: e.Name, Packages: e.Packages, Ports: e.Ports, Memory: e.Memory, CPUs: e.CPUs, Idle: e.Idle}
+	o := Options{Name: e.Name, Packages: e.Packages, Services: e.Services, Ports: e.Ports, Memory: e.Memory, CPUs: e.CPUs, Idle: e.Idle}
 	return o.check()
 }
 
@@ -84,6 +88,7 @@ func (c Change) apply(e *Env) error {
 func Update(base string, e *Env, c Change, out io.Writer) (restart bool, err error) {
 	old := *e
 	old.Tools, old.Packages, old.Ports = slices.Clone(e.Tools), slices.Clone(e.Packages), slices.Clone(e.Ports)
+	old.Services = slices.Clone(e.Services)
 	if err := c.apply(e); err != nil {
 		return false, err
 	}
@@ -101,7 +106,8 @@ func Update(base string, e *Env, c Change, out io.Writer) (restart bool, err err
 	}
 	running := e.PID(base) != 0
 	pkgs := !slices.Equal(old.Packages, e.Packages)
-	if !running && pkgs {
+	services := !slices.Equal(old.Services, e.Services)
+	if !running && (pkgs || services) {
 		// packages are installed inside, so the machine has to run for that
 		if err := Start(base, e, out); err != nil {
 			return false, err
@@ -117,6 +123,11 @@ func Update(base string, e *Env, c Change, out io.Writer) (restart bool, err err
 		s.Stdin, s.Stdout, s.Stderr = nil, out, out
 		if err := s.Run(); err != nil {
 			return false, fmt.Errorf("applying it inside failed: %w", err)
+		}
+		if services {
+			if err := e.startServices(base, out); err != nil {
+				return false, err
+			}
 		}
 		if pkgs || !slices.Equal(old.Ports, e.Ports) {
 			e.stopHelper()

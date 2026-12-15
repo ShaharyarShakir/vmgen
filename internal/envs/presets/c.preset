@@ -1,0 +1,3 @@
+about: clang, gdb, cmake, ninja (gcc and make are always there)
+apt: clang clangd gdb cmake ninja-build
+check: echo "int main(){return 0;}" | clang -x c - -o /tmp/vmgen-check-c && cmake --version && ninja --version

@@ -62,6 +62,18 @@ vmgen                                                # full-screen dashboard
   0.9.2 once; 0.11 broke Vulkan programs). A machine with windows can talk to your desktop: the clipboard, and
   on a desktop without the Wayland security context protocol also things such as reading the screen. Give it
   only to projects you trust.
+- **Microphone** (`--with mic`): a program inside can record from this computer's microphone. It is captured
+  here only while something inside records, and sound goes one way: the machine cannot reach this computer's
+  sound server, and nothing it plays is heard. Any program in such a machine can record while it runs.
+  `VMGEN_MIC=NODE` picks another PipeWire source than the default. Needs `pw-record` here.
+- **Presets** (`--with`, `vmgen sets`): `tauri`, `gpui`, `speech`, `containers`, `node`, `rust` and more. Each
+  is a small file; put your own in `~/.vms/presets/NAME.preset`, with `key: value` lines: `about`, `tools`,
+  `apt`, `services`, `include` (other presets), `check`. `vmgen doctor --presets NAME...` tries them.
+- **Services** (`--service postgres,redis`, on `new` or `set`; `--without redis` takes one out): containers in
+  one Podman pod inside, started with the machine and reached on localhost. Data stays until `vmgen rm`.
+  Built in: postgres (password `dev`), redis, mariadb (password `dev`), mongodb. Your own:
+  `~/.vms/services/NAME.service` with `image`, `port`, `env`, `volume`. A running service does not keep the
+  machine awake (`vmgen set NAME --idle 0`). Docker does not work inside.
 - **Building GUI apps** needs their headers too, which `gui` does not add. A GPUI 0.2 app built with
   `--with gui,rust --apt libxkbcommon-dev,libxkbcommon-x11-dev,libwayland-dev,libvulkan-dev,libfontconfig-dev,libfreetype-dev,libx11-xcb-dev,libxcb1-dev,libzstd-dev,libasound2-dev,cmake,clang`
   (give it `-m 4096 -c 4`).

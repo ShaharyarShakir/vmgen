@@ -33,7 +33,7 @@ func init() {
 	register(cmdLog, "log")
 }
 
-const newUsage = `usage: vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt PKG,...] [-p PORT,...] [-m MiB] [-c CPUS] [--idle MIN]
+const newUsage = `usage: vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt PKG,...] [--service NAME,...] [-p PORT,...] [-m MiB] [-c CPUS] [--idle MIN]
        vmgen new .            an environment for this folder, named after it
        vmgen new ~/code/app   an environment for that folder, named after it
 
@@ -42,6 +42,7 @@ const newUsage = `usage: vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt P
   -n, --name    the name, when the folder comes first
   --with        sets (vmgen sets) or any mise tool: node,rust or zig@0.13,github:owner/repo
   --apt         extra Debian packages
+  --service     containers that run inside and start with the machine: postgres,redis (vmgen sets)
   -p, --ports   always forward these ports from 127.0.0.1 here (a server on one of them listens on 0.0.0.0).
                 Without it, any port a program inside listens on (1024-32767) is forwarded while it listens
   -m, --memory  most memory in MiB (default 2048; what it does not use goes back)
@@ -109,6 +110,8 @@ func parseNew(args []string) (envs.Options, error) {
 			o.Sets = append(o.Sets, splitList(v)...)
 		case "--apt", "--packages":
 			o.Packages = append(o.Packages, splitList(v)...)
+		case "--service", "--services":
+			o.Services = append(o.Services, splitList(v)...)
 		case "-p", "--ports":
 			for _, p := range splitList(v) {
 				n, err := strconv.Atoi(p)
@@ -337,6 +340,10 @@ func cmdSets(args []string) error {
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	for _, n := range envs.SetNames() {
 		fmt.Fprintf(w, "%s\t%s\n", n, envs.Sets[n].About)
+	}
+	fmt.Fprintln(w, "\nServices (--service):\t")
+	for _, n := range envs.ServiceNames() {
+		fmt.Fprintf(w, "%s\t%s\n", n, envs.Services[n].About)
 	}
 	_ = w.Flush()
 	fmt.Println("\nAnything else is a mise tool name: --with zig@0.13,terraform,github:owner/repo (see: mise registry)")

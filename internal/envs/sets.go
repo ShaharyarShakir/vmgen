@@ -1,75 +1,258 @@
 package envs
 
+// Presets (--with) and services (--service) are small files of "key: value" lines: the built-in ones in
+// presets/ and services/ here, and the user's own in $VMGEN_HOME/presets and $VMGEN_HOME/services.
+
 import (
+	"embed"
 	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
-// Set is a named group of tools from the shared store and Debian packages.
+//go:embed presets/*.preset services/*.service
+var builtin embed.FS
+
+// Set is a preset: a named group of tools from the shared store, Debian packages and services.
 type Set struct {
 	About    string
 	Tools    []string
 	Packages []string
+	Services []string
+	Checks   []string // commands "vmgen doctor --presets" runs inside to see the preset still works
+	include  []string
 }
 
-// Sets are the built-in groups. Anything else given to --with is taken as a mise spec (any tool mise knows).
-// Versions are pinned where "latest" has broken: agave publishes a release before its files are uploaded.
-var Sets = map[string]Set{
-	"node":   {About: "Node.js 22 and pnpm", Tools: []string{"node@22", "pnpm@latest"}},
-	"bun":    {About: "Bun", Tools: []string{"bun@latest"}},
-	"python": {About: "Python 3.12 and uv", Tools: []string{"python@3.12", "uv@latest"}},
-	"rust":   {About: "Rust (stable) with cargo", Tools: []string{"rust@stable"}},
-	"go":     {About: "Go", Tools: []string{"go@latest"}},
-	"c":      {About: "clang, gdb, cmake, ninja (gcc and make are always there)", Packages: []string{"clang", "clangd", "gdb", "cmake", "ninja-build"}},
-	"zig":    {About: "Zig", Tools: []string{"zig@latest"}},
-	"java":   {About: "Java 21", Tools: []string{"java@21"}},
-	"gui": {About: "windows on this desktop, with OpenGL and Vulkan drawn by the CPU (Wayland apps)", Packages: []string{
-		"waypipe", "libgl1", "libegl1", "libgl1-mesa-dri", "libvulkan1", "mesa-vulkan-drivers",
-		"libwayland-client0", "libwayland-cursor0", "libwayland-egl1", "libxkbcommon0", "libxkbcommon-x11-0",
-		"libfontconfig1", "fonts-dejavu-core"}},
-	"ethereum": {About: "Foundry (forge, cast, anvil) and Node.js 22", Tools: []string{"node@22", "foundry@latest"}},
-	"solana":   {About: "Rust, Node.js 22, solana CLI (agave) and anchor", Tools: []string{"rust@stable", "node@22", "github:anza-xyz/agave@4.4.2", "github:solana-foundation/anchor@1.2.2"}},
+// Service is a container that runs inside a machine.
+type Service struct {
+	About  string
+	Image  string
+	Port   int
+	Env    []string // KEY=VALUE
+	Volume string   // folder in the container whose content is kept
 }
 
-// SetNames lists the built-in sets, sorted.
-func SetNames() []string {
+// Sets and Services are what --with and --service know by name.
+var Sets, Services = mustBuiltin()
+
+var (
+	imageRE  = regexp.MustCompile(`^[a-z0-9][A-Za-z0-9._/:@-]*$`)
+	envRE    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=[^\n]*$`)
+	volumeRE = regexp.MustCompile(`^/[A-Za-z0-9._/-]+$`)
+)
+
+func mustBuiltin() (map[string]Set, map[string]Service) {
+	s, v := map[string]Set{}, map[string]Service{}
+	if err := load(builtin, s, v); err != nil {
+		panic(err)
+	}
+	return s, v
+}
+
+// LoadUser adds the user's own presets and services; one with a built-in name replaces it. A file with a
+// mistake is left out and reported, the others still load.
+func LoadUser(base string) error { return load(os.DirFS(base), Sets, Services) }
+
+func load(dir fs.FS, sets map[string]Set, services map[string]Service) error {
+	var wrong []string
+	read := func(pattern string, use func(name string, lines [][2]string) error) {
+		files, _ := fs.Glob(dir, pattern)
+		for _, f := range files {
+			name := strings.TrimSuffix(path.Base(f), path.Ext(f))
+			lines, err := fileLines(dir, f)
+			if err == nil && !nameRE.MatchString(name) {
+				err = fmt.Errorf("name it with small letters, digits and -")
+			}
+			if err == nil {
+				err = use(name, lines)
+			}
+			if err != nil {
+				wrong = append(wrong, f+": "+err.Error())
+			}
+		}
+	}
+	read("services/*.service", func(name string, lines [][2]string) error {
+		var s Service
+		for _, kv := range lines {
+			switch kv[0] {
+			case "about":
+				s.About = kv[1]
+			case "image":
+				s.Image = kv[1]
+			case "port":
+				s.Port, _ = strconv.Atoi(kv[1])
+			case "env":
+				if !envRE.MatchString(kv[1]) {
+					return fmt.Errorf("env wants KEY=VALUE, not %q", kv[1])
+				}
+				s.Env = append(s.Env, kv[1])
+			case "volume":
+				if !volumeRE.MatchString(kv[1]) {
+					return fmt.Errorf("volume wants a folder path, not %q", kv[1])
+				}
+				s.Volume = kv[1]
+			default:
+				return fmt.Errorf("unknown key %q", kv[0])
+			}
+		}
+		if !imageRE.MatchString(s.Image) || s.Port < 1024 || s.Port > 65535 {
+			return fmt.Errorf("needs image: and port: (1024 to 65535)")
+		}
+		services[name] = s
+		return nil
+	})
+	added := map[string]Set{}
+	read("presets/*.preset", func(name string, lines [][2]string) error {
+		var s Set
+		for _, kv := range lines {
+			words := strings.Fields(kv[1])
+			switch kv[0] {
+			case "about":
+				s.About = kv[1]
+			case "tools":
+				for _, t := range words {
+					if !specRE.MatchString(t) {
+						return fmt.Errorf("not a mise tool: %q", t)
+					}
+				}
+				s.Tools = append(s.Tools, words...)
+			case "apt":
+				for _, p := range words {
+					if !pkgRE.MatchString(p) {
+						return fmt.Errorf("not a Debian package name: %q", p)
+					}
+				}
+				s.Packages = append(s.Packages, words...)
+			case "services":
+				for _, n := range words {
+					if _, ok := services[n]; !ok {
+						return fmt.Errorf("no service %q", n)
+					}
+				}
+				s.Services = append(s.Services, words...)
+			case "check":
+				s.Checks = append(s.Checks, kv[1])
+			case "include":
+				s.include = append(s.include, words...)
+			default:
+				return fmt.Errorf("unknown key %q", kv[0])
+			}
+		}
+		added[name] = s
+		return nil
+	})
+	for name, s := range added {
+		sets[name] = s
+	}
+	// put what "include" names into each preset, so the rest of vmgen sees plain lists
+	var flat func(name string, seen []string) (Set, error)
+	flat = func(name string, seen []string) (Set, error) {
+		s, ok := sets[name]
+		if !ok || slices.Contains(seen, name) {
+			return s, fmt.Errorf("include %q: no such preset, or it includes itself", name)
+		}
+		out := Set{About: s.About}
+		for _, i := range s.include {
+			sub, err := flat(i, append(seen, name))
+			if err != nil {
+				return out, err
+			}
+			out.add(sub)
+		}
+		out.add(s)
+		return out, nil
+	}
+	whole := map[string]Set{}
+	for name := range added {
+		s, err := flat(name, nil)
+		if err != nil {
+			wrong = append(wrong, "presets/"+name+".preset: "+err.Error())
+			delete(sets, name)
+			continue
+		}
+		whole[name] = s
+	}
+	for name, s := range whole {
+		sets[name] = s
+	}
+	if len(wrong) > 0 {
+		sort.Strings(wrong)
+		return fmt.Errorf("left out: %s", strings.Join(wrong, "; "))
+	}
+	return nil
+}
+
+func (s *Set) add(o Set) {
+	s.Tools = union(s.Tools, o.Tools)
+	s.Packages = union(s.Packages, o.Packages)
+	s.Services = union(s.Services, o.Services)
+	s.Checks = union(s.Checks, o.Checks)
+}
+
+// union appends what list does not have yet.
+func union(list, more []string) []string {
+	for _, v := range more {
+		if !slices.Contains(list, v) {
+			list = append(list, v)
+		}
+	}
+	return list
+}
+
+func fileLines(dir fs.FS, name string) ([][2]string, error) {
+	b, err := fs.ReadFile(dir, name)
+	if err != nil {
+		return nil, err
+	}
+	var out [][2]string
+	for _, l := range strings.Split(string(b), "\n") {
+		if l = strings.TrimSpace(l); l == "" || strings.HasPrefix(l, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(l, ":")
+		if !ok {
+			return nil, fmt.Errorf("want \"key: value\", not %q", l)
+		}
+		out = append(out, [2]string{strings.TrimSpace(k), strings.TrimSpace(v)})
+	}
+	return out, nil
+}
+
+func names[V any](m map[string]V) []string {
 	var n []string
-	for k := range Sets {
+	for k := range m {
 		n = append(n, k)
 	}
 	sort.Strings(n)
 	return n
 }
 
-// expand turns set names and mise specs into tool specs and packages, without duplicates.
-func expand(items []string) (tools, pkgs []string, err error) {
-	seen := map[string]bool{}
-	add := func(list *[]string, v string) {
-		if !seen[v] {
-			seen[v] = true
-			*list = append(*list, v)
-		}
-	}
+// SetNames and ServiceNames list what is known, sorted.
+func SetNames() []string     { return names(Sets) }
+func ServiceNames() []string { return names(Services) }
+
+// expand turns preset names and mise specs into tool specs, packages and services, without duplicates.
+func expand(items []string) (all Set, err error) {
 	for _, item := range items {
 		for _, w := range strings.FieldsFunc(item, func(r rune) bool { return r == ',' || r == ' ' }) {
 			if s, ok := Sets[w]; ok {
-				for _, t := range s.Tools {
-					add(&tools, t)
-				}
-				for _, p := range s.Packages {
-					add(&pkgs, p)
-				}
+				all.add(s)
 				continue
 			}
 			if !specRE.MatchString(w) {
-				return nil, nil, fmt.Errorf("not a set or a mise tool: %q (sets: %s)", w, strings.Join(SetNames(), ", "))
+				return Set{}, fmt.Errorf("not a preset or a mise tool: %q (presets: %s)", w, strings.Join(SetNames(), ", "))
 			}
 			if !strings.Contains(w, "@") {
 				w += "@latest"
 			}
-			add(&tools, w)
+			all.add(Set{Tools: []string{w}})
 		}
 	}
-	return tools, pkgs, nil
+	return all, nil
 }

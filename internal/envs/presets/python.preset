@@ -1,0 +1,3 @@
+about: Python 3.12 and uv
+tools: python@3.12 uv@latest
+check: python -c "import ssl" && uv --version

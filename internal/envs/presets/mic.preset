@@ -1,0 +1,3 @@
+about: this computer's microphone, only while a program inside is recording
+apt: pulseaudio pulseaudio-utils libasound2-plugins
+check: pactl list short sources | grep -q mic

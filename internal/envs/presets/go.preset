@@ -1,0 +1,3 @@
+about: Go
+tools: go@latest
+check: go version

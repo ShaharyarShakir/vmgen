@@ -26,13 +26,17 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 	if err != nil {
 		return nil, err
 	}
-	tools, pkgs, err := expand(o.Sets)
+	with, err := expand(o.Sets)
 	if err != nil {
 		return nil, err
 	}
-	pkgs = append(pkgs, o.Packages...)
-	e := &Env{Name: o.Name, Folder: folder, Sets: o.Sets, Tools: tools, Packages: pkgs, Ports: o.Ports,
+	e := &Env{Name: o.Name, Folder: folder, Sets: o.Sets, Tools: with.Tools, Packages: union(with.Packages, o.Packages),
+		Services: union(with.Services, o.Services), Ports: o.Ports,
 		Memory: o.Memory, CPUs: o.CPUs, Idle: o.Idle, Created: time.Now().UTC().Truncate(time.Second)}
+	if err := checkServices(e.Services); err != nil {
+		return nil, err
+	}
+	e.needs()
 	if _, err := os.Stat(e.dir(base)); err == nil {
 		return nil, fmt.Errorf("environment %q already exists (vmgen shell %s)", e.Name, e.Name)
 	}
@@ -80,7 +84,12 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 		if err := c.Run(); err != nil {
 			return e, fmt.Errorf("installing packages failed: %w", err)
 		}
-		if e.GUI() {
+		if len(e.Services) > 0 {
+			if err := e.startServices(base, out); err != nil {
+				return e, err
+			}
+		}
+		if e.GUI() || e.Mic() {
 			e.stopHelper()
 			e.ensureHelper(base, out)
 		}
@@ -101,6 +110,13 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 	if e.GUI() {
 		vars = withWindowVars(vars)
 	}
+	if e.Mic() {
+		vars = withSoundVars(vars)
+	}
+	if len(e.Services) > 0 {
+		// podman looks here; an ssh command does not always have it
+		vars = withVar(vars, "XDG_RUNTIME_DIR", fmt.Sprintf("/run/user/%d", u.UID))
+	}
 	environment, profile, err := guestFiles(vars, "/home/"+u.Name)
 	if err != nil {
 		return err
@@ -114,13 +130,43 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 	}
 	for n, c := range map[string]string{
 		"env.conf": conf, "authorized_keys": pub, "environment": environment, "profile.sh": profile,
-		"packages": strings.Join(e.Packages, " ") + "\n",
+		"packages": strings.Join(e.Packages, " ") + "\n", "services.sh": servicesScript(e.Services),
 	} {
 		if err := os.WriteFile(filepath.Join(d, n), []byte(c), 0o644); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func withVar(tools map[string]string, k, v string) map[string]string {
+	vars := map[string]string{k: v}
+	for name, value := range tools {
+		vars[name] = value
+	}
+	return vars
+}
+
+// startServices makes the containers inside match the environment, showing what Podman says.
+func (e *Env) startServices(base string, out io.Writer) error {
+	if len(e.Services) > 0 {
+		fmt.Fprintf(out, "starting %s (the first time downloads them)\n", strings.Join(e.Services, " "))
+	}
+	c := e.SSH(base, false, servicesCommand)
+	c.Stdin, c.Stdout, c.Stderr = nil, out, out
+	if err := c.Run(); err != nil {
+		return fmt.Errorf("starting services failed (try again: vmgen run %s -- %s): %w", e.Name, servicesCommand, err)
+	}
+	return nil
+}
+
+// withSoundVars points programs at the machine's sound server, which only has the microphone.
+func withSoundVars(tools map[string]string) map[string]string {
+	vars := map[string]string{"PULSE_SERVER": guestPulse}
+	for k, v := range tools {
+		vars[k] = v
+	}
+	return vars
 }
 
 // withWindowVars adds what toolkits read to draw on the machine's display, by the CPU.

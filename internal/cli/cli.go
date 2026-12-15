@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 
+	"vmgen/internal/envs"
 	"vmgen/internal/nixenv"
 	"vmgen/internal/registry"
 	"vmgen/internal/ui"
@@ -40,6 +41,9 @@ func privateHome(base string) {
 // Main runs vmgen and returns the process exit code.
 func Main(args []string) int {
 	privateHome(registry.Base())
+	if err := envs.LoadUser(registry.Base()); err != nil {
+		ui.Warn("your presets and services: %v", err)
+	}
 	if len(args) > 0 {
 		switch args[0] {
 		case "--version", "-V", "version":

@@ -1,0 +1,6 @@
+about: Tauri desktop apps: Rust, Node.js, windows and the libraries Tauri builds against
+# https://tauri.app/start/prerequisites/ (Debian)
+include: node rust gui
+apt: libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev
+apt: libayatana-appindicator3-dev librsvg2-dev pkg-config
+check: pkg-config --exists webkit2gtk-4.1 librsvg-2.0 openssl

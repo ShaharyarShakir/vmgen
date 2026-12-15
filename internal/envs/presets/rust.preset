@@ -1,0 +1,3 @@
+about: Rust (stable) with cargo
+tools: rust@stable
+check: cargo new -q /tmp/vmgen-check && cargo build -q --manifest-path /tmp/vmgen-check/Cargo.toml

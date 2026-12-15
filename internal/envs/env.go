@@ -23,6 +23,7 @@ type Env struct {
 	Sets     []string  `json:"sets,omitempty"`     // what was asked for, for display
 	Tools    []string  `json:"tools,omitempty"`    // mise specs from the shared store
 	Packages []string  `json:"packages,omitempty"` // extra Debian packages
+	Services []string  `json:"services,omitempty"` // containers that run inside
 	Ports    []int     `json:"ports,omitempty"`    // forwarded from this computer's 127.0.0.1
 	Memory   int       `json:"memory"`             // MiB; unused memory goes back to this computer
 	CPUs     int       `json:"cpus"`
@@ -187,6 +188,7 @@ type Options struct {
 	Folder   string
 	Sets     []string // names from Sets, or mise specs
 	Packages []string
+	Services []string
 	Ports    []int
 	Memory   int
 	CPUs     int
@@ -202,6 +204,9 @@ func (o *Options) check() error {
 		if !pkgRE.MatchString(p) {
 			return fmt.Errorf("not a Debian package name: %q", p)
 		}
+	}
+	if err := checkServices(o.Services); err != nil {
+		return err
 	}
 	for _, p := range o.Ports {
 		if p < 1024 || p > 65535 {

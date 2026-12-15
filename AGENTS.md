@@ -39,7 +39,7 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - `internal/envs`: env.go (state, validation), base.go (image, kernel, base build over the serial console),
   guest.go (scripts and units inside the machine; changing them changes the base key and rebuilds the base),
   tools.go (mise install and `mise env --json`, rewritten to /opt/vmgen-tools), vm.go (create, start, stop,
-  ssh, proxy, ssh-config), sets.go, forward.go (the per-machine helper: ports and windows), waypipe.go.
+  ssh, proxy, ssh-config), sets.go (presets and services, files in presets/ and services/), services.go, forward.go (the per-machine helper: ports and windows), waypipe.go, mic.go.
 - `internal/cli`: commands (`cmd_env.go`, `cmd_doctor.go`, `cmd_tools.go`, help in `cmd_help.go`).
 - Snapshots: internal/envs/snap.go, internal/cli/cmd_snap.go. Paused-machine resume: qmp.go.
 - `internal/dash`: the dashboard (Overview, Environments, Tools, Activity); it runs the vmgen binary for actions.
@@ -93,6 +93,18 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   connected port; stopped 60-100 s after the last one closed, also with a port still listening.
 - waypipe 0.11 here with Debian's 0.9.2 inside broke every Vulkan program; 0.9.2 built by nix-build works.
 - Hyprland accepted waypipe's security context (the client stayed up); what it then restricts is not checked.
+
+## Verified 2026-12-14 (microphone, with a generated tone on a virtual source, never a real microphone)
+- `--with mic`: `arecord` inside got a 440 Hz tone intact; `pw-record` ran only while it recorded; also after two
+  restarts. The Debian package's own sound server starts first after a restart, so ours has its own folder.
+- Not tried: a real microphone, a Tauri or cpal app, a browser, sound output (there is none).
+
+## Verified 2026-12-14 (presets and services)
+- `--service postgres,redis`: reached from the host, data and containers back after stop/start, `--without
+  redis` kept the postgres data. Needs `dbus-user-session` inside, or containers live in the ssh login.
+- `--with tauri,speech`: a starter Tauri app built (4.5 min, 4 CPUs) and drew on headless cage (190 MB, 3% CPU).
+  The mic's sound server must not see the session bus, or it gives up beside the Debian package's own.
+- Not tried: mariadb, mongodb, user preset files on the host (tests only), a gpui build from the preset.
 
 ## Not supported / open
 - No GPU inside (the kernel has no DRM): drawing is by the CPU. Next step: virtio-gpu with Venus.
