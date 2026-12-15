@@ -17,7 +17,8 @@ import (
 const (
 	fieldText = iota
 	fieldChoice
-	fieldAdd // opens the search
+	fieldAdd    // opens the search
+	fieldFolder // typed, or searched among the project folders
 )
 
 type field struct {
@@ -44,7 +45,7 @@ func (f *form) get(label string) string {
 
 func newEnvForm() *form {
 	return &form{fields: []field{
-		{label: "Folder", value: startFolder(), hint: "project folder; the same path inside"},
+		{label: "Folder", value: startFolder(), kind: fieldFolder, hint: "enter or type to search your projects"},
 		{label: "Name", hint: "empty: from the folder's name"},
 		{label: "With", kind: fieldAdd, hint: "enter to search: tauri, rust, postgres…"},
 		{label: "RAM", value: "2048", kind: fieldChoice, choices: []string{"1024", "2048", "4096", "8192"}, hint: "MiB at most"},
@@ -126,6 +127,8 @@ func (m *model) formKey(k tea.KeyMsg) tea.Cmd {
 			return m.submit()
 		case f.fields[f.cursor].kind == fieldAdd:
 			return m.openFormPicker()
+		case f.fields[f.cursor].kind == fieldFolder:
+			return m.openProjects("")
 		}
 		f.cursor++
 		return nil
@@ -135,6 +138,17 @@ func (m *model) formKey(k tea.KeyMsg) tea.Cmd {
 	}
 	fl := &f.fields[f.cursor]
 	switch fl.kind {
+	case fieldFolder:
+		switch {
+		case k.String() == "right":
+			return m.openProjects("")
+		case k.Type == tea.KeyBackspace || k.Type == tea.KeyCtrlU:
+			fl.value = ""
+		case k.Type == tea.KeyRunes:
+			return m.openProjects(clean(string(k.Runes)))
+		}
+		f.err = ""
+		return nil
 	case fieldChoice:
 		switch k.String() {
 		case "left":
@@ -195,7 +209,7 @@ func (m *model) viewForm(w, h int) []string {
 		label := fit(fl.label, 8)
 		if i == f.cursor {
 			label = cSel.Render(label)
-			if fl.kind == fieldText {
+			if fl.kind == fieldText || fl.kind == fieldFolder {
 				val += "█"
 			}
 		}

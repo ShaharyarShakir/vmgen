@@ -225,6 +225,9 @@ func (o *Options) check() error {
 	return nil
 }
 
+// Usable reports whether a folder can be a project folder.
+func Usable(f string) bool { _, err := projectFolder(f); return err == nil }
+
 // projectFolder resolves the folder and refuses ones that would hand the machine too much.
 func projectFolder(f string) (string, error) {
 	abs, err := filepath.Abs(f)

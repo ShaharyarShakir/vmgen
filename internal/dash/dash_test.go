@@ -70,6 +70,7 @@ func TestViewFillsTheTerminalExactly(t *testing.T) {
 		"job": func(m *model) {
 			m.jobs = []*job{{machine: "alpha", title: "vmgen x", lines: []string{strings.Repeat("y", 300)}}}
 		},
+		"choose":   func(m *model) { m.chooser = &chooser{title: "t", items: []string{strings.Repeat("d/", 200), "."}} },
 		"job open": func(m *model) { m.jobs = []*job{{title: "vmgen x", done: true}}; m.jobOpen = true },
 	}
 	for name, set := range states {

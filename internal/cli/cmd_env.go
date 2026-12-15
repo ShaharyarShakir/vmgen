@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"vmgen/internal/envs"
+	"vmgen/internal/folders"
 	"vmgen/internal/prompt"
 	"vmgen/internal/registry"
 	"vmgen/internal/sh"
@@ -38,7 +39,8 @@ const newUsage = `usage: vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt P
        vmgen new ~/code/app   an environment for that folder, named after it
 
   NAME          lower case letters, digits and -, up to 31 (default: from the folder's name)
-  FOLDER        project folder (default: this folder); the same path inside, also /workspace
+  FOLDER        project folder; the same path inside, also /workspace. Without one, at a terminal you search
+                your projects (this folder comes first); in a script it is this folder
   -n, --name    the name, when the folder comes first
   --with        sets (vmgen sets) or any mise tool: node,rust or zig@0.13,github:owner/repo
   --apt         extra Debian packages
@@ -133,7 +135,7 @@ func parseNew(args []string) (envs.Options, error) {
 			return o, err
 		}
 	}
-	o.Folder = "."
+	o.Folder = ""
 	switch {
 	case len(pos) > 2 || (len(pos) == 2 && o.Name != ""):
 		return o, ui.Die("%s", newUsage)
@@ -146,10 +148,14 @@ func parseNew(args []string) (envs.Options, error) {
 	case len(pos) == 1:
 		o.Folder = pos[0]
 	}
-	if strings.HasPrefix(o.Folder, "~/") {
-		if h, err := os.UserHomeDir(); err == nil {
-			o.Folder = filepath.Join(h, o.Folder[2:])
+	if o.Folder == "" {
+		var err error
+		if o.Folder, err = pickProject(); err != nil {
+			return o, err
 		}
+	}
+	if h, err := os.UserHomeDir(); err == nil {
+		o.Folder = folders.Expand(h, o.Folder)
 	}
 	abs, err := filepath.Abs(o.Folder)
 	if err != nil {

@@ -109,7 +109,7 @@ func (m fuzzyModel) View() string {
 	sb.WriteString(m.ti.View() + "\n\n")
 
 	if len(m.filtered) == 0 {
-		sb.WriteString(lipgloss.NewStyle().Foreground(muted).Render("  no matching folders found") + "\n")
+		sb.WriteString(lipgloss.NewStyle().Foreground(muted).Render("  nothing matches") + "\n")
 	} else {
 		maxItems := m.height
 		if maxItems <= 0 {
