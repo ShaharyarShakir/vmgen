@@ -35,6 +35,7 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - Finish each task with: what changed, what is verified, what is not.
 - One WorkTrunk worktree per piece of work: `wt switch --create NAME --no-cd`, named after the work. Only the
   owner merges.
+- After every addition or fix, push the branch and open a pull request without asking. Never merge it.
 
 ## Code
 - `internal/envs`: env.go (state, validation), base.go (image, kernel, base build over the serial console),
@@ -122,6 +123,11 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - GPUI 0.2.2 from crates.io no longer builds: its `xattr` 0.2.3 lacks `ENOATTR` in current libc.
 - Not tried: the owner's desktop, keyboard and mouse, snapshots of a GPU machine, a kernel upgrade inside,
   GPU memory under load, AMD or NVIDIA, other distributions (they need `libvulkan.so` findable by QEMU).
+
+## Git in a machine (2026-12-16)
+- `--git`: `vmgen doctor` checked your git email inside, the agent in your session and none for vmgen's own
+  commands; the short prompt was seen in `vmgen shell`. Not tried: a real push to GitHub (the agent held no key),
+  VS Code and Zed with the forwarded agent.
 
 ## Not supported / open
 - Without `--with gpu`, drawing is by the CPU. OpenGL is by the CPU always.

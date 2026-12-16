@@ -155,6 +155,7 @@ func openEditor(args []string, usage string, prepare func(e *envs.Env) error, co
 			return ui.Die("%v", err)
 		}
 	}
+	warnAgent(e)
 	argv := command(e)
 	c := exec.Command(argv[0], argv[1:]...)
 	c.Stdout, c.Stderr = os.Stdout, os.Stderr
