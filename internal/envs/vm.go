@@ -124,6 +124,7 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 	if err != nil {
 		return err
 	}
+	profile += shortPrompt
 	// a login lands in the project folder, unless vmgen shell already went to a folder in it
 	profile += "if [ \"$PWD\" = \"$HOME\" ]; then cd " + sh.Quote(e.Folder) + " 2>/dev/null; fi\n"
 	conf := fmt.Sprintf("NAME=%s\nVMUSER=%s\nPROJECT=%s\nIDLE=%d\n", e.Name, u.Name, sh.Quote(e.Folder), e.Idle)
@@ -144,6 +145,12 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 	}
 	return nil
 }
+
+// shortPrompt makes the prompt name only the folder you are in (user@machine:folder$), not its whole path.
+// ~/.bashrc sets PS1 after this file is read, so it is changed when the first prompt is shown; a prompt
+// without \w, or a PROMPT_COMMAND of your own, is left alone.
+const shortPrompt = `[ -n "$PROMPT_COMMAND" ] || export PROMPT_COMMAND='PS1=${PS1//\\w/\\W}'
+`
 
 func withVar(tools map[string]string, k, v string) map[string]string {
 	vars := map[string]string{k: v}

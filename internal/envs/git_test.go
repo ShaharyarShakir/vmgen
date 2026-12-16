@@ -73,3 +73,17 @@ func TestAgentOnlyForYourSessions(t *testing.T) {
 		t.Error("agent without --git")
 	}
 }
+
+// Runs the line in the bash here, with a PS1 like Debian's.
+func TestShortPrompt(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("no bash")
+	}
+	script := shortPrompt + `PS1='\u@\h:\w\$ '; eval "$PROMPT_COMMAND"; printf %s "$PS1"`
+	c := exec.Command("bash", "--norc", "--noprofile", "-c", script)
+	c.Env = []string{"PATH=" + os.Getenv("PATH")}
+	out, err := c.Output()
+	if err != nil || string(out) != `\u@\h:\W\$ ` {
+		t.Errorf("PS1 = %q, %v", out, err)
+	}
+}
