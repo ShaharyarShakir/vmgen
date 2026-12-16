@@ -14,6 +14,7 @@ type Change struct {
 	Apt     []string // Debian packages to add
 	Service []string // services to add
 	Ports   *[]int   // the new list of forwarded ports
+	Git     *bool    // your git settings and ssh agent
 	Memory  *int
 	CPUs    *int
 	Idle    *int
@@ -24,6 +25,10 @@ func toolName(spec string) string { n, _ := splitSpec(spec); return n }
 // apply changes e in memory and checks the result.
 func (c Change) apply(e *Env) error {
 	for _, w := range c.Without {
+		if w == "git" && e.Git {
+			e.Git = false
+			continue
+		}
 		if slices.Contains(e.Services, w) {
 			e.Services = slices.DeleteFunc(e.Services, func(x string) bool { return x == w })
 			continue
@@ -67,6 +72,9 @@ func (c Change) apply(e *Env) error {
 	}
 	e.Services = union(e.Services, c.Service)
 	e.needs()
+	if c.Git != nil {
+		e.Git = *c.Git
+	}
 	if c.Ports != nil {
 		e.Ports = *c.Ports
 	}
@@ -89,6 +97,8 @@ func Update(base string, e *Env, c Change, out io.Writer) (restart bool, err err
 	old := *e
 	old.Tools, old.Packages, old.Ports = slices.Clone(e.Tools), slices.Clone(e.Packages), slices.Clone(e.Ports)
 	old.Services = slices.Clone(e.Services)
+	old.Sets = slices.Clone(e.Sets)
+	hadGPU := old.GPU()
 	if err := c.apply(e); err != nil {
 		return false, err
 	}
@@ -133,7 +143,18 @@ func Update(base string, e *Env, c Change, out io.Writer) (restart bool, err err
 			e.stopHelper()
 			e.ensureHelper(base, out)
 		}
-		restart = running && (!slices.Equal(old.Ports, e.Ports) || old.Memory != e.Memory || old.CPUs != e.CPUs)
+		if e.GPU() {
+			if err := e.copyKernel(base); err != nil {
+				return false, err
+			}
+		}
+		if !running && e.GPU() != hadGPU {
+			// it was started only for the install, without the change
+			if err := Stop(base, e); err != nil {
+				return false, err
+			}
+		}
+		restart = running && (hadGPU != e.GPU() || !slices.Equal(old.Ports, e.Ports) || old.Memory != e.Memory || old.CPUs != e.CPUs)
 	}
 	return restart, nil
 }

@@ -31,7 +31,7 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 		return nil, err
 	}
 	e := &Env{Name: o.Name, Folder: folder, Sets: o.Sets, Tools: with.Tools, Packages: union(with.Packages, o.Packages),
-		Services: union(with.Services, o.Services), Ports: o.Ports,
+		Services: union(with.Services, o.Services), Ports: o.Ports, Git: o.Git,
 		Memory: o.Memory, CPUs: o.CPUs, Idle: o.Idle, Created: time.Now().UTC().Truncate(time.Second)}
 	if err := checkServices(e.Services); err != nil {
 		return nil, err
@@ -89,7 +89,19 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 				return e, err
 			}
 		}
-		if e.GUI() || e.Mic() {
+		if e.GPU() {
+			// the GPU needs the kernel that is on the disk now, so start it again
+			if err := e.copyKernel(base); err != nil {
+				return e, err
+			}
+			fmt.Fprintln(out, "starting again with the GPU")
+			if err := Stop(base, e); err != nil {
+				return e, err
+			}
+			if err := Start(base, e, out); err != nil {
+				return e, err
+			}
+		} else if e.GUI() || e.Mic() {
 			e.stopHelper()
 			e.ensureHelper(base, out)
 		}
@@ -110,8 +122,15 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 	if e.GUI() {
 		vars = withWindowVars(vars)
 	}
+	if e.GPU() {
+		// windows go through waypipe without the GPU, so Vulkan copies each frame into ordinary memory
+		vars = withVar(vars, "MESA_VK_WSI_DEBUG", "sw")
+	}
 	if e.Mic() {
 		vars = withSoundVars(vars)
+	}
+	if e.Git {
+		vars = withVar(vars, "GIT_CONFIG_SYSTEM", guestGitConfig)
 	}
 	if len(e.Services) > 0 {
 		// podman looks here; an ssh command does not always have it
@@ -121,11 +140,15 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 	if err != nil {
 		return err
 	}
+	profile += shortPrompt
 	// a login lands in the project folder, unless vmgen shell already went to a folder in it
 	profile += "if [ \"$PWD\" = \"$HOME\" ]; then cd " + sh.Quote(e.Folder) + " 2>/dev/null; fi\n"
 	conf := fmt.Sprintf("NAME=%s\nVMUSER=%s\nPROJECT=%s\nIDLE=%d\n", e.Name, u.Name, sh.Quote(e.Folder), e.Idle)
 	d := e.guestDir(base)
 	if err := os.MkdirAll(d, 0o755); err != nil {
+		return err
+	}
+	if err := e.writeGitConfig(base); err != nil {
 		return err
 	}
 	for n, c := range map[string]string{
@@ -138,6 +161,12 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 	}
 	return nil
 }
+
+// shortPrompt makes the prompt name only the folder you are in (user@machine:folder$), not its whole path.
+// ~/.bashrc sets PS1 after this file is read, so it is changed when the first prompt is shown; a prompt
+// without \w, or a PROMPT_COMMAND of your own, is left alone.
+const shortPrompt = `[ -n "$PROMPT_COMMAND" ] || export PROMPT_COMMAND='PS1=${PS1//\\w/\\W}'
+`
 
 func withVar(tools map[string]string, k, v string) map[string]string {
 	vars := map[string]string{k: v}
@@ -246,6 +275,10 @@ func Start(base string, e *Env, out io.Writer) error {
 		return fmt.Errorf("its base disk %s is missing; make the environment again", e.Base)
 	}
 	_ = toolchain.EnsureCaches(base)
+	// your git settings as they are now
+	if err := e.writeGitConfig(base); err != nil {
+		fmt.Fprintln(out, err)
+	}
 	if msg := memoryWarning(base, e); msg != "" {
 		fmt.Fprintln(out, msg)
 	}
@@ -292,7 +325,25 @@ func Start(base string, e *Env, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	q := exec.Command("qemu-system-x86_64", e.qemuArgs(base, kp, run, port)...)
+	gpuKernel, initrd, gpu := e.gpuKernel(base)
+	gpu = gpu && e.GPU()
+	if gpu {
+		kp = gpuKernel
+	}
+	args := e.qemuArgs(base, kp, run, port)
+	if gpu {
+		args = gpuArgs(args, initrd)
+	}
+	q := exec.Command("qemu-system-x86_64", args...)
+	if gpu {
+		dir, err := hostVulkan(base, out)
+		if err != nil {
+			return err
+		}
+		if dir != "" {
+			q.Env = libraryPath(os.Environ(), dir)
+		}
+	}
 	q.Stdout, q.Stderr = logf, logf
 	q.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := q.Start(); err != nil {
@@ -308,6 +359,14 @@ func Start(base string, e *Env, out io.Writer) error {
 		return fmt.Errorf("%s did not come up: %v (see %s and %s)", e.Name, err, e.ConsoleLog(base), logf.Name())
 	}
 	fmt.Fprintf(out, "%s is up (%s)\n", e.Name, time.Since(start).Round(10*time.Millisecond))
+	if gpu {
+		// Debian lets only the "render" group use it, and the machine has one user
+		c := e.SSH(base, false, "sudo chmod 666 /dev/dri/renderD128")
+		c.Stdin = nil
+		if b, err := c.CombinedOutput(); err != nil {
+			fmt.Fprintf(out, "note: the GPU is not usable: %v: %s\n", err, b)
+		}
+	}
 	e.ensureHelper(base, out)
 	step("helper")
 	return nil
@@ -398,6 +457,12 @@ func Stop(base string, e *Env) error {
 		return nil
 	}
 	e.stopHelper()
+	if e.GPU() {
+		// an upgrade inside may have brought a newer kernel
+		if err := e.copyKernel(base); err != nil {
+			fmt.Fprintln(os.Stderr, "note:", err)
+		}
+	}
 	if _, err := qmp(e.qmpSock(), "system_powerdown", nil); err != nil {
 		// machines started before the control socket existed
 		c := e.SSH(base, false, "sudo systemctl poweroff")
@@ -479,6 +544,9 @@ func SSHConfig(base, vmgen string) string {
 		fmt.Fprintf(&b, "  ProxyCommand %s _proxy %s\n", vmgen, e.Name)
 		fmt.Fprintf(&b, "  UserKnownHostsFile %s\n  HostKeyAlias %s.vmgen\n  StrictHostKeyChecking accept-new\n",
 			filepath.Join(e.dir(base), "known_hosts"), e.Name)
+		if e.Git {
+			b.WriteString("  ForwardAgent yes\n")
+		}
 	}
 	return b.String()
 }

@@ -13,9 +13,10 @@ import (
 func init() { register(cmdSet, "set") }
 
 const setUsage = `usage: vmgen set NAME [--with SET,TOOL...] [--without SET,TOOL...] [--apt PKG,...]
-                      [--service NAME,...] [-p PORT,...|none] [-m MiB] [-c CPUS] [--idle MIN] [--restart]
+                      [--service NAME,...] [--git] [-p PORT,...|none] [-m MiB] [-c CPUS] [--idle MIN] [--restart]
 
-  Tools, packages, services and --idle apply at once (a stopped environment is started to install packages).
+  --git gives your git settings and, while you are connected, your ssh agent; --without git takes it back.
+  Tools, packages, services, --git and --idle apply at once (a stopped environment is started to install packages).
   Ports, memory and CPUs apply at the next start; --restart does that now.`
 
 func parseSet(args []string) (envs.Change, bool, error) {
@@ -25,6 +26,11 @@ func parseSet(args []string) (envs.Change, bool, error) {
 		a := args[i]
 		if a == "--restart" {
 			restart = true
+			continue
+		}
+		if a == "--git" {
+			on := true
+			c.Git = &on
 			continue
 		}
 		if a == "-h" || a == "--help" || i+1 >= len(args) {
@@ -102,6 +108,9 @@ func cmdSet(args []string) error {
 		ui.Info("ports, memory or CPUs change at the next start (vmgen set %s --restart, or vmgen stop/start)", e.Name)
 	}
 	refreshSSHConfig()
+	if c.Git != nil {
+		warnAgent(e)
+	}
 	ui.OK("%s: %s", e.Name, describe(e))
 	return nil
 }
@@ -111,10 +120,14 @@ func describe(e *envs.Env) string {
 	for _, p := range e.Ports {
 		ports = append(ports, strconv.Itoa(p))
 	}
+	git := ""
+	if e.Git {
+		git = "; git on"
+	}
 	return "tools " + dashIfEmpty(strings.Join(e.Tools, " ")) + "; packages " + dashIfEmpty(strings.Join(e.Packages, " ")) +
 		"; services " + dashIfEmpty(strings.Join(e.Services, " ")) +
 		"; ports " + dashIfEmpty(strings.Join(ports, ",")) + "; " + strconv.Itoa(e.Memory) + " MiB, " +
-		strconv.Itoa(e.CPUs) + " cpus, idle " + strconv.Itoa(e.Idle) + " min"
+		strconv.Itoa(e.CPUs) + " cpus, idle " + strconv.Itoa(e.Idle) + " min" + git
 }
 
 func dashIfEmpty(s string) string {

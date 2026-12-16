@@ -18,7 +18,8 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 
 ## Standing decisions
 - Go stdlib plus vendored Bubble Tea/lipgloss. Linux only. Anything reachable is on 127.0.0.1 only.
-- VM images, not containers. Debian 13 official cloud image as the base; QEMU microvm, cloud-hypervisor kernel.
+- VM images, not containers. Debian 13 official cloud image as the base; QEMU microvm, cloud-hypervisor kernel
+  (`--with gpu` machines boot the Debian kernel on their own disk: it has graphics support).
 - Tools come from one shared mise store on the host (read-only inside); downloads go to one shared cache.
 - Nothing goes into an environment unless asked for (`--with`, `--apt`).
 - Host scripts use `#!/usr/bin/env bash` (NixOS has no /bin/bash).
@@ -34,6 +35,7 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - Finish each task with: what changed, what is verified, what is not.
 - One WorkTrunk worktree per piece of work: `wt switch --create NAME --no-cd`, named after the work. Only the
   owner merges.
+- After every addition or fix, push the branch and open a pull request without asking. Never merge it.
 
 ## Code
 - `internal/envs`: env.go (state, validation), base.go (image, kernel, base build over the serial console),
@@ -113,8 +115,23 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   the dashboard. The search and ticks were empty when opened again. Not tried: mouse in a real terminal (tests
   only), terminals with other colours or sizes on screen.
 
+## Verified 2026-12-14 (GPU, `--with gpu`, on hidden compositors, Intel UHD)
+- Vulkan inside runs on the host GPU (Venus); vkcube and a GPUI 0.2.2 app drew windows on the host side.
+- vkmark offscreen: 4-13x the CPU. In a 1280x720 window (frames are copied back): shading about equal,
+  desktop 1.6-1.7x, effect2d 4-5x, with about a third of the guest CPU time. vkcube is no faster.
+- Boot 4.4 s (2.3 s without), idle memory about 35 MiB more. `--without gpu` and back with `--restart`.
+  `vmgen doctor` and `doctor --presets gpu` pass. OpenGL stays on the CPU and still draws.
+- GPUI 0.2.2 from crates.io no longer builds: its `xattr` 0.2.3 lacks `ENOATTR` in current libc.
+- Not tried: the owner's desktop, keyboard and mouse, snapshots of a GPU machine, a kernel upgrade inside,
+  GPU memory under load, AMD or NVIDIA, other distributions (they need `libvulkan.so` findable by QEMU).
+
+## Git in a machine (2026-12-16)
+- `--git`: `vmgen doctor` checked your git email inside, the agent in your session and none for vmgen's own
+  commands; the short prompt was seen in `vmgen shell`. Not tried: a real push to GitHub (the agent held no key),
+  VS Code and Zed with the forwarded agent.
+
 ## Not supported / open
-- No GPU inside (the kernel has no DRM): drawing is by the CPU. Next step: virtio-gpu with Venus.
+- Without `--with gpu`, drawing is by the CPU. OpenGL is by the CPU always.
 - X11-only programs do not show.
 - Not tried: windows on the real desktop, keyboard, mouse, clipboard, resizing; Qt, GTK, Electron, Tauri.
 - aarch64: the Go code compiles for it, but QEMU (`qemu-system-x86_64`, `-M microvm`), the kernel and the Debian

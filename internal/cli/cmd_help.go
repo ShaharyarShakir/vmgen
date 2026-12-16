@@ -12,7 +12,7 @@ func init() {
 const UsageText = `vmgen 5.0 - development environments, each a small Debian VM
 
 usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGEN_PLAIN=1 prints this help)
-       vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt PKG...] [-p PORTS] [-m MiB] [-c CPUS] [--idle MIN]
+       vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt PKG...] [--git] [-p PORTS] [-m MiB] [-c CPUS] [--idle MIN]
        vmgen new                     no FOLDER: search your projects for one (in a script: this folder)
        vmgen new .                   an environment for this folder (or its Git repository), named after it (-n NAME)
        vmgen ls                      environments and whether they run
@@ -24,12 +24,12 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
        vmgen snaps NAME              its snapshots
        vmgen restore [-y] NAME LABEL put it back to a snapshot (stops it first; the project folder is not in snapshots)
        vmgen snap-rm NAME LABEL...   delete snapshots
-       vmgen set NAME [--with ...] [--without ...] [--apt ...] [-p PORTS|none] [-m MiB] [-c CPUS] [--idle MIN] [--restart]
+       vmgen set NAME [--with ...] [--without ...] [--apt ...] [--git] [-p PORTS|none] [-m MiB] [-c CPUS] [--idle MIN] [--restart]
                                      change it later (vmgen set --help)
        vmgen log NAME [LINES]        the end of its console (boot messages), when something does not start
        vmgen rm [-y] NAME...         delete the environment and its disk; the project folder stays
        vmgen search WORD...          find presets, services, tools and Debian packages to add
-       vmgen sets                    the ready-made sets for --with (node, python, rust, go, c, gui, mic...)
+       vmgen sets                    the ready-made sets for --with (node, python, rust, go, c, gui, gpu, mic...)
        vmgen code|zed [NAME] [PATH]  open the project inside in VS Code or Zed (over ssh; starts it when stopped).
                                      At a terminal you search what is left out: the environment, and the folder
        vmgen ssh-config [--install|--remove|--print]   ~/.ssh/vmgen.config ("ssh NAME.vmgen"); --install adds its
@@ -43,8 +43,9 @@ How it works: one base disk (Debian 13, build tools, your user) is built once. E
 small disk on top of it plus its own settings; it boots in about 2 seconds. The project folder is at the
 same path inside as here (and /workspace). Tools come read-only from the shared store at /opt/vmgen-tools,
 downloads (cargo, npm, pnpm, go, uv, apt) go to one shared cache. Memory the machine does not use goes back.
+--git: your git name, email and defaults inside, and your ssh agent while you are connected (keys stay here).
 A port a program inside listens on is reachable on localhost here by itself; with --with gui, its Wayland
-windows open on this desktop (drawn by the CPU).
+windows open on this desktop (drawn by the CPU; --with gpu draws Vulkan on this computer's GPU).
 
 Everything lives in $VMGEN_HOME (default ~/.vms): envs/NAME, envs/.bases, .tools, .cache.`
 

@@ -64,7 +64,7 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
   the shared tool store `$VMGEN_HOME/.tools` read-only at `/opt/vmgen-tools`; one shared download cache
   (`cargo`, `pnpm`, `go`, `uv`, `apt`...) at `/var/cache/vmgen`.
 - **Tools** are installed once with mise on this computer, used by every environment. `--with` takes the sets
-  from `vmgen sets` (node, python, rust, go, c, zig, java, ethereum, solana, gui) or any mise tool
+  from `vmgen sets` (node, python, rust, go, c, zig, java, ethereum, solana, gui, gpu) or any mise tool
   (`zig@0.13`, `terraform`, `github:owner/repo`). `--apt` adds Debian packages inside.
 - **Memory**: `-m` is the most the machine can use. Freed memory goes back to this computer (virtio-balloon
   free page reporting). An idle environment (no logins, no connections) powers off after `--idle` minutes
@@ -84,9 +84,15 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
 - **Ports forward themselves**: start a server inside and `http://localhost:PORT` works here, also when it
   listens only on the machine's localhost. A port taken here gets the next free one; `vmgen ls` shows it as
   `3000>3001`. Ports under 1024 and from 32768 up (editor and language servers) are left alone.
+- **Git and GitHub** (`--git` on `new`, or `vmgen set NAME --git`; `--without git` turns it off): your global
+  Git name, email and defaults are inside (copied again at each start; `git config --global` inside wins), and
+  `vmgen shell`, `run`, VS Code and Zed carry your ssh agent, so push and pull work over ssh. Your private key
+  stays on this computer, but while you are connected any program inside can use the agent. The agent needs
+  your key: `ssh-add` once per login, or `AddKeysToAgent yes` in `~/.ssh/config`. HTTPS credentials, commit
+  signing and your global gitignore are not passed in.
 - **Windows** (`--with gui`, or `vmgen set NAME --with gui`): a Wayland program started inside, from a shell,
   `run` or an editor, opens its window on this desktop, titled `[NAME]`. It works for any language or toolkit
-  that speaks Wayland, with OpenGL and Vulkan **drawn by the CPU**: there is no GPU inside yet. X11-only
+  that speaks Wayland, with OpenGL and Vulkan **drawn by the CPU** (Vulkan on the GPU: see below). X11-only
   programs do not show. This needs a Wayland desktop and waypipe 0.9 here (with Nix, vmgen builds Debian's
   0.9.2 once; 0.11 broke Vulkan programs). A machine with windows can talk to your desktop: the clipboard, and
   on a desktop without the Wayland security context protocol also things such as reading the screen. Give it
@@ -95,6 +101,11 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
   here only while something inside records, and sound goes one way: the machine cannot reach this computer's
   sound server, and nothing it plays is heard. Any program in such a machine can record while it runs.
   `VMGEN_MIC=NODE` picks another PipeWire source than the default. Needs `pw-record` here.
+- **GPU** (`--with gpu`, or `vmgen set NAME --with gpu --restart`): Vulkan inside runs on this computer's GPU
+  (virtio-gpu, Venus). It includes `gui`. OpenGL stays on the CPU. Each frame of a window is copied back, so a
+  simple program is no faster; heavier drawing is up to several times faster and uses much less CPU. Such a
+  machine boots its own Debian kernel, which takes a few seconds longer. **It is less isolated:** programs
+  inside talk to this computer's graphics driver. Tried on Intel graphics only.
 - **Presets** (`--with`, `vmgen sets`): `tauri`, `gpui`, `speech`, `containers`, `node`, `rust` and more. Each
   is a small file; put your own in `~/.vms/presets/NAME.preset`, with `key: value` lines: `about`, `tools`,
   `apt`, `services`, `include` (other presets), `check`. `vmgen doctor --presets NAME...` tries them.
