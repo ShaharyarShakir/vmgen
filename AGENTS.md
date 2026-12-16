@@ -34,6 +34,7 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - Finish each task with: what changed, what is verified, what is not.
 - One WorkTrunk worktree per piece of work: `wt switch --create NAME --no-cd`, named after the work. Only the
   owner merges.
+- After every addition or fix, push the branch and open a pull request without asking. Never merge it.
 
 ## Code
 - `internal/envs`: env.go (state, validation), base.go (image, kernel, base build over the serial console),
