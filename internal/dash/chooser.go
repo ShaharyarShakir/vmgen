@@ -8,10 +8,10 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/sahilm/fuzzy"
 
 	"vmgen/internal/envs"
 	"vmgen/internal/folders"
+	"vmgen/internal/match"
 )
 
 type projectsMsg struct {
@@ -34,8 +34,8 @@ func (c *chooser) shown() []string {
 		return c.items
 	}
 	var out []string
-	for _, match := range fuzzy.Find(strings.TrimSpace(c.query), c.items) {
-		out = append(out, match.Str)
+	for _, found := range match.Find(c.query, c.items) {
+		out = append(out, found.Str)
 	}
 	return out
 }

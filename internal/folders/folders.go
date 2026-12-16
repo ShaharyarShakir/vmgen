@@ -15,13 +15,13 @@ import (
 const (
 	repoDepth = 5     // how far below the home folder a Git repository is looked for
 	repoDirs  = 20000 // most folders looked into for that
-	subDepth  = 5     // how far below a project its subfolders are listed
-	subMax    = 3000  // most subfolders listed
+	subDepth  = 10    // how far below a project its subfolders are listed
+	subMax    = 20000 // most subfolders listed
 )
 
 // skipped are folders nobody opens a project in: dependencies and build output.
 var skipped = map[string]bool{"node_modules": true, "target": true, "vendor": true, "dist": true, "build": true,
-	"__pycache__": true, "venv": true}
+	"__pycache__": true, "venv": true, "__MACOSX": true}
 
 func skip(name string) bool { return strings.HasPrefix(name, ".") || skipped[name] }
 

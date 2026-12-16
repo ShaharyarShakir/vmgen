@@ -7,7 +7,8 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/sahilm/fuzzy"
+
+	"vmgen/internal/match"
 )
 
 type fuzzyItem struct {
@@ -27,21 +28,10 @@ type fuzzyModel struct {
 }
 
 func (m *fuzzyModel) updateFilter() {
-	query := strings.TrimSpace(m.ti.Value())
-	if query == "" {
-		m.filtered = make([]fuzzyItem, len(m.options))
-		for i, o := range m.options {
-			m.filtered[i] = fuzzyItem{text: o}
-		}
-	} else {
-		matches := fuzzy.Find(query, m.options)
-		m.filtered = make([]fuzzyItem, len(matches))
-		for i, match := range matches {
-			m.filtered[i] = fuzzyItem{
-				text:    match.Str,
-				matches: match.MatchedIndexes,
-			}
-		}
+	found := match.Find(m.ti.Value(), m.options)
+	m.filtered = make([]fuzzyItem, len(found))
+	for i, f := range found {
+		m.filtered[i] = fuzzyItem{text: f.Str, matches: f.At}
 	}
 
 	if m.cursor >= len(m.filtered) {
