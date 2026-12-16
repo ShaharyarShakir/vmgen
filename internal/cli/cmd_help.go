@@ -28,7 +28,7 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
        vmgen log NAME [LINES]        the end of its console (boot messages), when something does not start
        vmgen rm [-y] NAME...         delete the environment and its disk; the project folder stays
        vmgen search WORD...          find presets, services, tools and Debian packages to add
-       vmgen sets                    the ready-made sets for --with (node, python, rust, go, c, gui, mic...)
+       vmgen sets                    the ready-made sets for --with (node, python, rust, go, c, gui, gpu, mic...)
        vmgen code NAME | zed NAME    open the project inside in VS Code or Zed (over ssh; starts it when stopped)
        vmgen ssh-config [--install|--remove|--print]   ~/.ssh/vmgen.config ("ssh NAME.vmgen"); --install adds its
                                      Include line to ~/.ssh/config (code and zed do that themselves)
@@ -43,7 +43,7 @@ same path inside as here (and /workspace). Tools come read-only from the shared 
 downloads (cargo, npm, pnpm, go, uv, apt) go to one shared cache. Memory the machine does not use goes back.
 --git: your git name, email and defaults inside, and your ssh agent while you are connected (keys stay here).
 A port a program inside listens on is reachable on localhost here by itself; with --with gui, its Wayland
-windows open on this desktop (drawn by the CPU).
+windows open on this desktop (drawn by the CPU; --with gpu draws Vulkan on this computer's GPU).
 
 Everything lives in $VMGEN_HOME (default ~/.vms): envs/NAME, envs/.bases, .tools, .cache.`
 
