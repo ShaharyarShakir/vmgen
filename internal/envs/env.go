@@ -25,6 +25,7 @@ type Env struct {
 	Packages []string  `json:"packages,omitempty"` // extra Debian packages
 	Services []string  `json:"services,omitempty"` // containers that run inside
 	Ports    []int     `json:"ports,omitempty"`    // forwarded from this computer's 127.0.0.1
+	Git      bool      `json:"git,omitempty"`      // your git settings and, while connected, your ssh agent
 	Memory   int       `json:"memory"`             // MiB; unused memory goes back to this computer
 	CPUs     int       `json:"cpus"`
 	Idle     int       `json:"idle"` // minutes without logins or connections before it stops; 0 never
@@ -190,6 +191,7 @@ type Options struct {
 	Packages []string
 	Services []string
 	Ports    []int
+	Git      bool
 	Memory   int
 	CPUs     int
 	Idle     int

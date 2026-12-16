@@ -14,6 +14,7 @@ type Change struct {
 	Apt     []string // Debian packages to add
 	Service []string // services to add
 	Ports   *[]int   // the new list of forwarded ports
+	Git     *bool    // your git settings and ssh agent
 	Memory  *int
 	CPUs    *int
 	Idle    *int
@@ -24,6 +25,10 @@ func toolName(spec string) string { n, _ := splitSpec(spec); return n }
 // apply changes e in memory and checks the result.
 func (c Change) apply(e *Env) error {
 	for _, w := range c.Without {
+		if w == "git" && e.Git {
+			e.Git = false
+			continue
+		}
 		if slices.Contains(e.Services, w) {
 			e.Services = slices.DeleteFunc(e.Services, func(x string) bool { return x == w })
 			continue
@@ -67,6 +72,9 @@ func (c Change) apply(e *Env) error {
 	}
 	e.Services = union(e.Services, c.Service)
 	e.needs()
+	if c.Git != nil {
+		e.Git = *c.Git
+	}
 	if c.Ports != nil {
 		e.Ports = *c.Ports
 	}

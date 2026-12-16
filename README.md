@@ -66,6 +66,12 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
 - **Ports forward themselves**: start a server inside and `http://localhost:PORT` works here, also when it
   listens only on the machine's localhost. A port taken here gets the next free one; `vmgen ls` shows it as
   `3000>3001`. Ports under 1024 and from 32768 up (editor and language servers) are left alone.
+- **Git and GitHub** (`--git` on `new`, or `vmgen set NAME --git`; `--without git` turns it off): your global
+  Git name, email and defaults are inside (copied again at each start; `git config --global` inside wins), and
+  `vmgen shell`, `run`, VS Code and Zed carry your ssh agent, so push and pull work over ssh. Your private key
+  stays on this computer, but while you are connected any program inside can use the agent. The agent needs
+  your key: `ssh-add` once per login, or `AddKeysToAgent yes` in `~/.ssh/config`. HTTPS credentials, commit
+  signing and your global gitignore are not passed in.
 - **Windows** (`--with gui`, or `vmgen set NAME --with gui`): a Wayland program started inside, from a shell,
   `run` or an editor, opens its window on this desktop, titled `[NAME]`. It works for any language or toolkit
   that speaks Wayland, with OpenGL and Vulkan **drawn by the CPU**: there is no GPU inside yet. X11-only

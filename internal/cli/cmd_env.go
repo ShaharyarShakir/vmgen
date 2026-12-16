@@ -33,7 +33,7 @@ func init() {
 	register(cmdLog, "log")
 }
 
-const newUsage = `usage: vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt PKG,...] [--service NAME,...] [-p PORT,...] [-m MiB] [-c CPUS] [--idle MIN]
+const newUsage = `usage: vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt PKG,...] [--service NAME,...] [--git] [-p PORT,...] [-m MiB] [-c CPUS] [--idle MIN]
        vmgen new .            an environment for this folder, named after it
        vmgen new ~/code/app   an environment for that folder, named after it
 
@@ -43,6 +43,8 @@ const newUsage = `usage: vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt P
   --with        sets (vmgen sets) or any mise tool: node,rust or zig@0.13,github:owner/repo
   --apt         extra Debian packages
   --service     containers that run inside and start with the machine: postgres,redis (vmgen sets)
+  --git         your git name, email and defaults inside, and your ssh agent while you are connected, so you
+                can push. Keys stay here, but programs inside can use the agent during that time
   -p, --ports   always forward these ports from 127.0.0.1 here (a server on one of them listens on 0.0.0.0).
                 Without it, any port a program inside listens on (1024-32767) is forwarded while it listens
   -m, --memory  most memory in MiB (default 2048; what it does not use goes back)
@@ -88,6 +90,10 @@ func parseNew(args []string) (envs.Options, error) {
 		}
 		if !strings.HasPrefix(a, "-") {
 			pos = append(pos, a)
+			continue
+		}
+		if a == "--git" {
+			o.Git = true
 			continue
 		}
 		if i+1 >= len(args) {
@@ -203,6 +209,7 @@ func cmdNew(args []string) error {
 		return ui.Die("%v", err)
 	}
 	refreshSSHConfig()
+	warnAgent(e)
 	ui.OK("%s is ready in %s: vmgen shell %s   (editors: vmgen code %s, vmgen zed %s)",
 		e.Name, time.Since(start).Round(100*time.Millisecond), e.Name, e.Name, e.Name)
 	return nil
@@ -228,6 +235,9 @@ func cmdLs(args []string) error {
 		}
 		ports := e.PortList(base)
 		with := strings.Join(e.Sets, ",")
+		if e.Git {
+			with = strings.TrimPrefix(with+",git", ",")
+		}
 		if with == "" {
 			with = "-"
 		}
@@ -259,6 +269,16 @@ func cmdStop(args []string) error {
 	return nil
 }
 
+// warnAgent says so now, not at the first push inside.
+func warnAgent(e *envs.Env) {
+	if !e.Git {
+		return
+	}
+	if p := envs.AgentProblem(); p != "" {
+		ui.Warn("%s", p)
+	}
+}
+
 func cmdShell(args []string) error {
 	e, _, err := load(args, "vmgen shell NAME")
 	if err != nil {
@@ -268,7 +288,8 @@ func cmdShell(args []string) error {
 	if err := envs.Start(base, e, os.Stderr); err != nil {
 		return ui.Die("%v", err)
 	}
-	c := e.SSH(base, true, "cd "+sh.Quote(startDir(e))+" && exec bash -l")
+	warnAgent(e)
+	c := e.Login(base, true, "cd "+sh.Quote(startDir(e))+" && exec bash -l")
 	c.Stdout, c.Stderr = os.Stdout, os.Stderr
 	return exitCode(c.Run())
 }
@@ -290,7 +311,7 @@ func cmdRun(args []string) error {
 	}
 	// like ssh: the words are joined and run by bash in the project folder
 	remote := "cd " + sh.Quote(startDir(e)) + " && exec bash -lc " + sh.Quote(strings.Join(rest, " "))
-	c := e.SSH(base, ui.IsTerminal(), remote)
+	c := e.Login(base, ui.IsTerminal(), remote)
 	c.Stdout, c.Stderr = os.Stdout, os.Stderr
 	return exitCode(c.Run())
 }

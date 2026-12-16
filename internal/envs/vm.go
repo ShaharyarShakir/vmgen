@@ -31,7 +31,7 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 		return nil, err
 	}
 	e := &Env{Name: o.Name, Folder: folder, Sets: o.Sets, Tools: with.Tools, Packages: union(with.Packages, o.Packages),
-		Services: union(with.Services, o.Services), Ports: o.Ports,
+		Services: union(with.Services, o.Services), Ports: o.Ports, Git: o.Git,
 		Memory: o.Memory, CPUs: o.CPUs, Idle: o.Idle, Created: time.Now().UTC().Truncate(time.Second)}
 	if err := checkServices(e.Services); err != nil {
 		return nil, err
@@ -113,6 +113,9 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 	if e.Mic() {
 		vars = withSoundVars(vars)
 	}
+	if e.Git {
+		vars = withVar(vars, "GIT_CONFIG_SYSTEM", guestGitConfig)
+	}
 	if len(e.Services) > 0 {
 		// podman looks here; an ssh command does not always have it
 		vars = withVar(vars, "XDG_RUNTIME_DIR", fmt.Sprintf("/run/user/%d", u.UID))
@@ -126,6 +129,9 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 	conf := fmt.Sprintf("NAME=%s\nVMUSER=%s\nPROJECT=%s\nIDLE=%d\n", e.Name, u.Name, sh.Quote(e.Folder), e.Idle)
 	d := e.guestDir(base)
 	if err := os.MkdirAll(d, 0o755); err != nil {
+		return err
+	}
+	if err := e.writeGitConfig(base); err != nil {
 		return err
 	}
 	for n, c := range map[string]string{
@@ -246,6 +252,10 @@ func Start(base string, e *Env, out io.Writer) error {
 		return fmt.Errorf("its base disk %s is missing; make the environment again", e.Base)
 	}
 	_ = toolchain.EnsureCaches(base)
+	// your git settings as they are now
+	if err := e.writeGitConfig(base); err != nil {
+		fmt.Fprintln(out, err)
+	}
 	if msg := memoryWarning(base, e); msg != "" {
 		fmt.Fprintln(out, msg)
 	}
@@ -479,6 +489,9 @@ func SSHConfig(base, vmgen string) string {
 		fmt.Fprintf(&b, "  ProxyCommand %s _proxy %s\n", vmgen, e.Name)
 		fmt.Fprintf(&b, "  UserKnownHostsFile %s\n  HostKeyAlias %s.vmgen\n  StrictHostKeyChecking accept-new\n",
 			filepath.Join(e.dir(base), "known_hosts"), e.Name)
+		if e.Git {
+			b.WriteString("  ForwardAgent yes\n")
+		}
 	}
 	return b.String()
 }

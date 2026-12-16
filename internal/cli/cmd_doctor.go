@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -62,7 +63,7 @@ func cmdDoctor(args []string) error {
 	ok := timed("new (node, first boot)", func() error {
 		var err error
 		e, err = envs.Create(base, envs.Options{Name: name, Folder: folder, Sets: []string{"node"},
-			Memory: 1024, CPUs: 2}, io.Discard)
+			Git: true, Memory: 1024, CPUs: 2}, io.Discard)
 		return err
 	})
 	if !ok {
@@ -93,6 +94,17 @@ func cmdDoctor(args []string) error {
 	}
 	_, err = in("test -w /var/cache/vmgen/cargo && ! touch /opt/vmgen-tools/.x 2>/dev/null")
 	check("cache writable, tools read-only", err == nil, "")
+	// git inside must say what git here says
+	mine, _ := exec.Command("git", "-C", folder, "config", "--global", "--includes", "user.email").Output()
+	out, _ = in("git config user.email")
+	check("git settings (--git)", out == strings.TrimSpace(string(mine)), matched(out))
+	if os.Getenv("SSH_AUTH_SOCK") != "" {
+		c := e.Login(base, false, "test -S \"$SSH_AUTH_SOCK\"")
+		c.Stdin = nil
+		check("ssh agent in your sessions", c.Run() == nil, envs.AgentProblem())
+		_, aerr := in("test -z \"$SSH_AUTH_SOCK\"")
+		check("no agent for vmgen's commands", aerr == nil, "")
+	}
 	out, err = in("getent hosts deb.debian.org | head -1")
 	check("DNS", err == nil && out != "", out)
 	out, err = in("free -m | awk '/Mem:/{print $3\" MiB used of \"$2}'")
@@ -177,6 +189,13 @@ func doctorPresets(names []string) error {
 		return ui.Die("presets that failed: %s", strings.Join(failed, " "))
 	}
 	return nil
+}
+
+func matched(s string) string {
+	if s == "" {
+		return "(none set here)"
+	}
+	return "matches"
 }
 
 // fetch gets the test server through the forward of port 18573 ("18573", or "18573>18574" when taken here).
