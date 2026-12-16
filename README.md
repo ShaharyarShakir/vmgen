@@ -8,6 +8,7 @@ quickemu, spaces in a hub, web UI, labs, k8s, agents) is kept at the git tag `ar
 cd ~/projects/web && vmgen new . --with node        # environment "web" for this folder, about 2.3 s
                                                      # (in a Git repository: for the whole repository)
 vmgen new web ~/projects/web --with node -p 3000     # the same with a name and folder given
+vmgen new                                            # search your projects for the folder
 vmgen shell web                                      # a shell in the project folder inside
 vmgen run web -- pnpm test                           # one command; its exit code comes back
 vmgen ls | stop web | start web | rm web
@@ -15,10 +16,26 @@ vmgen set web --with rust --apt libpq-dev -p 3000,5432   # change it later (tool
 vmgen log web                                        # its console, when something does not start
 vmgen snap web before-upgrade | snaps web | restore web before-upgrade   # disk snapshots
 vmgen code web | vmgen zed web                       # the project inside, in VS Code or Zed
+vmgen code | vmgen code web src/api                  # search for the environment and folder, or name it
 vmgen ssh-config --install                           # "ssh web.vmgen" for anything else (scp, rsync, other editors)
 vmgen                                                # full-screen dashboard
 vmgen search redis                                   # presets, services, tools and Debian packages
 ```
+
+## Picking instead of typing
+
+At a terminal, what you leave out is searched for: type a few letters, `enter`.
+
+- `vmgen new` without a folder lists your project folders: the current one first, then the folders `zoxide`
+  knows (most used first), then other Git repositories up to 5 folders below home. Folders that already have an
+  environment are not listed. `vmgen new .` does not ask.
+- `vmgen code` and `vmgen zed` ask for the environment when you give no name (and there is more than one), then
+  for the folder of the project, when it has any. The one you are in is first, otherwise the whole project.
+- A path after the name skips the search: relative to where you are when that is inside the project, otherwise
+  to the project's top. It cannot lead out of the project.
+- Hidden folders, `node_modules`, `target`, `vendor`, `dist`, `build`, `venv` and links are not listed.
+
+Scripts, pipes and `VMGEN_PLAIN=1` are never asked and behave as before.
 
 ## The dashboard
 
@@ -26,7 +43,8 @@ The machines are on the left (also "new machine" and "this computer": its load, 
 shared tools). The selected machine has the tabs Info, Tools, Services, Ports and Log. `a` (or `/`) opens one
 search over presets, services, mise tools and Debian packages: type, `space` ticks, `enter` shows what will
 happen, `enter` again does it; the search and ticks are gone afterwards. `x` removes. `enter` opens a shell,
-`s` starts or stops, `o`/`z` open VS Code/Zed, `p` takes a snapshot, `d` deletes, `?` lists the keys. A
+`s` starts or stops, `o`/`z` open VS Code/Zed (asking which folder), in a new machine's Folder field `enter`
+or typing searches your projects, `p` takes a snapshot, `d` deletes, `?` lists the keys. A
 command's output shows at the bottom while it runs, and stays when it failed. The Debian package list (13 MB
 from deb.debian.org) is fetched on the first search and at most weekly, into `~/.vms/.host`.
 

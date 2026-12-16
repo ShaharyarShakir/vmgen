@@ -16,7 +16,7 @@ func (m *model) click(x0, x1, y int, do func() tea.Cmd) {
 
 // covered reports whether something else has the keyboard, so clicks on the list and tabs are ignored.
 func (m *model) covered() bool {
-	return m.picker != nil || m.form != nil || m.confirm != nil || m.help || m.jobOpen
+	return m.chooser != nil || m.picker != nil || m.form != nil || m.confirm != nil || m.help || m.jobOpen
 }
 
 var helpLines = []string{
@@ -26,7 +26,7 @@ var helpLines = []string{
 	"x          remove",
 	"enter      shell inside (starts the machine)",
 	"s          start or stop",
-	"o  z       open in VS Code or Zed",
+	"o  z       open in VS Code or Zed (pick the folder)",
 	"p          snapshot",
 	"d          delete",
 	"n          new machine",
@@ -66,6 +66,8 @@ func (m *model) View() string {
 	switch {
 	case m.help:
 		main = box("Keys (any key closes)", mainW, topH, helpLines)
+	case m.chooser != nil:
+		main = m.viewChooser(mainW, topH, 1)
 	case m.picker != nil:
 		main = m.viewPicker(mainW, topH, 1)
 	case m.form != nil:

@@ -59,6 +59,7 @@ type model struct {
 	loadErr         string
 
 	picker  *picker
+	chooser *chooser
 	form    *form
 	confirm *confirm
 	help    bool
@@ -127,6 +128,8 @@ func (m *model) attach(args ...string) tea.Cmd {
 
 func (m *model) buttons() []button {
 	switch {
+	case m.chooser != nil:
+		return []button{{"type", "to search"}, {"↑↓", "move"}, {"enter", "choose"}, {"esc", "close"}}
 	case m.picker != nil:
 		return m.picker.buttons()
 	case m.form != nil:
@@ -218,9 +221,9 @@ func (m *model) act(key string) tea.Cmd {
 		}
 		return m.start(name, "start", name)
 	case "o":
-		return m.start(name, "code", name)
+		return m.openEditor(r, "code", "VS Code")
 	case "z":
-		return m.start(name, "zed", name)
+		return m.openEditor(r, "zed", "Zed")
 	case "p":
 		return m.start(name, "snap", name)
 	case "d":
@@ -251,6 +254,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.setSnapshot(snapshot(msg))
 	case storageMsg:
 		m.storage = msg
+	case projectsMsg:
+		m.gotProjects(msg)
 	case toolsMsg:
 		m.tools = msg.items
 		m.noteLoad(msg.err)
@@ -326,6 +331,8 @@ func (m *model) mouse(msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	switch {
+	case m.chooser != nil:
+		m.chooser.move(3 * wheel)
 	case m.picker != nil:
 		m.picker.move(3 * wheel)
 	case m.jobOpen || (tabs[m.tab].tail):
@@ -351,6 +358,8 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 	case m.help:
 		m.help = false
 		return nil
+	case m.chooser != nil:
+		return m.chooserKey(k)
 	case m.picker != nil:
 		return m.pickerKey(k)
 	case m.form != nil:

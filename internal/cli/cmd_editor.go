@@ -132,9 +132,10 @@ func cmdSSHConfig(args []string) error {
 	return nil
 }
 
-// openEditor starts the environment, makes sure ssh knows NAME.vmgen, and opens the editor on the folder.
-func openEditor(args []string, usage string, prepare func(e *envs.Env) error, command func(e *envs.Env) []string) error {
-	e, _, err := load(args, usage)
+// openEditor starts the environment, makes sure ssh knows NAME.vmgen, and opens the editor on a folder of
+// the project.
+func openEditor(args []string, usage string, prepare func(e *envs.Env) error, command func(e *envs.Env, folder string) []string) error {
+	e, folder, err := editorTarget(args, usage)
 	if err != nil {
 		return err
 	}
@@ -156,7 +157,7 @@ func openEditor(args []string, usage string, prepare func(e *envs.Env) error, co
 		}
 	}
 	warnAgent(e)
-	argv := command(e)
+	argv := command(e, folder)
 	c := exec.Command(argv[0], argv[1:]...)
 	c.Stdout, c.Stderr = os.Stdout, os.Stderr
 	if err := c.Run(); err != nil {
@@ -179,8 +180,8 @@ func cmdCode(args []string) error {
 	if bin == "" {
 		return ui.Die("VS Code (code) is not on PATH")
 	}
-	return openEditor(args, "vmgen code NAME", nil, func(e *envs.Env) []string {
-		return []string{bin, "--remote", "ssh-remote+" + e.Name + ".vmgen", e.Folder}
+	return openEditor(args, "vmgen code [NAME] [PATH]", nil, func(e *envs.Env, folder string) []string {
+		return []string{bin, "--remote", "ssh-remote+" + e.Name + ".vmgen", folder}
 	})
 }
 
@@ -190,7 +191,7 @@ func cmdZed(args []string) error {
 		return ui.Die("Zed (zed or zeditor) is not on PATH")
 	}
 	prepare := func(e *envs.Env) error { return e.PrepareZed(registry.Base(), bin, os.Stderr) }
-	return openEditor(args, "vmgen zed NAME", prepare, func(e *envs.Env) []string {
-		return []string{bin, "ssh://" + e.Name + ".vmgen" + e.Folder}
+	return openEditor(args, "vmgen zed [NAME] [PATH]", prepare, func(e *envs.Env, folder string) []string {
+		return []string{bin, "ssh://" + e.Name + ".vmgen" + folder}
 	})
 }

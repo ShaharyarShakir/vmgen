@@ -44,6 +44,7 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   ssh, proxy, ssh-config), sets.go (presets and services, files in presets/ and services/), services.go, forward.go (the per-machine helper: ports and windows), waypipe.go, mic.go.
 - `internal/cli`: commands (`cmd_env.go`, `cmd_doctor.go`, `cmd_tools.go`, help in `cmd_help.go`).
 - Snapshots: internal/envs/snap.go, internal/cli/cmd_snap.go. Paused-machine resume: qmp.go.
+- `internal/folders`: the project folders and subfolders that are picked from (cli/pick.go, dash/chooser.go).
 - `internal/dash`: the dashboard (machines on the left, tabs on the right: tabs.go; one search: picker.go);
   it runs the vmgen binary for actions. `internal/catalog`: what can be added, and the search.
 - `internal/toolchain`: the shared mise store and cache folders. `internal/nixenv`: host programs on NixOS.

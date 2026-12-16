@@ -13,6 +13,7 @@ const UsageText = `vmgen 5.0 - development environments, each a small Debian VM
 
 usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGEN_PLAIN=1 prints this help)
        vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt PKG...] [--git] [-p PORTS] [-m MiB] [-c CPUS] [--idle MIN]
+       vmgen new                     no FOLDER: search your projects for one (in a script: this folder)
        vmgen new .                   an environment for this folder (or its Git repository), named after it (-n NAME)
        vmgen ls                      environments and whether they run
        vmgen shell NAME              a shell inside (starts it when stopped)
@@ -29,7 +30,8 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
        vmgen rm [-y] NAME...         delete the environment and its disk; the project folder stays
        vmgen search WORD...          find presets, services, tools and Debian packages to add
        vmgen sets                    the ready-made sets for --with (node, python, rust, go, c, gui, gpu, mic...)
-       vmgen code NAME | zed NAME    open the project inside in VS Code or Zed (over ssh; starts it when stopped)
+       vmgen code|zed [NAME] [PATH]  open the project inside in VS Code or Zed (over ssh; starts it when stopped).
+                                     At a terminal you search what is left out: the environment, and the folder
        vmgen ssh-config [--install|--remove|--print]   ~/.ssh/vmgen.config ("ssh NAME.vmgen"); --install adds its
                                      Include line to ~/.ssh/config (code and zed do that themselves)
        vmgen tools ls|add|rm|update|caches   the shared tool store (mise) every environment reads
