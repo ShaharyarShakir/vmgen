@@ -112,6 +112,11 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   the dashboard. The search and ticks were empty when opened again. Not tried: mouse in a real terminal (tests
   only), terminals with other colours or sizes on screen.
 
+## Git in a machine (2026-12-16)
+- `--git`: `vmgen doctor` checked your git email inside, the agent in your session and none for vmgen's own
+  commands; the short prompt was seen in `vmgen shell`. Not tried: a real push to GitHub (the agent held no key),
+  VS Code and Zed with the forwarded agent.
+
 ## Not supported / open
 - No GPU inside (the kernel has no DRM): drawing is by the CPU. Next step: virtio-gpu with Venus.
 - X11-only programs do not show.

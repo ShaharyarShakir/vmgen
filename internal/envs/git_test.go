@@ -68,6 +68,15 @@ func TestAgentOnlyForYourSessions(t *testing.T) {
 	if slices.Contains(e.SSH(base, false, "true").Args, "ForwardAgent=yes") {
 		t.Error("vmgen's own commands carry the agent")
 	}
+	if err := os.MkdirAll(e.dir(base), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.save(base); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(SSHConfig(base, "vmgen"), "ForwardAgent yes") {
+		t.Error("editors get no agent")
+	}
 	e.Git = false
 	if slices.Contains(e.Login(base, false, "true").Args, "ForwardAgent=yes") {
 		t.Error("agent without --git")
