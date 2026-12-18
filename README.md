@@ -17,6 +17,7 @@ vmgen log web                                        # its console, when somethi
 vmgen snap web before-upgrade | snaps web | restore web before-upgrade   # disk snapshots
 vmgen code web | vmgen zed web                       # the project inside, in VS Code or Zed
 vmgen code | vmgen code web src/api                  # search for the environment and folder, or name it
+vmgen code .                                         # this folder, in the environment it belongs to
 vmgen ssh-config --install                           # "ssh web.vmgen" for anything else (scp, rsync, other editors)
 vmgen                                                # full-screen dashboard
 vmgen search redis                                   # presets, services, tools and Debian packages
@@ -29,6 +30,8 @@ At a terminal, what you leave out is searched for: type a few letters, `enter`.
 - `vmgen new` without a folder lists your project folders: the current one first, then the folders `zoxide`
   knows (most used first), then other Git repositories up to 5 folders below home. Folders that already have an
   environment are not listed. `vmgen new .` does not ask.
+- A path works where a name does (`vmgen code .`, `vmgen shell .`, `vmgen stop .`; not `rm`): it means the
+  environment whose project holds that folder.
 - `vmgen code` and `vmgen zed` ask for the environment when you give no name (and there is more than one), then
   for the folder of the project, when it has any. The one you are in is first, otherwise the whole project.
 - A path after the name skips the search: relative to where you are when that is inside the project, otherwise
