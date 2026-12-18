@@ -161,6 +161,8 @@ func guestFiles(tools map[string]string, home string) (environment, profile stri
 	for _, c := range toolchain.CacheEnv {
 		vars[c.Key] = c.Path
 	}
+	// the cache is its own mount, so uv can never hardlink from it and warns at every install
+	vars["UV_LINK_MODE"] = "copy"
 	path := guestPath
 	if p := tools["PATH"]; p != "" {
 		path = p + ":" + path
