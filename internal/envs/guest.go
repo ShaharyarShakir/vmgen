@@ -3,8 +3,9 @@ package envs
 // Scripts and units that go into the base disk. Every machine boots Debian's own systemd; vmgen-boot
 // applies the environment's settings from the "vmgen" share before ssh starts.
 
-// basePackages are installed once into the base disk.
-const basePackages = "build-essential pkg-config libssl-dev libudev-dev git curl ca-certificates sudo xz-utils unzip bzip2 openssh-server less procps file nano"
+// basePackages are installed once into the base disk. The two terminfo packages are for the TERM that ssh
+// brings along (xterm-kitty and others); without it clear fails and the shell scrolls long lines sideways.
+const basePackages = "build-essential pkg-config libssl-dev libudev-dev git curl ca-certificates sudo xz-utils unzip bzip2 openssh-server less procps file nano kitty-terminfo ncurses-term"
 
 // setupScript runs once, from PID 1's shell, inside the official Debian image while the base is built.
 // Its arguments are USER, UID and GID, already checked on this computer.

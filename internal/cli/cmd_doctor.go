@@ -94,6 +94,8 @@ func cmdDoctor(args []string) error {
 	}
 	_, err = in("test -w /var/cache/vmgen/cargo && ! touch /opt/vmgen-tools/.x 2>/dev/null")
 	check("cache writable, tools read-only", err == nil, "")
+	out, err = in("TERM=xterm-kitty infocmp >/dev/null && echo $UV_LINK_MODE")
+	check("kitty terminal known, uv copies", err == nil && out == "copy", out)
 	// git inside must say what git here says
 	mine, _ := exec.Command("git", "-C", folder, "config", "--global", "--includes", "user.email").Output()
 	out, _ = in("git config user.email")

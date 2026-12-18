@@ -107,6 +107,9 @@ func TestGuestFilesPutCachesLast(t *testing.T) {
 	if !strings.Contains(env, `RUSTUP_HOME="/home/me/.rustup"`) || !strings.Contains(prof, "ln -s") {
 		t.Fatalf("rustup must get a writable home linking the store:\n%s", prof)
 	}
+	if !strings.Contains(env, `UV_LINK_MODE="copy"`) {
+		t.Fatalf("uv must copy from the cache:\n%s", env)
+	}
 	if _, _, err := guestFiles(map[string]string{"X": "a$(b)"}, "/home/me"); err == nil {
 		t.Fatal("accepted a value with $")
 	}
