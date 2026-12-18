@@ -32,6 +32,8 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
        vmgen sets                    the ready-made sets for --with (node, python, rust, go, c, gui, gpu, mic...)
        vmgen code|zed [NAME] [PATH]  open the project inside in VS Code or Zed (over ssh; starts it when stopped).
                                      At a terminal you search what is left out: the environment, and the folder
+                                     NAME may be a path, here and in shell, run, start, stop, set, log and
+                                     snap commands (not rm): "vmgen code ." is this folder in its environment
        vmgen ssh-config [--install|--remove|--print]   ~/.ssh/vmgen.config ("ssh NAME.vmgen"); --install adds its
                                      Include line to ~/.ssh/config (code and zed do that themselves)
        vmgen tools ls|add|rm|update|caches   the shared tool store (mise) every environment reads

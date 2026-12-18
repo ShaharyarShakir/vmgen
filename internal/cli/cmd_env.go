@@ -67,11 +67,38 @@ func load(args []string, usage string) (*envs.Env, []string, error) {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return nil, nil, ui.Die("usage: %s", usage)
 	}
-	e, err := envs.Load(registry.Base(), args[0])
+	var e *envs.Env
+	var err error
+	if looksLikeFolder(args[0]) {
+		e, err = envAt(args[0])
+	} else {
+		e, err = envs.Load(registry.Base(), args[0])
+	}
 	if err != nil {
 		return nil, nil, ui.Die("%v", err)
 	}
 	return e, args[1:], nil
+}
+
+// envAt is the environment whose project holds a folder, for "vmgen code ." and the like.
+func envAt(path string) (*envs.Env, error) {
+	abs, err := filepath.Abs(path)
+	if err == nil {
+		abs, err = filepath.EvalSymlinks(abs)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("no such folder: %s", path)
+	}
+	var found *envs.Env
+	for _, e := range envs.List(registry.Base()) {
+		if folders.Inside(e.Folder, abs) && (found == nil || len(e.Folder) > len(found.Folder)) { // the innermost project wins
+			found = e
+		}
+	}
+	if found == nil {
+		return nil, fmt.Errorf("no environment for %s (make one there: vmgen new .)", abs)
+	}
+	return found, nil
 }
 
 func splitList(v string) []string {
@@ -199,7 +226,7 @@ func startDir(e *envs.Env) string {
 	return e.Folder
 }
 
-// looksLikeFolder tells "vmgen new ." and "vmgen new ~/code/app" from "vmgen new myapp".
+// looksLikeFolder tells a path (".", "~/code/app") from a name ("myapp").
 func looksLikeFolder(a string) bool {
 	return a == "." || a == ".." || a == "~" || strings.ContainsRune(a, '/')
 }

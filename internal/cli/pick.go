@@ -102,10 +102,16 @@ func editorTarget(args []string, usage string) (*envs.Env, string, error) {
 		return nil, "", err
 	}
 	wd, _ := os.Getwd()
+	path := ""
 	if len(args) == 2 {
-		folder, ok := folders.Resolve(e.Folder, wd, args[1])
+		path = args[1]
+	} else if len(args) == 1 && looksLikeFolder(args[0]) {
+		path = args[0] // "vmgen code ." opens this folder, without asking
+	}
+	if path != "" {
+		folder, ok := folders.Resolve(e.Folder, wd, path)
 		if !ok {
-			return nil, "", ui.Die("%s is not a folder in %s", args[1], e.Folder)
+			return nil, "", ui.Die("%s is not a folder in %s", path, e.Folder)
 		}
 		return e, folder, nil
 	}

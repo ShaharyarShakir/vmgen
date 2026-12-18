@@ -62,6 +62,22 @@ func TestEditorTarget(t *testing.T) {
 	if _, _, err := editorTarget([]string{"app"}, "u"); err == nil {
 		t.Fatal("cancel must not open anything")
 	}
+
+	// a path instead of a name: the environment of that folder, and that folder
+	t.Chdir(filepath.Join(project, "web"))
+	for arg, want := range map[string]string{".": filepath.Join(project, "web"), "..": project} {
+		if e, folder, err := editorTarget([]string{arg}, "u"); err != nil || e.Name != "app" || folder != want {
+			t.Fatalf("%s: %q %v", arg, folder, err)
+		}
+	}
+	if e, _, err := load([]string{"."}, "u"); err != nil || e.Name != "app" {
+		t.Fatalf("load .: %v", err)
+	}
+	for _, bad := range []string{"../..", "./missing"} {
+		if _, _, err := load([]string{bad}, "u"); err == nil {
+			t.Fatalf("%s: want an error", bad)
+		}
+	}
 }
 
 func TestNewAsksForTheFolderOnlyWhenNoneIsGiven(t *testing.T) {
