@@ -9,7 +9,7 @@
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
       # what vmgen runs on this computer
-      runtimeDeps = pkgs: with pkgs; [ coreutils util-linux openssh qemu virtiofsd mise ];
+      runtimeDeps = pkgs: with pkgs; [ coreutils util-linux openssh qemu virtiofsd passt mise ];
     in
     {
       packages = forAll (pkgs: rec {

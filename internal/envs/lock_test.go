@@ -160,7 +160,16 @@ func TestAdoptFindsALostMachine(t *testing.T) {
 	}
 }
 
-func TestKillFileServersOnlyWithoutAMachine(t *testing.T) {
+func TestSSHPortFromQemuArgs(t *testing.T) {
+	for _, a := range []string{"vmgen-my-ssh-1-ssh-40123", "user,id=n,hostname=web,hostfwd=tcp:127.0.0.1:40123-:22",
+		"user,id=n,hostfwd=tcp:127.0.0.1:40123-:22,hostfwd=tcp:127.0.0.1:3000-:3000"} {
+		if m := sshForward.FindStringSubmatch(a); m == nil || m[1]+m[2] != "40123" {
+			t.Errorf("%s: %v", a, m)
+		}
+	}
+}
+
+func TestKillServersOnlyWithoutAMachine(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	e := &Env{Name: "web"}
 	mine := standIn(t, "virtiofsd", "--socket-path="+filepath.Join(e.runDir(), "tools.sock"))
@@ -171,14 +180,14 @@ func TestKillFileServersOnlyWithoutAMachine(t *testing.T) {
 		})) > 0
 	}
 	q := standIn(t, "qemu-system-x86_64", "path="+filepath.Join(e.runDir(), "tools.sock"))
-	e.killFileServers()
+	e.killServers()
 	time.Sleep(50 * time.Millisecond)
 	if !alive("web") {
 		t.Fatal("ended a running machine's file server")
 	}
 	_ = q.Process.Kill()
 	_ = q.Wait()
-	e.killFileServers()
+	e.killServers()
 	_ = mine.Wait()
 	if alive("web") || !alive("web2") {
 		t.Fatalf("web alive %v, web2 alive %v", alive("web"), alive("web2"))

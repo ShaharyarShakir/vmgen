@@ -326,6 +326,9 @@ func start(base string, e *Env, out io.Writer) (err error) {
 		return fmt.Errorf("its base disk %s is missing; make the environment again", e.Base)
 	}
 	_ = toolchain.EnsureCaches(base)
+	if err := e.sealGuestFiles(base); err != nil {
+		return err
+	}
 	// your git settings as they are now
 	if err := e.writeGitConfig(base); err != nil {
 		fmt.Fprintln(out, err)
@@ -341,7 +344,7 @@ func start(base string, e *Env, out io.Writer) (err error) {
 		}
 	}
 	run := e.runDir()
-	e.killFileServers()
+	e.killServers()
 	os.RemoveAll(run)
 	// a start that fails leaves nothing running
 	var started []*exec.Cmd
@@ -350,6 +353,7 @@ func start(base string, e *Env, out io.Writer) (err error) {
 			for _, c := range started {
 				_ = c.Process.Kill()
 			}
+			e.killServers()
 		}
 	}()
 	if err := os.MkdirAll(run, 0o700); err != nil {
@@ -361,10 +365,14 @@ func start(base string, e *Env, out io.Writer) (err error) {
 	}
 	defer logf.Close()
 	// each virtiofsd serves one folder and exits when the machine is off; start them all, then wait
+	sandbox, why := FileSandbox()
+	if why != "" {
+		fmt.Fprintf(out, "note: the servers of the shared folders run without their sandbox here (%s)\n", why)
+	}
 	shares := e.shares(base)
 	for _, s := range shares {
 		args := []string{"--socket-path=" + filepath.Join(run, s.tag+".sock"), "--shared-dir=" + s.dir,
-			"--sandbox", "none", "--cache", "auto"}
+			"--sandbox", sandbox, "--cache", "auto"}
 		if s.readonly {
 			args = append(args, "--readonly")
 		}
@@ -387,6 +395,10 @@ func start(base string, e *Env, out io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
+	if err := e.startNetwork(run, port, logf); err != nil {
+		return err
+	}
+	step("network")
 	gpuKernel, initrd, gpu := e.gpuKernel(base)
 	gpu = gpu && e.GPU()
 	if gpu {
@@ -441,15 +453,13 @@ func (e *Env) qemuArgs(base, kernelPath, run string, port int) []string {
 	cmdline := "console=ttyS0 root=/dev/vda1 rw quiet loglevel=3 reboot=t panic=-1 systemd.firstboot=off " +
 		"systemd.show_status=false"
 	args := machineArgs(kernelPath, e.Memory, e.CPUs, cmdline)
-	netdev := fmt.Sprintf("user,id=n,hostname=%s,hostfwd=tcp:127.0.0.1:%d-:22", e.Name, port)
-	for _, p := range e.Ports {
-		netdev += fmt.Sprintf(",hostfwd=tcp:127.0.0.1:%d-:%d", p, p)
-	}
 	args = append(args,
+		// the name also tells vmgen the ssh port of a machine it lost track of
+		"-name", fmt.Sprintf("vmgen-%s-ssh-%d", e.Name, port),
 		"-chardev", "file,id=con,path="+qemuPath(e.ConsoleLog(base)), "-serial", "chardev:con",
 		"-drive", "id=root,if=none,format=qcow2,discard=unmap,file="+qemuPath(e.Disk(base)),
 		"-device", "virtio-blk-pci,drive=root",
-		"-netdev", netdev, "-device", "virtio-net-pci,netdev=n",
+		"-netdev", "stream,id=n,server=off,addr.type=unix,addr.path="+qemuPath(passtSock(run)), "-device", "virtio-net-pci,netdev=n",
 		// memory the machine frees goes back to this computer within seconds
 		"-device", "virtio-balloon-pci,free-page-reporting=on",
 		"-qmp", "unix:"+qemuPath(filepath.Join(run, "qmp.sock"))+",server=on,wait=off",

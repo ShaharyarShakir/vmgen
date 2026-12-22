@@ -98,10 +98,10 @@ func TestGuestFilesPutCachesLast(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(env, `CARGO_HOME="/var/cache/vmgen/cargo"`) {
-		t.Fatalf("cargo home must be the writable cache:\n%s", env)
+	if !strings.Contains(env, `CARGO_HOME="/home/me/.cargo"`) {
+		t.Fatalf("cargo home must be the machine's own:\n%s", env)
 	}
-	if !strings.Contains(prof, `export PATH="/var/cache/vmgen/cargo/bin:/var/cache/vmgen/pnpm:`+ToolsMount+`/x/bin:/usr/local/sbin`) {
+	if !strings.Contains(prof, `export PATH="/home/me/.cargo/bin:/home/me/.local/share/pnpm:`+ToolsMount+`/x/bin:/usr/local/sbin`) {
 		t.Fatalf("profile:\n%s", prof)
 	}
 	if !strings.Contains(env, `RUSTUP_HOME="/home/me/.rustup"`) || !strings.Contains(prof, "ln -s") {
@@ -158,7 +158,7 @@ func TestQemuArgs(t *testing.T) {
 	e := &Env{Name: "web", Folder: "/p", Memory: 1024, CPUs: 2, Ports: []int{3000}}
 	args := strings.Join(e.qemuArgs(base, "/k", "/run/x", 40022), " ")
 	for _, w := range []string{
-		"hostfwd=tcp:127.0.0.1:40022-:22", "hostfwd=tcp:127.0.0.1:3000-:3000", "free-page-reporting=on",
+		"-name vmgen-web-ssh-40022", "-netdev stream,id=n,server=off,addr.type=unix,addr.path=/run/x/net.sock", "free-page-reporting=on",
 		"tag=vmgen", "tag=tools", "tag=cache", "tag=project", "memory-backend-memfd,id=mem,share=on,size=1024M",
 		"root=/dev/vda1", "systemd.firstboot=off",
 	} {

@@ -157,7 +157,9 @@ func guestFiles(tools map[string]string, home string) (environment, profile stri
 	if rustup {
 		vars["RUSTUP_HOME"] = home + "/.rustup"
 	}
-	// downloads go to the shared cache; cargo's own folder must be writable, so it is there too
+	// programs a project installs stay in its machine; homeLinks shares cargo's and pnpm's downloads
+	vars["CARGO_HOME"], vars["PNPM_HOME"] = home+"/.cargo", home+"/.local/share/pnpm"
+	// the other downloads go to the shared cache
 	for _, c := range toolchain.CacheEnv {
 		vars[c.Key] = c.Path
 	}
@@ -167,7 +169,7 @@ func guestFiles(tools map[string]string, home string) (environment, profile stri
 	if p := tools["PATH"]; p != "" {
 		path = p + ":" + path
 	}
-	vars["PATH"] = toolchain.CacheMount + "/cargo/bin:" + toolchain.CacheMount + "/pnpm:" + path
+	vars["PATH"] = vars["CARGO_HOME"] + "/bin:" + vars["PNPM_HOME"] + ":" + path
 	keys := make([]string, 0, len(vars))
 	for k := range vars {
 		if !strings.ContainsAny(k, "= \n") && plainValue(vars[k]) {
@@ -186,7 +188,7 @@ func guestFiles(tools map[string]string, home string) (environment, profile stri
 	if rustup {
 		prof.WriteString(rustupLinks)
 	}
-	prof.WriteString(sharedHomeCaches)
+	prof.WriteString(homeLinks)
 	return env.String(), prof.String(), nil
 }
 
@@ -199,13 +201,4 @@ const rustupLinks = `if [ -d ` + ToolsMount + `/rustup/toolchains ] && [ -n "$RU
   done
   [ -f "$RUSTUP_HOME/settings.toml" ] || cp ` + ToolsMount + `/rustup/settings.toml "$RUSTUP_HOME/" 2>/dev/null
 fi
-`
-
-// sharedHomeCaches points tools that only know a folder in $HOME at the shared cache, so their big downloads
-// happen once for all environments (Solana's platform-tools are about 1 GB).
-const sharedHomeCaches = `for d in solana; do
-  if [ ! -e "$HOME/.cache/$d" ] && [ -w ` + "/var/cache/vmgen" + ` ]; then
-    mkdir -p "$HOME/.cache" "/var/cache/vmgen/$d" && ln -s "/var/cache/vmgen/$d" "$HOME/.cache/$d"
-  fi
-done
 `

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -121,6 +122,7 @@ func cmdDoctor(args []string) error {
 	}
 	check("port forwarded by itself", got == "vmgen-ok", time.Since(took).Round(100*time.Millisecond).String()+" "+
 		strings.Join(e.PortList(base), " "))
+	sealChecks(base, e, in, check)
 	if pid := e.PID(base); pid != 0 {
 		check("memory here (QEMU RSS)", true, rss(pid))
 	}
@@ -140,6 +142,53 @@ func cmdDoctor(args []string) error {
 	}
 	ui.OK("all checks passed")
 	return nil
+}
+
+// sealChecks looks for ways out of the machine: this computer's localhost, and folders shared with others.
+func sealChecks(base string, e *envs.Env, in func(string) (string, error), check func(string, bool, string)) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		check("this computer's localhost is closed", false, err.Error())
+		return
+	}
+	defer l.Close()
+	go http.Serve(l, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "vmgen-secret") }))
+	port := l.Addr().(*net.TCPAddr).Port
+	get := func(host string) string {
+		out, _ := in(fmt.Sprintf("curl -s -m 3 http://%s:%d", host, port))
+		return out
+	}
+	reached := ""
+	for _, h := range []string{"10.0.2.2", "10.0.2.3", "127.0.0.1", "169.254.2.2"} {
+		if get(h) != "" {
+			reached += " " + h
+		}
+	}
+	out, err := in("curl -s -o /dev/null -m 10 -w '%{http_code}' https://deb.debian.org")
+	check("internet", err == nil, out)
+	check("this computer's localhost is closed", reached == "", reached)
+	open := func(want string) (bool, string) {
+		t := time.Now()
+		for time.Since(t) < 10*time.Second {
+			if get("127.0.0.1") == want {
+				return true, time.Since(t).Round(100 * time.Millisecond).String()
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+		return false, ""
+	}
+	err = envs.Allow(base, e, []int{port}, nil, io.Discard)
+	ok, took := open("vmgen-secret")
+	check("an allowed port is open", err == nil && ok, took)
+	err = envs.Allow(base, e, nil, []int{port}, io.Discard)
+	ok, took = open("")
+	check("and closed when taken back", err == nil && ok, took)
+	out, _ = in(`bash -lc 'IFS=:; for d in $PATH; do case $(realpath -m "$d") in /var/cache/vmgen*) echo "$d";; esac; done'`)
+	check("no shared folder in PATH", out == "", out)
+	out, err = in(`bash -lc 'readlink ~/.cargo/registry ~/.local/share/pnpm/store'`)
+	check("cargo and pnpm downloads shared", err == nil && strings.Count(out, "/var/cache/vmgen/") == 2, "")
+	mode, why := envs.FileSandbox()
+	check("folder servers in a sandbox", true, strings.TrimSpace(mode+" "+why))
 }
 
 // startTogether starts one machine from n places at the same moment, as an editor and a shell do.

@@ -15,9 +15,9 @@ import (
 )
 
 // Packages is the nixpkgs list; its checksum names the cache file, so changing the list refreshes the cache.
-const Packages = "qemu openssh virtiofsd util-linux coreutils mise"
+const Packages = "qemu openssh virtiofsd passt util-linux coreutils mise"
 
-var required = []string{"qemu-system-x86_64", "qemu-img", "virtiofsd", "sfdisk", "ssh", "mise"}
+var required = []string{"qemu-system-x86_64", "qemu-img", "virtiofsd", "passt", "sfdisk", "ssh", "mise"}
 
 var once sync.Once
 
