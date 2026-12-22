@@ -32,6 +32,8 @@ const (
 	idSep   = 9000
 	idQuit  = 9001
 	idEmpty = 9002
+	idAdd   = 9003
+	idDash  = 9004
 )
 
 // buildMenu makes the menu for the machines. do runs a vmgen command for a machine ("start", "stop", "code", "zed").
@@ -58,13 +60,18 @@ func buildMenu(ms []Machine, do func(verb, name string), quit func()) *node {
 		}
 		head.kids = append(head.kids,
 			&node{id: base + 2, label: "Open in VS Code", disabled: busy, act: func() { do("code", name) }},
-			&node{id: base + 3, label: "Open in Zed", disabled: busy, act: func() { do("zed", name) }})
+			&node{id: base + 3, label: "Open in Zed", disabled: busy, act: func() { do("zed", name) }},
+			&node{id: base + 5, label: "Shell", disabled: busy, act: func() { do("shell", name) }},
+			&node{id: base + 6, label: "Logs", act: func() { do("logs", name) }})
 		root.kids = append(root.kids, head)
 	}
 	if len(ms) == 0 {
 		root.kids = append(root.kids, &node{id: idEmpty, label: "No environments yet (vmgen new .)", disabled: true})
 	}
-	root.kids = append(root.kids, &node{id: idSep, sep: true}, &node{id: idQuit, label: "Quit", act: quit})
+	root.kids = append(root.kids, &node{id: idSep, sep: true},
+		&node{id: idAdd, label: "Add environment…", act: func() { do("add", "") }},
+		&node{id: idDash, label: "Open dashboard", act: func() { do("dash", "") }},
+		&node{id: idQuit, label: "Quit", act: quit})
 	return root
 }
 

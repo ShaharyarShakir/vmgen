@@ -35,10 +35,10 @@ At a terminal, what you leave out is searched for: type a few letters, `enter`.
   environment whose project holds that folder.
 - `vmgen tray` puts one icon in the system tray (StatusNotifierItem and dbusmenu over the session bus, written in
   `internal/dbus`, no library). Its menu lists the environments (green icon: something runs, orange: one is paused);
-  each has Start/Stop/Resume and Open in VS Code or Zed. It reads the state files every 2 s and runs `vmgen` for
+  each has Start/Stop/Resume, Open in VS Code or Zed, Shell and Logs (these two open a terminal window: `$TERMINAL`, else kitty, foot, alacritty, ghostty, wezterm, gnome-terminal, konsole or xterm, with the window class `vmgen` so a compositor rule can float it). "Add environment…" runs `vmgen new` (the folder search) and "Open dashboard" the dashboard in such a window. It reads the state files every 2 s and runs `vmgen` for
   actions; failures show as a desktop notification. It registers again when the bar restarts. Start it from your
   compositor's autostart (`vmgen tray`); a second copy refuses to start. Checked against Noctalia's tray protocol
-  with `busctl` (menu, start, stop, quit), not by looking at the bar.
+  with `busctl` (menu, start, stop, quit), not by looking at the bar; the terminal entries are checked as the commands they build, plus one real kitty window.
 - `vmgen code` and `vmgen zed` ask for the environment when you give no name (and there is more than one), then
   for the folder of the project, when it has any. The one you are in is first, otherwise the whole project.
 - A path after the name skips the search: relative to where you are when that is inside the project, otherwise

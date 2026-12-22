@@ -182,8 +182,13 @@ func tooltip(ms []Machine) string {
 	return fmt.Sprintf("%d environments, %d running", len(ms), run)
 }
 
-// do runs `vmgen VERB NAME` in the background; while it runs the machine shows what is happening.
+// do runs `vmgen VERB NAME` in the background (shell, logs, add and dash open a terminal window instead); while it runs the machine shows what is happening.
 func (t *Tray) do(verb, name string) {
+	switch verb {
+	case "shell", "logs", "add", "dash":
+		go t.inTerminal(verb, name)
+		return
+	}
 	t.mu.Lock()
 	if t.busy[name] != "" {
 		t.mu.Unlock()
