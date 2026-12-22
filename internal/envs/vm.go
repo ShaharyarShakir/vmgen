@@ -37,13 +37,16 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 		return nil, err
 	}
 	e.needs()
+	unlock, err := lock(base, e.Name, out)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	if _, err := os.Stat(e.dir(base)); err == nil {
 		return nil, fmt.Errorf("environment %q already exists (vmgen shell %s)", e.Name, e.Name)
 	}
-	for _, o := range List(base) {
-		if o.Folder == folder {
-			return nil, fmt.Errorf("%s already has an environment: %s (vmgen shell %s)", folder, o.Name, o.Name)
-		}
+	if err := folderFree(base, folder); err != nil {
+		return nil, err
 	}
 	if err := CheckHost(); err != nil {
 		return nil, err
@@ -71,10 +74,10 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 		"-b", baseDisk(base, e.Base), e.Disk(base)).CombinedOutput(); err != nil {
 		return fail(fmt.Errorf("qemu-img: %v: %s", err, b))
 	}
-	if err := e.save(base); err != nil {
+	if err := e.saveNew(base, out); err != nil {
 		return fail(err)
 	}
-	if err := Start(base, e, out); err != nil {
+	if err := start(base, e, out); err != nil {
 		return e, err
 	}
 	if len(e.Packages) > 0 {
@@ -95,10 +98,10 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 				return e, err
 			}
 			fmt.Fprintln(out, "starting again with the GPU")
-			if err := Stop(base, e); err != nil {
+			if err := stop(base, e); err != nil {
 				return e, err
 			}
-			if err := Start(base, e, out); err != nil {
+			if err := start(base, e, out); err != nil {
 				return e, err
 			}
 		} else if e.GUI() || e.Mic() {
@@ -107,6 +110,30 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 		}
 	}
 	return e, nil
+}
+
+// folderFree says no when a folder already has an environment.
+func folderFree(base, folder string) error {
+	for _, o := range List(base) {
+		if o.Folder == folder {
+			return fmt.Errorf("%s already has an environment: %s (vmgen shell %s)", folder, o.Name, o.Name)
+		}
+	}
+	return nil
+}
+
+// saveNew saves a new environment. It looks at the folder once more: another "vmgen new" may have taken it,
+// under another name, while this one installed tools.
+func (e *Env) saveNew(base string, out io.Writer) error {
+	unlock, err := lock(base, newLock, out)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := folderFree(base, e.Folder); err != nil {
+		return err
+	}
+	return e.save(base)
 }
 
 // writeGuest writes the files the machine reads at boot (the read-only "vmgen" share).
@@ -254,9 +281,33 @@ func (e *Env) shares(base string) []share {
 
 // Start boots the environment in the background and waits for its ssh. It does nothing when it runs.
 func Start(base string, e *Env, out io.Writer) error {
+	unlock, err := e.lockEnv(base, out)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return start(base, e, out)
+}
+
+// upFile is made once ssh has answered. A running machine without it was left by a start that was cut short.
+func (e *Env) upFile() string { return filepath.Join(e.runDir(), "up") }
+
+// start is Start for a caller that holds the machine's lock.
+func start(base string, e *Env, out io.Writer) (err error) {
+	e.adopt(base)
 	if e.PID(base) != 0 {
 		if err := e.resume(base, out); err != nil {
 			return err
+		}
+		if !isFile(e.upFile()) {
+			if err := waitSSH(e.SSHPort(base), 60*time.Second, nil); err != nil {
+				return fmt.Errorf("%s runs but does not answer: %v (vmgen log %s; vmgen stop %s, then start it)",
+					e.Name, err, e.Name, e.Name)
+			}
+			if err := os.MkdirAll(e.runDir(), 0o700); err != nil {
+				return err
+			}
+			_ = os.WriteFile(e.upFile(), nil, 0o600)
 		}
 		e.ensureHelper(base, out)
 		return nil
@@ -290,7 +341,17 @@ func Start(base string, e *Env, out io.Writer) error {
 		}
 	}
 	run := e.runDir()
+	e.killFileServers()
 	os.RemoveAll(run)
+	// a start that fails leaves nothing running
+	var started []*exec.Cmd
+	defer func() {
+		if err != nil {
+			for _, c := range started {
+				_ = c.Process.Kill()
+			}
+		}
+	}()
 	if err := os.MkdirAll(run, 0o700); err != nil {
 		return err
 	}
@@ -313,6 +374,7 @@ func Start(base string, e *Env, out io.Writer) error {
 		if err := v.Start(); err != nil {
 			return fmt.Errorf("virtiofsd: %w", err)
 		}
+		started = append(started, v)
 		go func() { _ = v.Wait() }()
 	}
 	for _, s := range shares {
@@ -349,6 +411,7 @@ func Start(base string, e *Env, out io.Writer) error {
 	if err := q.Start(); err != nil {
 		return fmt.Errorf("qemu: %w", err)
 	}
+	started = append(started, q)
 	exited := make(chan struct{})
 	go func() { _ = q.Wait(); close(exited) }()
 	_ = os.WriteFile(filepath.Join(e.dir(base), "pid"), []byte(strconv.Itoa(q.Process.Pid)), 0o600)
@@ -356,8 +419,10 @@ func Start(base string, e *Env, out io.Writer) error {
 	step("qemu")
 	if err := waitSSH(port, 60*time.Second, exited); err != nil {
 		_ = q.Process.Kill()
+		<-exited
 		return fmt.Errorf("%s did not come up: %v (see %s and %s)", e.Name, err, e.ConsoleLog(base), logf.Name())
 	}
+	_ = os.WriteFile(e.upFile(), nil, 0o600)
 	fmt.Fprintf(out, "%s is up (%s)\n", e.Name, time.Since(start).Round(10*time.Millisecond))
 	if gpu {
 		// Debian lets only the "render" group use it, and the machine has one user
@@ -452,6 +517,17 @@ func (e *Env) sshOptions(base string) []string {
 // Stop powers the machine off: the power button first (through QEMU, so it works even when ssh does not),
 // then a kill when it is not off within 15 seconds.
 func Stop(base string, e *Env) error {
+	unlock, err := e.lockEnv(base, os.Stderr)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return stop(base, e)
+}
+
+// stop is Stop for a caller that holds the machine's lock.
+func stop(base string, e *Env) error {
+	e.adopt(base)
 	pid := e.PID(base)
 	if pid == 0 {
 		return nil
@@ -490,7 +566,12 @@ func Stop(base string, e *Env) error {
 
 // Remove deletes an environment (stopping it first) and base disks nothing uses. The project folder stays.
 func Remove(base string, e *Env) error {
-	if err := Stop(base, e); err != nil {
+	unlock, err := e.lockEnv(base, os.Stderr)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := stop(base, e); err != nil {
 		return err
 	}
 	if err := os.RemoveAll(e.dir(base)); err != nil {

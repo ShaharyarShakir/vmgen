@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -125,7 +126,9 @@ func cmdDoctor(args []string) error {
 	}
 	timed("stop", func() error { return envs.Stop(base, e) })
 	check("stopped", e.PID(base) == 0, "")
-	timed("start again", func() error { return envs.Start(base, e, io.Discard) })
+	timed("start again, 3 commands at once", func() error { return startTogether(base, name, 3) })
+	out, err = in("echo reached")
+	check("reached after that", err == nil && out == "reached", out)
 	if keep {
 		ui.Info("kept %s (vmgen shell %s; vmgen rm -y %s)", name, name, name)
 	} else {
@@ -137,6 +140,25 @@ func cmdDoctor(args []string) error {
 	}
 	ui.OK("all checks passed")
 	return nil
+}
+
+// startTogether starts one machine from n places at the same moment, as an editor and a shell do.
+func startTogether(base, name string, n int) error {
+	errs := make(chan error, n)
+	for range n {
+		go func() {
+			e, err := envs.Load(base, name)
+			if err == nil {
+				err = envs.Start(base, e, io.Discard)
+			}
+			errs <- err
+		}()
+	}
+	var all []error
+	for range n {
+		all = append(all, <-errs)
+	}
+	return errors.Join(all...)
 }
 
 // doctorPresets makes a throwaway machine for each named preset and runs the preset's own check lines in it.

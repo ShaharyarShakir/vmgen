@@ -79,6 +79,9 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
   live. Not in them: the project folder (on this computer; use git) and the settings from `vmgen set`.
 - **Paused machines**: QEMU pauses a machine when it cannot write its disk, for example when this computer's
   disk is full. `vmgen ls` says so; `vmgen start` (or shell, run, an editor) resumes it once 1 GB is free.
+- **Several commands at once** (an editor and a shell waking the same machine): each waits for the one before it,
+  and says so after a second. A start that was cut short, or a machine vmgen lost track of, is picked up by the
+  next `start`, `shell`, `run` or `stop`.
 - **Zed**: `vmgen zed` downloads Zed's remote server for the version of your `zed`/`zeditor` from Zed's GitHub
   release (sha256 checked against GitHub's digest), keeps one copy in the cache and links it into
   `~/.zed_server` inside. Needed because zed.dev does not serve every version (nixpkgs Zed 1.3.6 gets "not found").
