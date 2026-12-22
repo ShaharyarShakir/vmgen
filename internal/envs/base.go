@@ -75,10 +75,22 @@ func Kernel(base string, out io.Writer) (string, error) {
 }
 
 func writeAtomic(path string, b []byte) error {
-	if err := os.WriteFile(path+".part", b, 0o600); err != nil {
+	// a name of its own, as another command may write the same file now; CreateTemp makes it 0600
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".part*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(path+".part", path)
+	_, err = f.Write(b)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), path)
+	}
+	if err != nil {
+		os.Remove(f.Name())
+	}
+	return err
 }
 
 var sumLine = regexp.MustCompile(`(?m)^([0-9a-f]{128})\s+` + regexp.QuoteMeta(imageName) + `$`)
@@ -171,6 +183,11 @@ func baseDisk(base, key string) string { return filepath.Join(cacheDir(base, "ba
 
 // EnsureBase returns the key of the current base disk, building it if needed (about 2 minutes, once).
 func EnsureBase(base string, out io.Writer) (string, error) {
+	unlock, err := lock(base, baseLock, out)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
 	u, err := currentUser()
 	if err != nil {
 		return "", err

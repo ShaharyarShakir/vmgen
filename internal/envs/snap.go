@@ -3,6 +3,7 @@ package envs
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -71,6 +72,11 @@ func HasSnapshot(base string, e *Env, name string) (bool, error) {
 
 // TakeSnapshot saves the disk as it is now under name ("" means the date and time).
 func TakeSnapshot(base string, e *Env, name string) (string, error) {
+	unlock, err := e.lockEnv(base, os.Stderr)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
 	if name == "" {
 		name = time.Now().Format("2006-01-02-150405")
 	}
@@ -91,12 +97,17 @@ func TakeSnapshot(base string, e *Env, name string) (string, error) {
 	if b, err := c.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("sync inside: %v: %s", err, b)
 	}
-	_, err := qmp(e.qmpSock(), "blockdev-snapshot-internal-sync", map[string]string{"device": "root", "name": name})
+	_, err = qmp(e.qmpSock(), "blockdev-snapshot-internal-sync", map[string]string{"device": "root", "name": name})
 	return name, err
 }
 
 // RemoveSnapshot deletes one snapshot; it works while the machine runs.
 func RemoveSnapshot(base string, e *Env, name string) error {
+	unlock, err := e.lockEnv(base, os.Stderr)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if ok, err := HasSnapshot(base, e, name); err != nil {
 		return err
 	} else if !ok {
@@ -105,12 +116,17 @@ func RemoveSnapshot(base string, e *Env, name string) error {
 	if e.PID(base) == 0 {
 		return qemuImg("snapshot", "-d", name, e.Disk(base))
 	}
-	_, err := qmp(e.qmpSock(), "blockdev-snapshot-delete-internal-sync", map[string]string{"device": "root", "name": name})
+	_, err = qmp(e.qmpSock(), "blockdev-snapshot-delete-internal-sync", map[string]string{"device": "root", "name": name})
 	return err
 }
 
 // RestoreSnapshot puts the disk back to a snapshot. The machine must be stopped.
 func RestoreSnapshot(base string, e *Env, name string) error {
+	unlock, err := e.lockEnv(base, os.Stderr)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if e.PID(base) != 0 {
 		return fmt.Errorf("%s is running; stop it first", e.Name)
 	}

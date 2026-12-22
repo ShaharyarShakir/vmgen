@@ -43,6 +43,8 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   tools.go (mise install and `mise env --json`, rewritten to /opt/vmgen-tools), vm.go (create, start, stop,
   ssh, proxy, ssh-config), sets.go (presets and services, files in presets/ and services/), services.go, forward.go (the per-machine helper: ports and windows), waypipe.go, mic.go.
 - `internal/cli`: commands (`cmd_env.go`, `cmd_doctor.go`, `cmd_tools.go`, help in `cmd_help.go`).
+- Locks: internal/envs/lock.go. Exported functions that change a machine take its lock; inside the package, a caller
+  that holds it uses `start` and `stop` (calling `Start` there waits forever).
 - Snapshots: internal/envs/snap.go, internal/cli/cmd_snap.go. Paused-machine resume: qmp.go.
 - `internal/folders`: the project folders and subfolders that are picked from (cli/pick.go, dash/chooser.go).
 - `internal/dash`: the dashboard (machines on the left, tabs on the right: tabs.go; one search: picker.go);
@@ -129,6 +131,12 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - `--git`: `vmgen doctor` checked your git email inside, the agent in your session and none for vmgen's own
   commands; the short prompt was seen in `vmgen shell`. Not tried: a real push to GitHub (the agent held no key),
   VS Code and Zed with the forwarded agent.
+
+## Verified 2026-12-22 (one lock per machine)
+- Three `vmgen run` at once on a stopped machine: before, 9 of 9 failed and the machine stayed unreachable, also after
+  `stop`; now 15 of 15 passed. A machine wedged by the old version was reached by the next `run` (3 of 3).
+- `start` killed after 0.05, 0.4 and 1.2 s, and a wrong pid file: the next `run` reached it, one QEMU, four virtiofsd.
+- Three `vmgen new` at once for one folder: one made it, two were refused. Not tried: two base builds at once.
 
 ## Not supported / open
 - Without `--with gpu`, drawing is by the CPU. OpenGL is by the CPU always.

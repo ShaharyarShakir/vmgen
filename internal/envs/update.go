@@ -94,6 +94,11 @@ func (c Change) apply(e *Env) error {
 // Update applies a change. Tools, packages and the idle time take effect at once in a running machine;
 // ports, memory and CPUs at its next start, which the caller is told by restart.
 func Update(base string, e *Env, c Change, out io.Writer) (restart bool, err error) {
+	unlock, err := e.lockEnv(base, out)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
 	old := *e
 	old.Tools, old.Packages, old.Ports = slices.Clone(e.Tools), slices.Clone(e.Packages), slices.Clone(e.Ports)
 	old.Services = slices.Clone(e.Services)
@@ -119,7 +124,7 @@ func Update(base string, e *Env, c Change, out io.Writer) (restart bool, err err
 	services := !slices.Equal(old.Services, e.Services)
 	if !running && (pkgs || services) {
 		// packages are installed inside, so the machine has to run for that
-		if err := Start(base, e, out); err != nil {
+		if err := start(base, e, out); err != nil {
 			return false, err
 		}
 	}
@@ -150,7 +155,7 @@ func Update(base string, e *Env, c Change, out io.Writer) (restart bool, err err
 		}
 		if !running && e.GPU() != hadGPU {
 			// it was started only for the install, without the change
-			if err := Stop(base, e); err != nil {
+			if err := stop(base, e); err != nil {
 				return false, err
 			}
 		}
