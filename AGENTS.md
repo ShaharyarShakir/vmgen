@@ -167,8 +167,8 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - The tool store and the cache were mounted about 0.5 s after ssh answered, so a command right after a start could miss its
   tools. vmgen-boot now mounts them before ssh; machines on an older base wait in the login profile.
 - pnpm keeps its store inside the project, as it cannot hard link from the shared cache into another mount.
-- A Python + Go project made with -y. Not tried: one with a compose file (the services themselves were), Rust projects on
-  a real machine other than one Python + Go project, `up --code` and `--zed`, the dashboard's `u` key in a real terminal.
+- A Python + Go project made with -y. Not tried on a real machine: a project with a compose file (the services themselves
+  were), a Rust project, `up --code` and `--zed`, the dashboard's `u` key in a real terminal.
 
 ## Not supported / open
 - Without `--with gpu`, drawing is by the CPU. OpenGL is by the CPU always.
