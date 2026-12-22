@@ -117,14 +117,14 @@ func ReadProject(folder string) (*Project, error) {
 	if err := decode(path, b, p); err != nil {
 		return nil, err
 	}
-	if err := p.check(); err != nil {
+	if err := p.Check(); err != nil {
 		return nil, fmt.Errorf("%s: %w", ProjectFile, err)
 	}
 	return p, nil
 }
 
-// check covers what Options.check does not see.
-func (p *Project) check() error {
+// Check covers what Options.check does not see.
+func (p *Project) Check() error {
 	if err := checkAllowed(p.Allow); err != nil {
 		return err
 	}
@@ -412,14 +412,31 @@ func writeProject(folder, name, head string, v any) error {
 	if err := enc.Encode(v); err != nil {
 		return err
 	}
+	return writeText(folder, name, b.Bytes())
+}
+
+func writeText(folder, name string, text []byte) error {
 	path := filepath.Join(folder, name)
-	if old, err := readFile(path); err == nil && bytes.Equal(old, b.Bytes()) {
+	if old, err := readFile(path); err == nil && bytes.Equal(old, text) {
 		return nil
 	}
-	if err := writeAtomic(path, b.Bytes()); err != nil {
+	if err := writeAtomic(path, text); err != nil {
 		return err
 	}
 	return os.Chmod(path, 0o644)
+}
+
+// WriteProject writes a new vmgen.yaml, with comments on top.
+func WriteProject(folder string, p *Project, comments []string) error {
+	head := projectHead
+	for _, c := range comments {
+		head += "# " + strings.NewReplacer("\n", " ", "\r", " ").Replace(c) + "\n"
+	}
+	if len(p.items()) == 0 && len(p.Services) == 0 && len(p.Setup) == 0 {
+		// an empty project would be written as {}
+		return writeText(folder, ProjectFile, []byte(head+"with: []\n"))
+	}
+	return writeProject(folder, ProjectFile, head, p)
 }
 
 const (

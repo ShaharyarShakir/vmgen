@@ -49,6 +49,7 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - Project file: internal/envs/project.go (vmgen.yaml, vmgen.lock; untrusted input: never follow links, and anything
   that reaches out of the machine goes into Project.Asks), pins.go (exact tool versions, checksums), apply.go (apply,
   upgrade, save, setup and start commands, extensions), internal/cli/cmd_project.go.
+- `vmgen up`: internal/detect (reads a project, only through os.Root; runs nothing), internal/cli/cmd_up.go.
 - Snapshots: internal/envs/snap.go, internal/cli/cmd_snap.go. Paused-machine resume: qmp.go.
 - `internal/folders`: the project folders and subfolders that are picked from (cli/pick.go, dash/chooser.go).
 - `internal/dash`: the dashboard (machines on the left, tabs on the right: tabs.go; one search: picker.go);
@@ -158,8 +159,16 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - `apply` (older version, service taken out, tool and allowed port added), `upgrade`, `save`; a changed checksum and a
   vmgen.yaml replaced by a link were refused; the question at a terminal; a tool deleted from the store came back.
 - An extension went into a real VS Code server inside; VS Code itself was a stand-in script.
-- Not tried: a second computer, mongodb and mariadb pins, applying from the dashboard (there is no key for it yet),
-  a file with gui, gpu or mic on a real machine (tests only).
+- Not tried: a second computer, mongodb and mariadb pins, a file with gui, gpu or mic on a real machine (tests only).
+
+## Verified 2026-12-22 (`vmgen up`, and tools at boot)
+- At a terminal: plan from package.json and a devcontainer.json, cancel (nothing written), make it, setup, dev server
+  reached here, shell. Again: start and shell. A changed vmgen.yaml was applied. The plan alone on four real projects.
+- The tool store and the cache were mounted about 0.5 s after ssh answered, so a command right after a start could miss its
+  tools. vmgen-boot now mounts them before ssh; machines on an older base wait in the login profile.
+- pnpm keeps its store inside the project, as it cannot hard link from the shared cache into another mount.
+- A Python + Go project made with -y. Not tried: one with a compose file (the services themselves were), Rust projects on
+  a real machine other than one Python + Go project, `up --code` and `--zed`, the dashboard's `u` key in a real terminal.
 
 ## Not supported / open
 - Without `--with gpu`, drawing is by the CPU. OpenGL is by the CPU always.

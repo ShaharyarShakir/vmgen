@@ -181,7 +181,7 @@ func guestFiles(tools map[string]string, home string) (environment, profile stri
 	}
 	sort.Strings(keys)
 	var env, prof strings.Builder
-	prof.WriteString("# written by vmgen\n")
+	prof.WriteString(profileHead + waitShares)
 	for _, k := range keys {
 		fmt.Fprintf(&env, "%s=\"%s\"\n", k, vars[k])
 		fmt.Fprintf(&prof, "export %s=\"%s\"\n", k, vars[k])

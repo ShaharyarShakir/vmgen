@@ -65,7 +65,7 @@ func TestSealGuestFilesMovesAnOldMachine(t *testing.T) {
 		if strings.Contains(string(b), "/var/cache/vmgen") || !strings.Contains(string(b), `/.cargo/bin:/home/`) {
 			t.Fatalf("environment:\n%s", b)
 		}
-		if strings.Count(string(p), homeLinks) != 1 {
+		if strings.Count(string(p), homeLinks) != 1 || strings.Count(string(p), waitShares) != 1 {
 			t.Fatalf("profile:\n%s", p)
 		}
 		if first != "" && first != string(p) {

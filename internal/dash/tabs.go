@@ -46,6 +46,10 @@ func infoTab(m *model, r row) []string {
 	if len(e.Allow) > 0 {
 		allow = strings.Trim(fmt.Sprint(e.Allow), "[]")
 	}
+	project := cMuted.Render("no vmgen.yaml, or as it says")
+	if r.changed {
+		project = "vmgen.yaml changed (u updates the machine)"
+	}
 	return []string{
 		labelled("State", state(r)),
 		labelled("Folder", tilde(e.Folder)),
@@ -56,6 +60,7 @@ func infoTab(m *model, r row) []string {
 		labelled("Services", dashed(e.Services)),
 		labelled("Ports", dashed(r.ports)),
 		labelled("Allowed", allow),
+		labelled("Project", project),
 		"",
 		labelled("Shell", "vmgen shell "+e.Name),
 		labelled("ssh", "ssh "+e.Name+".vmgen"),

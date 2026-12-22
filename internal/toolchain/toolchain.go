@@ -213,6 +213,7 @@ var CacheEnv = []struct{ Key, Dir, Path string }{
 // EnsureCaches creates the package cache directories for Node, Cargo, Go, uv, and Zig.
 func EnsureCaches(base string) error {
 	caches := []string{
+		filepath.Join(ToolsDir(base), "installs"), // machines wait for this folder at boot
 		// linked from each machine's own cargo and pnpm folders (envs/seal.go)
 		filepath.Join(CacheDir(base), "cargo", "registry"),
 		filepath.Join(CacheDir(base), "cargo", "git"),

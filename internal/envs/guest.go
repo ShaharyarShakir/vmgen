@@ -55,7 +55,9 @@ echo "vmgen: base ready"
 const bootScript = `#!/usr/bin/env bash
 set -u
 C=/mnt/vmgen
-mountpoint -q $C || mount $C
+# all of them before ssh answers: systemd mounts them about half a second later, and a command that came first
+# found no tools
+for m in $C /opt/vmgen-tools /var/cache/vmgen; do mountpoint -q $m || mount $m; done
 . $C/env.conf
 hostname "$NAME"; echo "$NAME" > /etc/hostname
 grep -q " $NAME\$" /etc/hosts || echo "127.0.1.1 $NAME" >> /etc/hosts
