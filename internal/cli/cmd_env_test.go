@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -72,4 +73,11 @@ func TestParseNewNameAndFolder(t *testing.T) {
 		{[]string{"../../x"}, "x", filepath.Join(tmp, "x")},
 	}
 	check()
+}
+
+func TestTrayUnitQuotesThePath(t *testing.T) {
+	u := trayUnit(`/home/a b/100%/vmgen`)
+	if !strings.Contains(u, `ExecStart="/home/a b/100%%/vmgen" tray`) || !strings.Contains(u, "WantedBy=default.target") {
+		t.Fatal(u)
+	}
 }

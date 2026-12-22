@@ -2,6 +2,8 @@ package tray
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -152,5 +154,40 @@ func TestScripts(t *testing.T) {
 	}
 	if !strings.Contains(script("/v", "logs", "web"), " log ") || script("/v", "start", "web") != "" {
 		t.Fatal("verbs")
+	}
+}
+
+func TestTransitionsTellAboutPausesAndStops(t *testing.T) {
+	prev := map[string]string{"a": "running", "b": "running", "c": "stopped", "vmgen-doctor": "running", "d": "running"}
+	cur := []Machine{{Name: "a", State: "paused: disk full"}, {Name: "b", State: "stopped"}, {Name: "c", State: "running"},
+		{Name: "vmgen-doctor", State: "stopped"}, {Name: "d", State: "stopped", Busy: "stopping"}, {Name: "new", State: "running"}}
+	notes, next := transitions(prev, cur)
+	if len(notes) != 2 || notes[0].Summary != "a is paused" || !notes[0].Urgent || notes[1].Summary != "b stopped" || notes[1].Urgent {
+		t.Fatalf("%+v", notes)
+	}
+	if next["c"] != "running" || next["new"] != "running" || len(next) != 6 {
+		t.Fatalf("next %v", next)
+	}
+	if again, _ := transitions(next, cur); len(again) != 0 {
+		t.Fatalf("nothing changed, nothing to say: %+v", again)
+	}
+	if first, _ := transitions(nil, cur); len(first) != 0 {
+		t.Fatalf("the first look says nothing: %+v", first)
+	}
+}
+
+func TestWithDisplay(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"wayland-1", "wayland-1.lock"} {
+		if err := os.WriteFile(filepath.Join(dir, n), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := strings.Join(withDisplay([]string{"A=b"}, dir), " ")
+	if !strings.Contains(got, "WAYLAND_DISPLAY=wayland-1") || strings.Contains(got, ".lock") {
+		t.Fatal(got)
+	}
+	if env := withDisplay([]string{"DISPLAY=:0"}, dir); len(env) != 1 {
+		t.Fatal("an environment with a display stays as it is")
 	}
 }
