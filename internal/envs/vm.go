@@ -3,6 +3,7 @@ package envs
 import (
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
@@ -31,12 +32,15 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 		return nil, err
 	}
 	e := &Env{Name: o.Name, Folder: folder, Sets: o.Sets, Tools: with.Tools, Packages: union(with.Packages, o.Packages),
-		Services: union(with.Services, o.Services), Ports: o.Ports, Git: o.Git,
+		Services: union(with.Services, o.Services), Ports: o.Ports, Allow: o.Allow, Git: o.Git, Pins: map[string]string{},
 		Memory: o.Memory, CPUs: o.CPUs, Idle: o.Idle, Created: time.Now().UTC().Truncate(time.Second)}
 	if err := checkServices(e.Services); err != nil {
 		return nil, err
 	}
 	e.needs()
+	if p := o.Project; p != nil {
+		e.Vars, e.Setup, e.Start, e.Extensions = p.Env, p.Setup, p.Start, p.Extensions
+	}
 	unlock, err := lock(base, e.Name, out)
 	if err != nil {
 		return nil, err
@@ -54,11 +58,24 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 	if e.Base, err = EnsureBase(base, out); err != nil {
 		return nil, err
 	}
-	vars, err := installTools(base, e.Name, e.Tools, out)
+	var l *Lock
+	if o.Project != nil {
+		if l, err = e.readyLock(base, out); err != nil {
+			return nil, err
+		}
+	}
+	vars, err := installTools(base, e.Name, e.Tools, e.Pins, out)
 	if err != nil {
 		os.Remove(toolConfig(base, e.Name))
 		return nil, err
 	}
+	sums := make(chan struct{})
+	go func() {
+		defer close(sums)
+		if o.Project != nil {
+			checksums(base, miseSpecs(e.Tools, maps.Clone(e.Pins)), out) // for writeLock; it takes a while, so meanwhile
+		}
+	}()
 	if err := os.MkdirAll(e.dir(base), 0o700); err != nil {
 		return nil, err
 	}
@@ -108,6 +125,13 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 			e.stopHelper()
 			e.ensureHelper(base, out)
 		}
+	}
+	if o.Project != nil {
+		if err := e.pinImages(base, out); err != nil {
+			return e, err
+		}
+		<-sums
+		return e, e.writeLock(base, l, out)
 	}
 	return e, nil
 }
@@ -163,6 +187,9 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 		// podman looks here; an ssh command does not always have it
 		vars = withVar(vars, "XDG_RUNTIME_DIR", fmt.Sprintf("/run/user/%d", u.UID))
 	}
+	for k, v := range e.Vars {
+		vars = withVar(vars, k, v)
+	}
 	environment, profile, err := guestFiles(vars, "/home/"+u.Name)
 	if err != nil {
 		return err
@@ -180,7 +207,7 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 	}
 	for n, c := range map[string]string{
 		"env.conf": conf, "authorized_keys": pub, "environment": environment, "profile.sh": profile,
-		"packages": strings.Join(e.Packages, " ") + "\n", "services.sh": servicesScript(e.Services),
+		"packages": strings.Join(e.Packages, " ") + "\n", "services.sh": servicesScript(e.Services, e.Images),
 	} {
 		if err := os.WriteFile(filepath.Join(d, n), []byte(c), 0o644); err != nil {
 			return err
@@ -326,6 +353,21 @@ func start(base string, e *Env, out io.Writer) (err error) {
 		return fmt.Errorf("its base disk %s is missing; make the environment again", e.Base)
 	}
 	_ = toolchain.EnsureCaches(base)
+	if e.toolsGone(base) {
+		if e.Pins == nil {
+			e.Pins = map[string]string{}
+		}
+		vars, err := installTools(base, e.Name, e.Tools, e.Pins, out)
+		if err != nil {
+			return fmt.Errorf("a tool it uses was removed from the store, and: %w", err)
+		}
+		if err := e.writeGuest(base, vars); err != nil {
+			return err
+		}
+		if err := e.save(base); err != nil {
+			return err
+		}
+	}
 	if err := e.sealGuestFiles(base); err != nil {
 		return err
 	}
@@ -446,6 +488,9 @@ func start(base string, e *Env, out io.Writer) (err error) {
 	}
 	e.ensureHelper(base, out)
 	step("helper")
+	if err := e.runStart(base, out); err != nil {
+		fmt.Fprintln(out, err) // the machine itself is fine
+	}
 	return nil
 }
 
