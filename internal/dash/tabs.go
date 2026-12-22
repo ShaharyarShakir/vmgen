@@ -42,6 +42,10 @@ func infoTab(m *model, r row) []string {
 	if e.Idle == 0 {
 		idle = "never stops by itself"
 	}
+	allow := cMuted.Render("none (vmgen allow " + e.Name + " PORT)")
+	if len(e.Allow) > 0 {
+		allow = strings.Trim(fmt.Sprint(e.Allow), "[]")
+	}
 	return []string{
 		labelled("State", state(r)),
 		labelled("Folder", tilde(e.Folder)),
@@ -51,6 +55,7 @@ func infoTab(m *model, r row) []string {
 		labelled("Added", dashed(e.Sets)),
 		labelled("Services", dashed(e.Services)),
 		labelled("Ports", dashed(r.ports)),
+		labelled("Allowed", allow),
 		"",
 		labelled("Shell", "vmgen shell "+e.Name),
 		labelled("ssh", "ssh "+e.Name+".vmgen"),

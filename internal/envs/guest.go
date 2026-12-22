@@ -122,7 +122,10 @@ while sleep 30; do
   # connected to (ssh's end of it is on localhost), or an open window
   helper=$(cat /tmp/vmgen-helper 2>/dev/null)
   outside=$(ss -Htn state established | grep -v ' 127\.0\.0\.1:' | grep -Evc "10\.0\.2\.2]?:${helper:-none}\b")
-  forwarded=$(ss -Htnp state established | grep sshd | grep -Ec ' (127\.0\.0\.1|\[::1\]|\[::ffff:127\.0\.0\.1\]):')
+  # not a connection the other way, to a port of the computer (vmgen allow): there sshd is the one listening
+  allowed=$(ss -Htlnp | grep sshd | awk '{n = split($4, a, ":"); printf "%s|", a[n]}')
+  forwarded=$(ss -Htnp state established | grep sshd | grep -Ev "^[0-9 ]+127\.0\.0\.1:(${allowed}none) " |
+    grep -Ec ' (127\.0\.0\.1|\[::1\]|\[::ffff:127\.0\.0\.1\]):')
   windows=$(ss -Hx state connected | grep -c 'vmgen-wayland')
   if [ -z "$(who | grep pts/)" ] && [ "$outside" -eq 0 ] && [ "$forwarded" -eq 0 ] && [ "$windows" -eq 0 ]; then
     idle=$((idle + 30))

@@ -387,6 +387,20 @@ func (e *Env) helperSession(base string, n int) error {
 		fmt.Printf("%s %s %d here -> %d inside\n", time.Now().Format(time.TimeOnly), op, here, inside)
 		return nil
 	}
+	allowed := &opener{
+		do: func(op string, port int) error {
+			x := exec.Command("ssh", "-F", "none", "-o", "ControlPath="+control, "-O", op,
+				"-R", fmt.Sprintf("127.0.0.1:%d:127.0.0.1:%d", port, port), "127.0.0.1")
+			if b, err := x.CombinedOutput(); err != nil {
+				return fmt.Errorf("allowed port %d: %v: %s", port, err, strings.TrimSpace(string(b)))
+			}
+			return nil
+		},
+		say: func(err error) { fmt.Println(time.Now().Format(time.TimeOnly), err) },
+	}
+	_ = os.Remove(e.allowedFile())
+	atStart, _ := os.ReadFile(e.dnsFile())
+	dns := "10.0.2.3"
 	f := &forwarder{fixed: e.Ports, have: map[int]int{}, free: portFree,
 		add:  func(here, inside int) error { return ctl("forward", here, inside) },
 		drop: func(here, inside int) error { return ctl("cancel", here, inside) }}
@@ -407,6 +421,20 @@ func (e *Env) helperSession(base string, n int) error {
 		if !strings.HasPrefix(s.Text(), "ports ") {
 			continue
 		}
+		if ip := guestNameServer(string(atStart), hostNameServer()); ip != "" && ip != dns {
+			x := exec.Command("ssh", "-F", "none", "-o", "ControlPath="+control, "127.0.0.1", "--", setNameServer(ip))
+			if b, err := x.CombinedOutput(); err != nil {
+				fmt.Printf("name server %s: %v: %s\n", ip, err, strings.TrimSpace(string(b)))
+			} else {
+				dns = ip
+			}
+		}
+		before := allowed.open
+		if fresh, err := Load(base, e.Name); err == nil && allowed.update(fresh.Allow) {
+			_ = writeAtomic(e.allowedFile(), []byte(strings.Trim(fmt.Sprint(allowed.open), "[]")))
+		}
+		// an allowed port listens inside too, and must not come back here; this list may still have one taken back
+		f.fixed = slices.Concat(e.Ports, before, allowed.open)
 		if f.update(listeningPorts(s.Text())) {
 			_ = writeAtomic(filepath.Join(run, "ports"), []byte(f.String()))
 		}

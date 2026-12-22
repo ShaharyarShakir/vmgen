@@ -41,7 +41,8 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - `internal/envs`: env.go (state, validation), base.go (image, kernel, base build over the serial console),
   guest.go (scripts and units inside the machine; changing them changes the base key and rebuilds the base),
   tools.go (mise install and `mise env --json`, rewritten to /opt/vmgen-tools), vm.go (create, start, stop,
-  ssh, proxy, ssh-config), sets.go (presets and services, files in presets/ and services/), services.go, forward.go (the per-machine helper: ports and windows), waypipe.go, mic.go.
+  ssh, proxy, ssh-config), sets.go (presets and services, files in presets/ and services/), services.go, forward.go (the per-machine helper: ports and windows), waypipe.go, mic.go,
+  seal.go (passt, the folder servers' sandbox, cargo and pnpm homes, allowed ports).
 - `internal/cli`: commands (`cmd_env.go`, `cmd_doctor.go`, `cmd_tools.go`, help in `cmd_help.go`).
 - Locks: internal/envs/lock.go. Exported functions that change a machine take its lock; inside the package, a caller
   that holds it uses `start` and `stop` (calling `Start` there waits forever).
@@ -137,6 +138,16 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   `stop`; now 15 of 15 passed. A machine wedged by the old version was reached by the next `run` (3 of 3).
 - `start` killed after 0.05, 0.4 and 1.2 s, and a wrong pid file: the next `run` reached it, one QEMU, four virtiofsd.
 - Three `vmgen new` at once for one folder: one made it, two were refused. Not tried: two base builds at once.
+
+## Verified 2026-12-22 (sealed machines: passt, sandboxed virtiofsd, own cargo and pnpm homes, `vmgen allow`)
+- `vmgen doctor` checks it: localhost here closed, an allowed port open in 0.5 s and closed again, no shared folder in
+  PATH. A machine made by the version before was sealed at its next start. Start 2.1-2.2 s (before: 2.2-2.4 s).
+- **Still open:** servers here that listen on all addresses answer on the LAN, Docker and Tailscale addresses (seen with
+  Docker's 54321); the shared download caches are writable by every machine.
+- By hand: `-p`, a cargo build with the shared registry, idle stop with an allowed connection held open, DNS server
+  changed while running, QEMU killed during a start (nothing left behind). passt alone starts offline.
+- Not tried: Ubuntu's AppArmor limit on user namespaces (fakes only), other distributions' passt and SELinux,
+  a VPN going up or down, UDP, editors.
 
 ## Not supported / open
 - Without `--with gpu`, drawing is by the CPU. OpenGL is by the CPU always.

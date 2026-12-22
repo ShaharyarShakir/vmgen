@@ -26,6 +26,8 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
        vmgen snap-rm NAME LABEL...   delete snapshots
        vmgen set NAME [--with ...] [--without ...] [--apt ...] [--git] [-p PORTS|none] [-m MiB] [-c CPUS] [--idle MIN] [--restart]
                                      change it later (vmgen set --help)
+       vmgen allow NAME [PORT...]    let it reach these ports of this computer's localhost (it reaches none by
+                                     itself); --remove PORT... takes them back
        vmgen log NAME [LINES]        the end of its console (boot messages), when something does not start
        vmgen rm [-y] NAME...         delete the environment and its disk; the project folder stays
        vmgen search WORD...          find presets, services, tools and Debian packages to add
@@ -46,6 +48,7 @@ small disk on top of it plus its own settings; it boots in about 2 seconds. The 
 same path inside as here (and /workspace). Tools come read-only from the shared store at /opt/vmgen-tools,
 downloads (cargo, npm, pnpm, go, uv, apt) go to one shared cache. Memory the machine does not use goes back.
 --git: your git name, email and defaults inside, and your ssh agent while you are connected (keys stay here).
+It cannot reach servers on this computer's localhost, except ports you allow (vmgen allow NAME PORT).
 A port a program inside listens on is reachable on localhost here by itself; with --with gui, its Wayland
 windows open on this desktop (drawn by the CPU; --with gpu draws Vulkan on this computer's GPU).
 

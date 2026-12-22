@@ -10,6 +10,7 @@ cd ~/projects/web && vmgen new . --with node        # environment "web" for this
 vmgen new web ~/projects/web --with node -p 3000     # the same with a name and folder given
 vmgen new                                            # search your projects for the folder
 vmgen shell web                                      # a shell in the project folder inside
+vmgen allow web 5432                                # let it reach this computer's localhost:5432
 vmgen run web -- pnpm test                           # one command; its exit code comes back
 vmgen ls | stop web | start web | rm web
 vmgen set web --with rust --apt libpq-dev -p 3000,5432   # change it later (tools apply at once)
@@ -85,8 +86,17 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
 - **Zed**: `vmgen zed` downloads Zed's remote server for the version of your `zed`/`zeditor` from Zed's GitHub
   release (sha256 checked against GitHub's digest), keeps one copy in the cache and links it into
   `~/.zed_server` inside. Needed because zed.dev does not serve every version (nixpkgs Zed 1.3.6 gets "not found").
-- **Network**: user-mode networking. From this computer everything is reached on 127.0.0.1 only: ssh (a random
+- **Network**: passt, run as you. From this computer everything is reached on 127.0.0.1 only: ssh (a random
   port), the `-p` ports, and every port a program inside listens on (below). The machine can reach the internet.
+- **What a machine cannot reach**: servers on this computer's localhost. When a project needs one, such as a
+  database that runs here, `vmgen allow NAME 5432` makes that port its own `localhost:5432` inside, at once;
+  `--remove 5432` takes it back. A server here that listens on all addresses (Docker publishes ports that way
+  unless told `127.0.0.1:5432:5432`) is not only on localhost: a machine can still reach it through this
+  computer's other addresses, and so can it reach your local network.
+- **What machines share**: the read-only tool store and the downloads. Programs a project installs (`cargo
+  install`, `pnpm add -g`) and cargo's and pnpm's settings stay in its own machine. The shared downloads are
+  writable, so a hostile project could still change a package another one builds from. The servers of the shared
+  folders run in a sandbox that shows them only their folder, where the system allows user namespaces.
 - **Ports forward themselves**: start a server inside and `http://localhost:PORT` works here, also when it
   listens only on the machine's localhost. A port taken here gets the next free one; `vmgen ls` shows it as
   `3000>3001`. Ports under 1024 and from 32768 up (editor and language servers) are left alone.
@@ -149,12 +159,12 @@ git clone git@github.com:ShaharyarShakir/vmgen.git && cd vmgen && nix profile in
 Without Nix, install the distribution's packages and build the binary (`make build && make install`):
 
 ```
-sudo apt install qemu-system-x86 qemu-utils virtiofsd fdisk openssh-client          # Debian 13
-sudo dnf install qemu-system-x86-core qemu-img virtiofsd util-linux openssh-clients # Fedora
-sudo pacman -S qemu-system-x86 qemu-img virtiofsd util-linux openssh                # Arch
+sudo apt install qemu-system-x86 qemu-utils virtiofsd passt fdisk openssh-client          # Debian 13
+sudo dnf install qemu-system-x86-core qemu-img virtiofsd passt util-linux openssh-clients # Fedora
+sudo pacman -S qemu-system-x86 qemu-img virtiofsd passt util-linux openssh                # Arch
 ```
 
-virtiofsd must be 1.11 or later. Ubuntu 24.04 ships 1.10, so use Nix there. If `/dev/kvm` says permission
+virtiofsd must be 1.11 or later and passt 2024_08_21 or later. Ubuntu 24.04 ships older ones, so use Nix there. If `/dev/kvm` says permission
 denied: `sudo usermod -aG kvm $USER`, then log out and in.
 
 ## Check it
@@ -165,5 +175,5 @@ prints timings, and removes it.
 ## Build
 
 `go` comes from the flake: `nix develop --command sh -c 'go vet ./... && go test ./... && make build && make install'`.
-Dependencies are vendored. Host programs: qemu, virtiofsd, util-linux (sfdisk), openssh, mise
+Dependencies are vendored. Host programs: qemu, virtiofsd, passt, util-linux (sfdisk), openssh, mise
 (on NixOS vmgen fetches them with nix-shell the first time).

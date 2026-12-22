@@ -11,7 +11,7 @@ import (
 
 // hostPrograms is what making and starting a machine runs on this computer. mise is not listed: vmgen
 // downloads it when it is missing.
-var hostPrograms = []string{"qemu-system-x86_64", "qemu-img", "virtiofsd", "sfdisk", "ssh", "ssh-keygen"}
+var hostPrograms = []string{"qemu-system-x86_64", "qemu-img", "virtiofsd", "passt", "sfdisk", "ssh", "ssh-keygen"}
 
 const kvmDevice = "/dev/kvm"
 
@@ -20,6 +20,10 @@ func CheckHost() error {
 	return checkHost(exec.LookPath,
 		func() string {
 			b, _ := exec.Command("virtiofsd", "--help").CombinedOutput()
+			return string(b)
+		},
+		func() string {
+			b, _ := exec.Command("passt", "--help").CombinedOutput()
 			return string(b)
 		},
 		func() error {
@@ -31,7 +35,7 @@ func CheckHost() error {
 		}, distro())
 }
 
-func checkHost(look func(string) (string, error), virtiofsdHelp func() string, openKVM func() error, distro string) error {
+func checkHost(look func(string) (string, error), virtiofsdHelp, passtHelp func() string, openKVM func() error, distro string) error {
 	var missing []string
 	for _, p := range hostPrograms {
 		if _, err := look(p); err != nil {
@@ -44,6 +48,10 @@ func checkHost(look func(string) (string, error), virtiofsdHelp func() string, o
 	// older ones cannot serve a folder read-only, and machines must not be able to change the shared tools
 	if !strings.Contains(virtiofsdHelp(), "--readonly") {
 		return errors.New("virtiofsd is too old (vmgen needs --readonly, version 1.11 or later)\n" + nixHint)
+	}
+	// older ones cannot keep this computer's localhost away from the machine
+	if !strings.Contains(passtHelp(), "--map-host-loopback") {
+		return errors.New("passt is too old (vmgen needs --map-host-loopback, version 2024_08_21 or later)\n" + nixHint)
 	}
 	switch err := openKVM(); {
 	case err == nil:
@@ -64,11 +72,11 @@ func installHint(distro string) string {
 	for _, id := range strings.Fields(distro) {
 		switch id {
 		case "debian", "ubuntu":
-			return "install: sudo apt install qemu-system-x86 qemu-utils virtiofsd fdisk openssh-client\nor " + nixHint
+			return "install: sudo apt install qemu-system-x86 qemu-utils virtiofsd passt fdisk openssh-client\nor " + nixHint
 		case "fedora":
-			return "install: sudo dnf install qemu-system-x86-core qemu-img virtiofsd util-linux openssh-clients\nor " + nixHint
+			return "install: sudo dnf install qemu-system-x86-core qemu-img virtiofsd passt util-linux openssh-clients\nor " + nixHint
 		case "arch":
-			return "install: sudo pacman -S qemu-system-x86 qemu-img virtiofsd util-linux openssh\nor " + nixHint
+			return "install: sudo pacman -S qemu-system-x86 qemu-img virtiofsd passt util-linux openssh\nor " + nixHint
 		}
 	}
 	return nixHint

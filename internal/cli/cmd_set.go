@@ -120,6 +120,10 @@ func describe(e *envs.Env) string {
 	for _, p := range e.Ports {
 		ports = append(ports, strconv.Itoa(p))
 	}
+	allow := ""
+	if len(e.Allow) > 0 {
+		allow = "; reaches this computer's ports " + portText(e.Allow)
+	}
 	git := ""
 	if e.Git {
 		git = "; git on"
@@ -127,7 +131,7 @@ func describe(e *envs.Env) string {
 	return "tools " + dashIfEmpty(strings.Join(e.Tools, " ")) + "; packages " + dashIfEmpty(strings.Join(e.Packages, " ")) +
 		"; services " + dashIfEmpty(strings.Join(e.Services, " ")) +
 		"; ports " + dashIfEmpty(strings.Join(ports, ",")) + "; " + strconv.Itoa(e.Memory) + " MiB, " +
-		strconv.Itoa(e.CPUs) + " cpus, idle " + strconv.Itoa(e.Idle) + " min" + git
+		strconv.Itoa(e.CPUs) + " cpus, idle " + strconv.Itoa(e.Idle) + " min" + git + allow
 }
 
 func dashIfEmpty(s string) string {
