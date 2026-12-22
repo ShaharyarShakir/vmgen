@@ -76,6 +76,9 @@ func TestGuestFilesPutCachesLast(t *testing.T) {
 	if !strings.Contains(prof, `export PATH="/var/cache/vmgen/cargo/bin:/var/cache/vmgen/pnpm:`+ToolsMount+`/x/bin:/usr/local/sbin`) {
 		t.Fatalf("profile:\n%s", prof)
 	}
+	if !strings.Contains(env, `:/bin:/home/me/.local/bin"`) {
+		t.Fatalf("~/.local/bin must be on PATH for pip --user programs:\n%s", env)
+	}
 	if !strings.Contains(env, `RUSTUP_HOME="/home/me/.rustup"`) || !strings.Contains(prof, "ln -s") {
 		t.Fatalf("rustup must get a writable home linking the store:\n%s", prof)
 	}

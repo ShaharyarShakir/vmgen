@@ -165,7 +165,8 @@ func guestFiles(tools map[string]string, home string) (environment, profile stri
 	if p := tools["PATH"]; p != "" {
 		path = p + ":" + path
 	}
-	vars["PATH"] = toolchain.CacheMount + "/cargo/bin:" + toolchain.CacheMount + "/pnpm:" + path
+	// ~/.local/bin last: `pip install --user` (pipenv, poetry, ...) puts its programs there
+	vars["PATH"] = toolchain.CacheMount + "/cargo/bin:" + toolchain.CacheMount + "/pnpm:" + path + ":" + home + "/.local/bin"
 	keys := make([]string, 0, len(vars))
 	for k := range vars {
 		if !strings.ContainsAny(k, "= \n") && plainValue(vars[k]) {
