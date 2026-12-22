@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	"vmgen/internal/sh"
 )
@@ -79,9 +80,28 @@ func (t *Tray) inTerminal(verb, name string) {
 		t.notify("vmgen: no terminal found", "Set $TERMINAL to your terminal program (kitty, foot, alacritty, ghostty, wezterm...).")
 		return
 	}
+	cmd.Env = withDisplay(os.Environ(), os.Getenv("XDG_RUNTIME_DIR"))
 	if err := cmd.Start(); err != nil {
 		t.notify("vmgen: could not open a terminal", err.Error())
 		return
 	}
 	go func() { _ = cmd.Wait() }()
+}
+
+// withDisplay adds WAYLAND_DISPLAY when the environment has none (a systemd user service starts without the
+// compositor's variables): it takes the first wayland-N socket in the runtime folder.
+func withDisplay(env []string, runtimeDir string) []string {
+	for _, e := range env {
+		if strings.HasPrefix(e, "WAYLAND_DISPLAY=") || strings.HasPrefix(e, "DISPLAY=") {
+			return env
+		}
+	}
+	socks, _ := filepath.Glob(filepath.Join(runtimeDir, "wayland-[0-9]*"))
+	for _, s := range socks {
+		if !strings.HasSuffix(s, ".lock") {
+			env = append(env, "WAYLAND_DISPLAY="+filepath.Base(s), "XDG_RUNTIME_DIR="+runtimeDir)
+			break
+		}
+	}
+	return env
 }

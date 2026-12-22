@@ -35,6 +35,7 @@ type Tray struct {
 	mu       sync.Mutex
 	machines []Machine
 	busy     map[string]string
+	seen     map[string]string // each machine's state at the last look, for notifications; nil before the first look
 	menu     *node
 	revision uint32
 	icon     string // "idle", "running" or "paused"
@@ -139,9 +140,16 @@ func (t *Tray) refresh() {
 	for i := range ms {
 		ms[i].Busy = t.busy[ms[i].Name]
 	}
+	var notes []note
+	if t.seen != nil {
+		notes, t.seen = transitions(t.seen, ms)
+	} else {
+		_, t.seen = transitions(nil, ms)
+	}
 	same := sameMachines(ms, t.machines)
 	if same {
 		t.mu.Unlock()
+		t.tell(notes)
 		return
 	}
 	t.machines = ms
@@ -152,6 +160,7 @@ func (t *Tray) refresh() {
 	iconChanged := icon != t.icon
 	t.icon = icon
 	t.mu.Unlock()
+	t.tell(notes)
 	_ = t.conn.Emit(menuPath, menuIfce, "LayoutUpdated", "ui", rev, int32(0))
 	if iconChanged {
 		_ = t.conn.Emit(itemPath, sniIface, "NewIcon", "")
@@ -224,9 +233,27 @@ func lastLine(out string, err error) string {
 	return err.Error()
 }
 
-func (t *Tray) notify(summary, body string) {
+func (t *Tray) tell(notes []note) {
+	for _, n := range notes {
+		if n.Urgent {
+			go t.notifyUrgency(n.Summary, n.Body, 2)
+		} else {
+			go t.notifyUrgency(n.Summary, n.Body, 1)
+		}
+	}
+}
+
+func (t *Tray) notify(summary, body string) { t.notifyUrgency(summary, body, 1) }
+
+// notifyUrgency sends a desktop notification (urgency 0 low, 1 normal, 2 critical: stays until closed).
+func (t *Tray) notifyUrgency(summary, body string, urgency byte) {
+	timeout := int32(8000)
+	if urgency == 2 {
+		timeout = 0
+	}
 	_, _ = t.conn.Call("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
-		"Notify", "susssasa{sv}i", "vmgen", uint32(0), "", summary, body, []string{}, map[string]dbus.Variant{}, int32(8000))
+		"Notify", "susssasa{sv}i", "vmgen", uint32(0), "", summary, body, []string{},
+		map[string]dbus.Variant{"urgency": {Sig: "y", Val: urgency}}, timeout)
 }
 
 const introspect = `<node><interface name="org.freedesktop.DBus.Properties"/><interface name="` + sniIface + `"/><interface name="` + menuIfce + `"/></node>`
