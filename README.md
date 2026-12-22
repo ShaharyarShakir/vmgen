@@ -5,7 +5,8 @@ a project, with the tools it needs, fast, isolated from the host. Everything els
 quickemu, spaces in a hub, web UI, labs, k8s, agents) is kept at the git tag `archive/full-vmgen`.
 
 ```
-cd ~/projects/web && vmgen new . --with node        # environment "web" for this folder, about 2.3 s
+cd ~/projects/web && vmgen up                        # finds what the project needs, asks, makes it, opens a shell
+vmgen new . --with node                              # or say it yourself: environment "web" for this folder, about 2.3 s
                                                      # (in a Git repository: for the whole repository)
 vmgen new web ~/projects/web --with node -p 3000     # the same with a name and folder given
 vmgen new                                            # search your projects for the folder
@@ -25,6 +26,23 @@ vmgen ssh-config --install                           # "ssh web.vmgen" for anyth
 vmgen                                                # full-screen dashboard
 vmgen search redis                                   # presets, services, tools and Debian packages
 ```
+
+## vmgen up
+
+One command for a project, the first time and every time after. The first time it reads the project's files, shows
+what it found and where, and asks. Then it writes `vmgen.yaml`, makes the machine and opens a shell (`--code` or `--zed`:
+that editor). Later it starts the machine and brings it up to date when `vmgen.yaml` changed. In scripts add `-y`.
+
+- **Tools** from package.json (`engines`, `packageManager`, the lock file), go.mod, Cargo.toml and rust-toolchain,
+  pyproject.toml and requirements.txt, build.zig, CMake, Maven, Gradle, Foundry and Anchor, in the top folder and two levels
+  below. `.nvmrc`, `.python-version`, `.tool-versions` and `mise.toml` decide the version.
+- **Setup**: the project's install command, only when `node_modules` or `.venv` is not there yet.
+- **Databases** from the compose file: postgres, redis, mariadb and mongo become services. Version, user and password are
+  vmgen's own, so it tells you what the compose file had.
+- **devcontainer.json**: image, known features, variables, VS Code extensions, and the create and start commands. Its
+  Dockerfile, mounts, Docker options and `initializeCommand` are not used; `up` lists what it left out.
+- It only reads, and runs nothing on this computer. A folder with more than 6 projects counts as a collection, and only its top
+  folder is looked at.
 
 ## The project file
 
@@ -84,7 +102,7 @@ The machines are on the left (also "new machine" and "this computer": its load, 
 shared tools). The selected machine has the tabs Info, Tools, Services, Ports and Log. `a` (or `/`) opens one
 search over presets, services, mise tools and Debian packages: type, `space` ticks, `enter` shows what will
 happen, `enter` again does it; the search and ticks are gone afterwards. `x` removes. `enter` opens a shell,
-`s` starts or stops, `o`/`z` open VS Code/Zed (asking which folder), in a new machine's Folder field `enter`
+`s` starts or stops, `u` updates a machine whose `vmgen.yaml` changed, `o`/`z` open VS Code/Zed (asking which folder), in a new machine's Folder field `enter`
 or typing searches your projects, `p` takes a snapshot, `d` deletes, `?` lists the keys. A
 command's output shows at the bottom while it runs, and stays when it failed. The Debian package list (13 MB
 from deb.debian.org) is fetched on the first search and at most weekly, into `~/.vms/.host`.

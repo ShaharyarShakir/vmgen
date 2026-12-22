@@ -12,6 +12,9 @@ func init() {
 const UsageText = `vmgen 5.0 - development environments, each a small Debian VM
 
 usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGEN_PLAIN=1 prints this help)
+       vmgen up [FOLDER] [-y]        start here: finds out what the project needs (its own files, compose file,
+                                     devcontainer.json), shows the plan, makes the machine, opens a shell;
+                                     later it starts and updates it (vmgen up --help)
        vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt PKG...] [--git] [-p PORTS] [-m MiB] [-c CPUS] [--idle MIN]
        vmgen new                     no FOLDER: search your projects for one (in a script: this folder)
        vmgen new .                   an environment for this folder (or its Git repository), named after it (-n NAME).

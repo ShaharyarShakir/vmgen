@@ -82,6 +82,15 @@ for p in .cargo/registry:cargo/registry .cargo/git:cargo/git .local/share/pnpm/s
 done
 `
 
+// waitShares is for machines whose base disk is from before vmgen-boot mounted everything itself: a login in the
+// first half second waits until the tools and the cache are there.
+const waitShares = `for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+  [ -d ` + ToolsMount + `/installs ] && [ -d ` + toolchain.CacheMount + `/cargo/registry ] && break; sleep 0.1
+done
+`
+
+const profileHead = "# written by vmgen\n"
+
 // ownHomes moves the settings of a machine made before homeLinks to a cargo and pnpm home of its own.
 func ownHomes(text, home string) string {
 	for _, r := range [][2]string{
@@ -110,6 +119,9 @@ func (e *Env) sealGuestFiles(base string) error {
 		text := ownHomes(string(b), "/home/"+u.Name)
 		if n == "profile.sh" && !strings.Contains(text, homeLinks) {
 			text += homeLinks
+		}
+		if n == "profile.sh" && !strings.Contains(text, waitShares) {
+			text = profileHead + waitShares + strings.TrimPrefix(text, profileHead)
 		}
 		if text == string(b) {
 			continue

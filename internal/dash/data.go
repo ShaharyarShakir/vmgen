@@ -23,6 +23,7 @@ type row struct {
 	running bool
 	memory  string // what it uses here now
 	ports   []string
+	changed bool // its vmgen.yaml is not what it was made from
 }
 
 type snapshot struct {
@@ -96,6 +97,7 @@ func collect(base string) snapshot {
 			}
 		}
 		r.ports = e.PortList(base)
+		r.changed = e.FileChanged()
 		snap.envs = append(snap.envs, r)
 	}
 	snap.installed = map[string]string{}
