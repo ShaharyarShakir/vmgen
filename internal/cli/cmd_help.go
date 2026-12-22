@@ -36,6 +36,8 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
                                      snap commands (not rm): "vmgen code ." is this folder in its environment
        vmgen ssh-config [--install|--remove|--print]   ~/.ssh/vmgen.config ("ssh NAME.vmgen"); --install adds its
                                      Include line to ~/.ssh/config (code and zed do that themselves)
+       vmgen tray                    an icon in the system tray (Noctalia, Waybar, KDE): environments, start, stop,
+                                     open in VS Code or Zed; stays until you quit it from its menu
        vmgen tools ls|add|rm|update|caches   the shared tool store (mise) every environment reads
        vmgen base [--refresh]        build the shared base disk now (new does it when needed); --refresh: newest Debian
        vmgen doctor [--keep]         make a test environment, check everything, report timings, remove it

@@ -16,6 +16,7 @@ vmgen set web --with rust --apt libpq-dev -p 3000,5432   # change it later (tool
 vmgen log web                                        # its console, when something does not start
 vmgen snap web before-upgrade | snaps web | restore web before-upgrade   # disk snapshots
 vmgen code web | vmgen zed web                       # the project inside, in VS Code or Zed
+vmgen tray                                           # an icon in the bar's tray: machines, start/stop, open in an editor
 vmgen code | vmgen code web src/api                  # search for the environment and folder, or name it
 vmgen code .                                         # this folder, in the environment it belongs to
 vmgen ssh-config --install                           # "ssh web.vmgen" for anything else (scp, rsync, other editors)
@@ -32,6 +33,12 @@ At a terminal, what you leave out is searched for: type a few letters, `enter`.
   environment are not listed. `vmgen new .` does not ask.
 - A path works where a name does (`vmgen code .`, `vmgen shell .`, `vmgen stop .`; not `rm`): it means the
   environment whose project holds that folder.
+- `vmgen tray` puts one icon in the system tray (StatusNotifierItem and dbusmenu over the session bus, written in
+  `internal/dbus`, no library). Its menu lists the environments (green icon: something runs, orange: one is paused);
+  each has Start/Stop/Resume and Open in VS Code or Zed. It reads the state files every 2 s and runs `vmgen` for
+  actions; failures show as a desktop notification. It registers again when the bar restarts. Start it from your
+  compositor's autostart (`vmgen tray`); a second copy refuses to start. Checked against Noctalia's tray protocol
+  with `busctl` (menu, start, stop, quit), not by looking at the bar.
 - `vmgen code` and `vmgen zed` ask for the environment when you give no name (and there is more than one), then
   for the folder of the project, when it has any. The one you are in is first, otherwise the whole project.
 - A path after the name skips the search: relative to where you are when that is inside the project, otherwise
