@@ -39,6 +39,9 @@ const newUsage = `usage: vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt P
        vmgen new ~/code/app   an environment for that folder, named after it
 
   NAME          lower case letters, digits and -, up to 31 (default: from the folder's name)
+  A vmgen.yaml in the project says what the machine has; what you give here is added to it, and -p, -m, -c and
+  --idle win over it. --trust says yes to what the file asks of this computer (vmgen apply --help).
+
   FOLDER        project folder; the same path inside, also /workspace. Without one, at a terminal you search
                 your projects (this folder comes first); in a script it is this folder
   -n, --name    the name, when the folder comes first
@@ -109,13 +112,41 @@ func splitList(v string) []string {
 	return out
 }
 
-func parseNew(args []string) (envs.Options, error) {
-	o := envs.Options{Memory: 2048, CPUs: 2, Idle: 30}
+// newOptions is the command line of new, completed by the project's vmgen.yaml and then the defaults.
+func newOptions(args []string) (envs.Options, error) {
+	o, trust, err := parseNew(args)
+	if err != nil {
+		return o, err
+	}
+	p, err := envs.ReadProject(o.Folder)
+	if err != nil {
+		return o, ui.Die("%v", err)
+	}
+	if p != nil {
+		if err := consent(p, nil, trust); err != nil {
+			return o, err
+		}
+		ui.Info("using %s", filepath.Join(o.Folder, envs.ProjectFile))
+	}
+	o.FromProject(p)
+	for _, d := range []struct {
+		v   *int
+		def int
+	}{{&o.Memory, 2048}, {&o.CPUs, 2}, {&o.Idle, 30}} {
+		if *d.v == -1 {
+			*d.v = d.def
+		}
+	}
+	return o, nil
+}
+
+func parseNew(args []string) (o envs.Options, trust bool, err error) {
+	o = envs.Options{Memory: -1, CPUs: -1, Idle: -1} // below zero: not given
 	var pos []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "-h" || a == "--help" {
-			return o, ui.Die("%s", newUsage)
+			return o, trust, ui.Die("%s", newUsage)
 		}
 		if !strings.HasPrefix(a, "-") {
 			pos = append(pos, a)
@@ -125,8 +156,12 @@ func parseNew(args []string) (envs.Options, error) {
 			o.Git = true
 			continue
 		}
+		if a == "--trust" {
+			trust = true
+			continue
+		}
 		if i+1 >= len(args) {
-			return o, ui.Die("%s needs a value", a)
+			return o, trust, ui.Die("%s needs a value", a)
 		}
 		i++
 		v := args[i]
@@ -151,7 +186,7 @@ func parseNew(args []string) (envs.Options, error) {
 			for _, p := range splitList(v) {
 				n, err := strconv.Atoi(p)
 				if err != nil {
-					return o, ui.Die("not a port: %q", p)
+					return o, trust, ui.Die("not a port: %q", p)
 				}
 				o.Ports = append(o.Ports, n)
 			}
@@ -162,16 +197,16 @@ func parseNew(args []string) (envs.Options, error) {
 		case "--idle":
 			o.Idle, err = num()
 		default:
-			return o, ui.Die("unknown option %s\n%s", a, newUsage)
+			return o, trust, ui.Die("unknown option %s\n%s", a, newUsage)
 		}
 		if err != nil {
-			return o, err
+			return o, trust, err
 		}
 	}
 	o.Folder = ""
 	switch {
 	case len(pos) > 2 || (len(pos) == 2 && o.Name != ""):
-		return o, ui.Die("%s", newUsage)
+		return o, trust, ui.Die("%s", newUsage)
 	case len(pos) == 2:
 		o.Name, o.Folder = pos[0], pos[1]
 	case len(pos) == 1 && looksLikeFolder(pos[0]):
@@ -184,7 +219,7 @@ func parseNew(args []string) (envs.Options, error) {
 	if o.Folder == "" {
 		var err error
 		if o.Folder, err = pickProject(); err != nil {
-			return o, err
+			return o, trust, err
 		}
 	}
 	if h, err := os.UserHomeDir(); err == nil {
@@ -192,7 +227,7 @@ func parseNew(args []string) (envs.Options, error) {
 	}
 	abs, err := filepath.Abs(o.Folder)
 	if err != nil {
-		return o, err
+		return o, trust, err
 	}
 	if r, err := filepath.EvalSymlinks(abs); err == nil {
 		abs = r
@@ -204,10 +239,10 @@ func parseNew(args []string) (envs.Options, error) {
 	o.Folder = abs
 	if o.Name == "" {
 		if o.Name = envs.NameFor(abs); o.Name == "" {
-			return o, ui.Die("cannot make a name from %s; give one: vmgen new NAME %s", abs, abs)
+			return o, trust, ui.Die("cannot make a name from %s; give one: vmgen new NAME %s", abs, abs)
 		}
 	}
-	return o, nil
+	return o, trust, nil
 }
 
 // startDir is where shell and run begin inside: the folder you are in here when it is part of the
@@ -232,7 +267,7 @@ func looksLikeFolder(a string) bool {
 }
 
 func cmdNew(args []string) error {
-	o, err := parseNew(args)
+	o, err := newOptions(args)
 	if err != nil {
 		return err
 	}
@@ -242,6 +277,9 @@ func cmdNew(args []string) error {
 		return ui.Die("%v", err)
 	}
 	refreshSSHConfig()
+	if err := envs.RunSetup(registry.Base(), e, os.Stdout); err != nil {
+		return ui.Die("%v", err)
+	}
 	warnAgent(e)
 	ui.OK("%s is ready in %s: vmgen shell %s   (editors: vmgen code %s, vmgen zed %s)",
 		e.Name, time.Since(start).Round(100*time.Millisecond), e.Name, e.Name, e.Name)
@@ -287,6 +325,7 @@ func cmdStart(args []string) error {
 	if err := envs.Start(registry.Base(), e, os.Stdout); err != nil {
 		return ui.Die("%v", err)
 	}
+	noteFile(e)
 	return nil
 }
 
@@ -322,6 +361,7 @@ func cmdShell(args []string) error {
 		return ui.Die("%v", err)
 	}
 	warnAgent(e)
+	noteFile(e)
 	c := e.Login(base, true, "cd "+sh.Quote(startDir(e))+" && exec bash -l")
 	c.Stdout, c.Stderr = os.Stdout, os.Stderr
 	return exitCode(c.Run())
@@ -440,14 +480,22 @@ var escapes = regexp.MustCompile("\x1b(\\[[0-9;?!]*[a-zA-Z]|\\][^\x07\x1b]*(\x07
 
 // cmdLog prints the end of an environment's serial console (its boot messages), without terminal escapes.
 func cmdLog(args []string) error {
-	e, rest, err := load(args, "vmgen log NAME [LINES]")
+	e, rest, err := load(args, "vmgen log NAME [LINES|start]")
 	if err != nil {
 		return err
+	}
+	if len(rest) == 1 && rest[0] == "start" {
+		if e.PID(registry.Base()) == 0 {
+			return ui.Die("%s is stopped", e.Name)
+		}
+		c := e.SSH(registry.Base(), false, "sudo journalctl -b --no-pager -o short-precise -n 100 -u 'vmgen-start-*'")
+		c.Stdin, c.Stdout, c.Stderr = nil, os.Stdout, os.Stderr
+		return exitCode(c.Run())
 	}
 	n := 40
 	if len(rest) > 0 {
 		if n, err = strconv.Atoi(rest[0]); err != nil || n < 1 {
-			return ui.Die("usage: vmgen log NAME [LINES]")
+			return ui.Die("usage: vmgen log NAME [LINES|start]")
 		}
 	}
 	b, err := os.ReadFile(e.ConsoleLog(registry.Base()))

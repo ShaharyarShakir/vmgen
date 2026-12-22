@@ -244,8 +244,20 @@ func names[V any](m map[string]V) []string {
 func SetNames() []string     { return names(Sets) }
 func ServiceNames() []string { return names(Services) }
 
+func lastVersions(tools []string) []string {
+	var out []string
+	for i, t := range tools {
+		if !slices.ContainsFunc(tools[i+1:], func(x string) bool { return toolName(x) == toolName(t) }) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 // expand turns preset names and mise specs into tool specs, packages and services, without duplicates.
+// Of a tool named twice, as in "node,node@24", the last version counts.
 func expand(items []string) (all Set, err error) {
+	defer func() { all.Tools = lastVersions(all.Tools) }()
 	for _, item := range items {
 		for _, w := range strings.FieldsFunc(item, func(r rune) bool { return r == ',' || r == ' ' }) {
 			if s, ok := Sets[w]; ok {

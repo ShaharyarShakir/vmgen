@@ -18,20 +18,30 @@ import (
 
 // Env is one environment. It is stored as env.json in its folder.
 type Env struct {
-	Name     string    `json:"name"`
-	Folder   string    `json:"folder"`             // project folder on this computer, same path inside
-	Sets     []string  `json:"sets,omitempty"`     // what was asked for, for display
-	Tools    []string  `json:"tools,omitempty"`    // mise specs from the shared store
-	Packages []string  `json:"packages,omitempty"` // extra Debian packages
-	Services []string  `json:"services,omitempty"` // containers that run inside
-	Ports    []int     `json:"ports,omitempty"`    // forwarded from this computer's 127.0.0.1
-	Allow    []int     `json:"allow,omitempty"`    // this computer's localhost ports it may reach
-	Git      bool      `json:"git,omitempty"`      // your git settings and, while connected, your ssh agent
-	Memory   int       `json:"memory"`             // MiB; unused memory goes back to this computer
-	CPUs     int       `json:"cpus"`
-	Idle     int       `json:"idle"` // minutes without logins or connections before it stops; 0 never
-	Base     string    `json:"base"` // key of the base disk under it
-	Created  time.Time `json:"created"`
+	Name     string   `json:"name"`
+	Folder   string   `json:"folder"`             // project folder on this computer, same path inside
+	Sets     []string `json:"sets,omitempty"`     // what was asked for, for display
+	Tools    []string `json:"tools,omitempty"`    // mise specs from the shared store
+	Packages []string `json:"packages,omitempty"` // extra Debian packages
+	Services []string `json:"services,omitempty"` // containers that run inside
+	Ports    []int    `json:"ports,omitempty"`    // forwarded from this computer's 127.0.0.1
+	Allow    []int    `json:"allow,omitempty"`    // this computer's localhost ports it may reach
+	Git      bool     `json:"git,omitempty"`      // your git settings and, while connected, your ssh agent
+
+	Pins       map[string]string `json:"pins,omitempty"`   // the exact version of each of Tools
+	Images     map[string]string `json:"images,omitempty"` // the exact image of a service (from vmgen.lock)
+	Vars       map[string]string `json:"vars,omitempty"`   // the project's own variables
+	Setup      []string          `json:"setup,omitempty"`  // commands run once, after it is made
+	SetupDone  string            `json:"setup_done,omitempty"`
+	Start      []string          `json:"start,omitempty"` // commands run in the background at every start
+	Extensions []string          `json:"extensions,omitempty"`
+	FileSum    string            `json:"file_sum,omitempty"` // the vmgen.yaml and lock it was made from
+
+	Memory  int       `json:"memory"` // MiB; unused memory goes back to this computer
+	CPUs    int       `json:"cpus"`
+	Idle    int       `json:"idle"` // minutes without logins or connections before it stops; 0 never
+	Base    string    `json:"base"` // key of the base disk under it
+	Created time.Time `json:"created"`
 }
 
 var (
@@ -196,6 +206,8 @@ type Options struct {
 	Memory   int
 	CPUs     int
 	Idle     int
+	Allow    []int
+	Project  *Project // the vmgen.yaml it is made from; its lists come before those above
 }
 
 // check validates everything that reaches a script or a command line.

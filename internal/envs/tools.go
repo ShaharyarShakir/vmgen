@@ -43,8 +43,8 @@ func renderToolConfig(specs []string) string {
 }
 
 // installTools installs the environment's tools into the shared store (nothing happens for ones already
-// there) and returns the variables the machine needs to use them.
-func installTools(base, name string, specs []string, out io.Writer) (map[string]string, error) {
+// there) and returns the variables the machine needs to use them. Exact versions it finds go into pins.
+func installTools(base, name string, specs []string, pins map[string]string, out io.Writer) (map[string]string, error) {
 	if len(specs) == 0 {
 		return map[string]string{}, nil
 	}
@@ -52,34 +52,35 @@ func installTools(base, name string, specs []string, out io.Writer) (map[string]
 	if err := os.MkdirAll(filepath.Dir(cfg), 0o755); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(cfg, []byte(renderToolConfig(specs)), 0o644); err != nil {
+	write := func() error { return os.WriteFile(cfg, []byte(renderToolConfig(miseSpecs(specs, pins))), 0o644) }
+	if err := write(); err != nil {
 		return nil, err
 	}
 	if err := toolchain.EnsureCaches(base); err != nil {
 		return nil, err
 	}
-	// an empty folder, so no mise.toml of whatever folder vmgen was started in takes part
-	empty, err := os.MkdirTemp("", "vmgen-mise-*")
+	fmt.Fprintf(out, "tools: %s\n", strings.Join(miseSpecs(specs, pins), " "))
+	if err := miseIn(base, cfg, out, out, "install"); err != nil {
+		return nil, fmt.Errorf("mise install failed: %w", err)
+	}
+	var ls, js strings.Builder
+	if err := miseIn(base, cfg, &ls, out, "ls", "--current", "--json"); err != nil {
+		return nil, fmt.Errorf("mise ls failed: %w", err)
+	}
+	now, err := currentVersions(ls.String())
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(empty)
-	run := func(stdout io.Writer, args ...string) error {
-		c, err := toolchain.MiseCmd(base, args...)
-		if err != nil {
-			return err
+	for _, s := range specs {
+		if v := now[toolName(s)]; v != "" && pins[s] == "" {
+			pins[s] = v
 		}
-		c.Dir = empty
-		c.Env = append(c.Env, "MISE_GLOBAL_CONFIG_FILE="+cfg, "MISE_TRUSTED_CONFIG_PATHS="+cfg)
-		c.Stdout, c.Stderr = stdout, out
-		return c.Run()
 	}
-	fmt.Fprintf(out, "tools: %s\n", strings.Join(specs, " "))
-	if err := run(out, "install"); err != nil {
-		return nil, fmt.Errorf("mise install failed: %w", err)
+	// the paths below must be those of the exact versions, not of "22" or "latest"
+	if err := write(); err != nil {
+		return nil, err
 	}
-	var js strings.Builder
-	if err := run(&js, "env", "--json"); err != nil {
+	if err := miseIn(base, cfg, &js, out, "env", "--json"); err != nil {
 		return nil, fmt.Errorf("mise env failed: %w", err)
 	}
 	vars := map[string]string{}

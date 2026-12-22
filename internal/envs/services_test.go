@@ -67,18 +67,18 @@ func TestUserFiles(t *testing.T) {
 }
 
 func TestServicesScript(t *testing.T) {
-	s := servicesScript([]string{"redis", "postgres"})
+	s := servicesScript([]string{"redis", "postgres"}, nil)
 	for _, want := range []string{"-p 5432:5432 -p 6379:6379", "--name postgres", "vmgen-redis:/data", "podman pod start vmgen"} {
 		if !strings.Contains(s, want) {
 			t.Error("script lacks", want)
 		}
 	}
-	if s != servicesScript([]string{"postgres", "redis"}) {
+	if s != servicesScript([]string{"postgres", "redis"}, nil) {
 		t.Error("the order asked for must not remake the pod")
 	}
 	for _, list := range [][]string{nil, {"postgres", "redis"}} {
 		c := exec.Command("bash", "-n")
-		c.Stdin = strings.NewReader(servicesScript(list))
+		c.Stdin = strings.NewReader(servicesScript(list, nil))
 		if out, err := c.CombinedOutput(); err != nil {
 			t.Error(string(out))
 		}

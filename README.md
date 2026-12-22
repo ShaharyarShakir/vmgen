@@ -10,7 +10,9 @@ cd ~/projects/web && vmgen new . --with node        # environment "web" for this
 vmgen new web ~/projects/web --with node -p 3000     # the same with a name and folder given
 vmgen new                                            # search your projects for the folder
 vmgen shell web                                      # a shell in the project folder inside
-vmgen allow web 5432                                # let it reach this computer's localhost:5432
+vmgen save web                                       # write vmgen.yaml + vmgen.lock: others get the same machine
+vmgen apply | vmgen upgrade                          # follow a changed vmgen.yaml | take newer versions
+vmgen allow web 5432                                 # let it reach this computer's localhost:5432
 vmgen run web -- pnpm test                           # one command; its exit code comes back
 vmgen ls | stop web | start web | rm web
 vmgen set web --with rust --apt libpq-dev -p 3000,5432   # change it later (tools apply at once)
@@ -23,6 +25,41 @@ vmgen ssh-config --install                           # "ssh web.vmgen" for anyth
 vmgen                                                # full-screen dashboard
 vmgen search redis                                   # presets, services, tools and Debian packages
 ```
+
+## The project file
+
+Commit `vmgen.yaml` and `vmgen.lock`, and `vmgen new .` gives everyone the same machine. `vmgen save` writes both
+from a machine you have, or write the file by hand. Every line is optional:
+
+```yaml
+with: [node, zig@0.13]          # presets (vmgen sets) and mise tools
+apt: [libpq-dev]                # Debian packages
+services: [postgres]
+ports: [3000]                   # always forwarded; others are while something listens
+allow: [11434]                  # ports of your computer's localhost it may reach
+memory: 4096
+cpus: 4
+idle: 30
+env: {DATABASE_URL: "postgres://postgres:dev@localhost:5432/app"}
+setup:                          # once, in the project folder, after the machine is made
+  - pnpm install
+start:                          # in the background, at every start (vmgen log NAME start)
+  - pnpm dev
+extensions: [dbaeumer.vscode-eslint]   # put into VS Code's server inside by vmgen code
+```
+
+- **`vmgen.lock`** has the exact version and checksum of each tool, and the exact image of each service. vmgen writes
+  it. If a publisher later serves something else under a locked version, vmgen refuses it. Rust has no checksum
+  there (rustup checks its own downloads). Tools behind `latest` or `22` stay where they are until `vmgen upgrade`;
+  this holds for machines without a file too.
+- **Not locked:** Debian packages. They come from Debian 13 as it is that day, which only gets fixes. `nightly`
+  and `beta` toolchains are not locked either.
+- **After a change** (yours or from `git pull`), `vmgen start`, `shell` and `code` say so; `vmgen apply` makes the machine
+  follow. The lists are whole: what you added with `vmgen set` or `vmgen allow` and is not in the file goes away.
+  `setup` runs again only when its commands changed.
+- **Files from strangers:** all commands run inside the machine. What reaches out of it is asked first: localhost
+  ports, the GPU, windows, the microphone, and tools from outside mise's own list (they are installed on this
+  computer). `--trust` says yes in scripts. `--git` is yours, so it is never in the file.
 
 ## Picking instead of typing
 

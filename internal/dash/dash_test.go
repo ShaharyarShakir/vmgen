@@ -175,7 +175,7 @@ func TestNewMachineForm(t *testing.T) {
 	typed(m, "tauri")
 	press(m, "enter", "enter")
 	name, got, wrong := f.args()
-	want := []string{"new", "my-web", "/p/My_Web", "-m", "2048", "--with", "tauri"}
+	want := []string{"new", "my-web", "/p/My_Web", "--with", "tauri"}
 	if wrong != "" || name != "my-web" || !slices.Equal(got, want) {
 		t.Fatalf("got %v %q", got, wrong)
 	}
