@@ -1,6 +1,8 @@
 package tray
 
 import (
+	"errors"
+	"strings"
 	"testing"
 
 	"vmgen/internal/dbus"
@@ -10,8 +12,8 @@ func TestMenuForMachines(t *testing.T) {
 	var did []string
 	ms := []Machine{{Name: "a", State: "running"}, {Name: "b", State: "stopped"}, {Name: "c", State: "paused: disk full"}, {Name: "d", State: "stopped", Busy: "starting"}}
 	root := buildMenu(ms, func(v, n string) { did = append(did, v+" "+n) }, func() { did = append(did, "quit") })
-	// 4 machines, separator, quit
-	if len(root.kids) != 6 {
+	// 4 machines, separator, add, dashboard, quit
+	if len(root.kids) != 8 {
 		t.Fatalf("%d entries", len(root.kids))
 	}
 	a, b, c := root.kids[0], root.kids[1], root.kids[2]
@@ -21,7 +23,7 @@ func TestMenuForMachines(t *testing.T) {
 	if b.label != "○ b — stopped" || b.kids[0].label != "Start" {
 		t.Fatalf("stopped: %q %q", b.label, b.kids[0].label)
 	}
-	if c.kids[0].label != "Resume" || len(c.kids) != 4 {
+	if c.kids[0].label != "Resume" || len(c.kids) != 6 {
 		t.Fatalf("paused offers resume and stop: %+v", c.kids)
 	}
 	if d := root.kids[3]; !d.kids[0].disabled || d.label != "◐ d — starting…" {
@@ -30,8 +32,12 @@ func TestMenuForMachines(t *testing.T) {
 	a.kids[0].act()
 	b.kids[0].act()
 	b.kids[1].act()
+	root.kids[7].act()
+	b.kids[3].act()
+	b.kids[4].act()
 	root.kids[5].act()
-	if got := join(did); got != "stop a|start b|code b|quit" {
+	root.kids[6].act()
+	if got := join(did); got != "stop a|start b|code b|quit|shell b|logs b|add |dash " {
 		t.Fatalf("actions: %s", got)
 	}
 	seen := map[int32]bool{}
@@ -58,7 +64,7 @@ func join(s []string) string {
 
 func TestEmptyMenuSaysSo(t *testing.T) {
 	root := buildMenu(nil, nil, nil)
-	if len(root.kids) != 3 || !root.kids[0].disabled {
+	if len(root.kids) != 5 || !root.kids[0].disabled {
 		t.Fatalf("%+v", root.kids)
 	}
 }
@@ -66,7 +72,7 @@ func TestEmptyMenuSaysSo(t *testing.T) {
 func TestLayoutShape(t *testing.T) {
 	root := buildMenu([]Machine{{Name: "a", State: "stopped"}}, nil, nil)
 	l := root.layout()
-	if l[0] != int32(0) || len(l[2].([]any)) != 3 {
+	if l[0] != int32(0) || len(l[2].([]any)) != 5 {
 		t.Fatalf("%v", l)
 	}
 	first := l[2].([]any)[0].(dbus.Variant)
@@ -106,5 +112,45 @@ func TestPropertiesGetAndGetAll(t *testing.T) {
 	}
 	if sig, _, _ := properties(all, propsIf, menuIfce, "GetAll", []any{menuIfce}); sig != "a{sv}" {
 		t.Fatal(sig)
+	}
+}
+
+func TestTerminalCommand(t *testing.T) {
+	have := func(names ...string) func(string) (string, error) {
+		return func(n string) (string, error) {
+			for _, h := range names {
+				if h == n {
+					return "/bin/" + n, nil
+				}
+			}
+			return "", errors.New("no")
+		}
+	}
+	got := terminalCommand(have("foot", "xterm"), "", "echo hi").Args
+	if strings.Join(got, " ") != "/bin/foot --app-id vmgen -e sh -c echo hi" {
+		t.Fatalf("%q", got)
+	}
+	got = terminalCommand(have("kitty", "foot"), "foot", "x").Args
+	if got[0] != "/bin/foot" {
+		t.Fatalf("$TERMINAL comes first: %q", got)
+	}
+	got = terminalCommand(have("kitty"), "", "x").Args
+	if strings.Join(got, " ") != "/bin/kitty --class vmgen sh -c x" {
+		t.Fatalf("%q", got)
+	}
+	if got = terminalCommand(have("mine"), "mine", "x").Args; strings.Join(got, " ") != "/bin/mine -e sh -c x" {
+		t.Fatalf("unknown terminal: %q", got)
+	}
+	if terminalCommand(have(), "", "x") != nil {
+		t.Fatal("no terminal at all must give nil")
+	}
+}
+
+func TestScripts(t *testing.T) {
+	if got := script("/a b/vmgen", "shell", "web"); got != "exec '/a b/vmgen' shell 'web'" && got != "exec '/a b/vmgen' shell web" {
+		t.Fatal(got)
+	}
+	if !strings.Contains(script("/v", "logs", "web"), " log ") || script("/v", "start", "web") != "" {
+		t.Fatal("verbs")
 	}
 }
