@@ -154,6 +154,9 @@ func Allow(base string, e *Env, add, remove []int, out io.Writer) error {
 	if err := checkAllowed(add); err != nil {
 		return err
 	}
+	if e.Try && len(add) > 0 {
+		return fmt.Errorf("a try machine does not get ports of this computer")
+	}
 	unlock, err := e.lockEnv(base, out)
 	if err != nil {
 		return err
@@ -264,4 +267,28 @@ func guestNameServer(atStart, now string) string {
 func setNameServer(ip string) string {
 	return "sudo sh -c 'echo nameserver " + ip + " > /run/vmgen-resolv.conf; " +
 		"mountpoint -q /etc/resolv.conf || mount --bind /run/vmgen-resolv.conf /etc/resolv.conf'"
+}
+
+// AllowSites changes which sites a try machine reaches beyond TrySites. It applies at once.
+func AllowSites(base string, e *Env, add, remove []string, out io.Writer) error {
+	if !e.Try {
+		return fmt.Errorf("%s is not a try machine: it reaches every site already", e.Name)
+	}
+	for _, s := range add {
+		if err := CheckSite(s); err != nil {
+			return err
+		}
+	}
+	unlock, err := e.lockEnv(base, out)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	for _, s := range remove {
+		if !slices.Contains(e.Sites, s) {
+			return fmt.Errorf("%s was not added to %s", s, e.Name)
+		}
+	}
+	e.Sites = slices.DeleteFunc(union(e.Sites, add), func(s string) bool { return slices.Contains(remove, s) })
+	return e.save(base)
 }

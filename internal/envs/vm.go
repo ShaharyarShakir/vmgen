@@ -23,8 +23,15 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 	if err := o.check(); err != nil {
 		return nil, err
 	}
-	folder, err := projectFolder(ProjectRoot(o.Folder))
-	if err != nil {
+	var folder string
+	var err error
+	if o.Try {
+		u, uerr := currentUser()
+		if uerr != nil {
+			return nil, uerr
+		}
+		folder = tryFolder("/home/"+u.Name, o.Name)
+	} else if folder, err = projectFolder(ProjectRoot(o.Folder)); err != nil {
 		return nil, err
 	}
 	with, err := expand(o.Sets)
@@ -32,12 +39,15 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 		return nil, err
 	}
 	e := &Env{Name: o.Name, Folder: folder, Sets: o.Sets, Tools: with.Tools, Packages: union(with.Packages, o.Packages),
-		Services: union(with.Services, o.Services), Ports: o.Ports, Allow: o.Allow, Git: o.Git, Pins: map[string]string{},
+		Services: union(with.Services, o.Services), Ports: o.Ports, Allow: o.Allow, Git: o.Git, Try: o.Try, Sites: o.Sites, Pins: map[string]string{},
 		Memory: o.Memory, CPUs: o.CPUs, Idle: o.Idle, Created: time.Now().UTC().Truncate(time.Second)}
 	if err := checkServices(e.Services); err != nil {
 		return nil, err
 	}
 	e.needs()
+	if err := e.checkTry(); err != nil {
+		return nil, err
+	}
 	if p := o.Project; p != nil {
 		e.Vars, e.Setup, e.Start, e.Extensions = p.Env, p.Setup, p.Start, p.Extensions
 	}
@@ -139,7 +149,7 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 // folderFree says no when a folder already has an environment.
 func folderFree(base, folder string) error {
 	for _, o := range List(base) {
-		if o.Folder == folder {
+		if o.Folder == folder && !o.Try {
 			return fmt.Errorf("%s already has an environment: %s (vmgen shell %s)", folder, o.Name, o.Name)
 		}
 	}
@@ -169,6 +179,9 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 	pub, err := sshKey(base)
 	if err != nil {
 		return err
+	}
+	if e.Try {
+		vars = tryVars(vars)
 	}
 	if e.GUI() {
 		vars = withWindowVars(vars)
@@ -298,12 +311,15 @@ type share struct {
 }
 
 func (e *Env) shares(base string) []share {
-	return []share{
+	s := []share{
 		{"vmgen", e.guestDir(base), true},
 		{"tools", toolchain.ToolsDir(base), true},
-		{"cache", toolchain.CacheDir(base), false},
-		{"project", e.Folder, false},
 	}
+	if e.Try {
+		// a cache of its own, and no folder of this computer
+		return append(s, share{"cache", filepath.Join(e.dir(base), "cache"), false})
+	}
+	return append(s, share{"cache", toolchain.CacheDir(base), false}, share{"project", e.Folder, false})
 }
 
 // Start boots the environment in the background and waits for its ssh. It does nothing when it runs.
@@ -342,7 +358,11 @@ func start(base string, e *Env, out io.Writer) (err error) {
 	if err := CheckHost(); err != nil {
 		return err
 	}
-	if _, err := os.Stat(e.Folder); err != nil {
+	if e.Try {
+		if err := os.MkdirAll(filepath.Join(e.dir(base), "cache"), 0o700); err != nil {
+			return err
+		}
+	} else if _, err := os.Stat(e.Folder); err != nil {
 		return fmt.Errorf("the project folder is gone: %s", e.Folder)
 	}
 	kp, err := Kernel(base, out)
@@ -437,8 +457,10 @@ func start(base string, e *Env, out io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
-	if err := e.startNetwork(run, port, logf); err != nil {
-		return err
+	if !e.Try {
+		if err := e.startNetwork(run, port, logf); err != nil {
+			return err
+		}
 	}
 	step("network")
 	gpuKernel, initrd, gpu := e.gpuKernel(base)
@@ -446,7 +468,11 @@ func start(base string, e *Env, out io.Writer) (err error) {
 	if gpu {
 		kp = gpuKernel
 	}
-	args := e.qemuArgs(base, kp, run, port)
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	args := e.qemuArgs(base, kp, run, port, self)
 	if gpu {
 		args = gpuArgs(args, initrd)
 	}
@@ -486,6 +512,13 @@ func start(base string, e *Env, out io.Writer) (err error) {
 			fmt.Fprintf(out, "note: the GPU is not usable: %v: %s\n", err, b)
 		}
 	}
+	if e.Try {
+		c := e.SSH(base, false, aptProxy)
+		c.Stdin = nil
+		if b, err := c.CombinedOutput(); err != nil {
+			return fmt.Errorf("setting apt's proxy inside: %v: %s", err, b)
+		}
+	}
 	e.ensureHelper(base, out)
 	step("helper")
 	if err := e.runStart(base, out); err != nil {
@@ -494,7 +527,11 @@ func start(base string, e *Env, out io.Writer) (err error) {
 	return nil
 }
 
-func (e *Env) qemuArgs(base, kernelPath, run string, port int) []string {
+func (e *Env) qemuArgs(base, kernelPath, run string, port int, self string) []string {
+	netdev := "stream,id=n,server=off,addr.type=unix,addr.path=" + qemuPath(passtSock(run))
+	if e.Try {
+		netdev = tryNetArgs(self, e.Name, port)
+	}
 	cmdline := "console=ttyS0 root=/dev/vda1 rw quiet loglevel=3 reboot=t panic=-1 systemd.firstboot=off " +
 		"systemd.show_status=false"
 	args := machineArgs(kernelPath, e.Memory, e.CPUs, cmdline)
@@ -504,7 +541,7 @@ func (e *Env) qemuArgs(base, kernelPath, run string, port int) []string {
 		"-chardev", "file,id=con,path="+qemuPath(e.ConsoleLog(base)), "-serial", "chardev:con",
 		"-drive", "id=root,if=none,format=qcow2,discard=unmap,file="+qemuPath(e.Disk(base)),
 		"-device", "virtio-blk-pci,drive=root",
-		"-netdev", "stream,id=n,server=off,addr.type=unix,addr.path="+qemuPath(passtSock(run)), "-device", "virtio-net-pci,netdev=n",
+		"-netdev", netdev, "-device", "virtio-net-pci,netdev=n",
 		// memory the machine frees goes back to this computer within seconds
 		"-device", "virtio-balloon-pci,free-page-reporting=on",
 		"-qmp", "unix:"+qemuPath(filepath.Join(run, "qmp.sock"))+",server=on,wait=off",
@@ -682,6 +719,10 @@ func SSHConfig(base, vmgen string) string {
 			filepath.Join(e.dir(base), "known_hosts"), e.Name)
 		if e.Git {
 			b.WriteString("  ForwardAgent yes\n")
+		}
+		if e.Try {
+			// whatever your own ssh config says for every host
+			b.WriteString("  ForwardAgent no\n  ForwardX11 no\n")
 		}
 	}
 	return b.String()

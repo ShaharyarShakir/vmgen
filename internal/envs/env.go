@@ -27,6 +27,8 @@ type Env struct {
 	Ports    []int    `json:"ports,omitempty"`    // forwarded from this computer's 127.0.0.1
 	Allow    []int    `json:"allow,omitempty"`    // this computer's localhost ports it may reach
 	Git      bool     `json:"git,omitempty"`      // your git settings and, while connected, your ssh agent
+	Try      bool     `json:"try,omitempty"`      // for code you do not trust (try.go); Folder is only inside
+	Sites    []string `json:"sites,omitempty"`    // of a try machine: sites it reaches beyond TrySites
 
 	Pins       map[string]string `json:"pins,omitempty"`   // the exact version of each of Tools
 	Images     map[string]string `json:"images,omitempty"` // the exact image of a service (from vmgen.lock)
@@ -207,6 +209,8 @@ type Options struct {
 	CPUs     int
 	Idle     int
 	Allow    []int
+	Try      bool
+	Sites    []string
 	Project  *Project // the vmgen.yaml it is made from; its lists come before those above
 }
 

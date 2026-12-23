@@ -15,6 +15,9 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
        vmgen up [FOLDER] [-y]        start here: finds out what the project needs (its own files, compose file,
                                      devcontainer.json), shows the plan, makes the machine, opens a shell;
                                      later it starts and updates it (vmgen up --help)
+       vmgen try URL|FOLDER          run code you do not trust in a machine that is removed afterwards: no shared
+                                     folder or cache, and only package registries and GitHub are reachable
+                                     (vmgen try --help)
        vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt PKG...] [--git] [-p PORTS] [-m MiB] [-c CPUS] [--idle MIN]
        vmgen new                     no FOLDER: search your projects for one (in a script: this folder)
        vmgen new .                   an environment for this folder (or its Git repository), named after it (-n NAME).
@@ -34,7 +37,7 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
        vmgen save [NAME]             write vmgen.yaml and vmgen.lock from it, so others get the same machine
        vmgen upgrade [NAME]          newest versions of its tools and services (they never change by themselves)
        vmgen allow NAME [PORT...]    let it reach these ports of this computer's localhost (it reaches none by
-                                     itself); --remove PORT... takes them back
+                                     itself); --remove PORT... takes them back. --site HOST: a try machine may reach it
        vmgen log NAME [LINES]        the end of its console (boot messages), when something does not start;
                                      "vmgen log NAME start": output of the project's start commands
        vmgen rm [-y] NAME...         delete the environment and its disk; the project folder stays

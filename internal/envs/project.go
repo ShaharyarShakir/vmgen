@@ -459,6 +459,9 @@ func projectSum(folder string) string {
 
 // FileChanged reports whether the project's vmgen.yaml or lock is not what the machine was made from.
 func (e *Env) FileChanged() bool {
+	if e.Try {
+		return false // its files are only inside, and are not asked
+	}
 	s := projectSum(e.Folder)
 	return s != "" && s != e.FileSum
 }

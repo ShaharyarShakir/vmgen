@@ -52,7 +52,7 @@ func infoTab(m *model, r row) []string {
 	}
 	return []string{
 		labelled("State", state(r)),
-		labelled("Folder", tilde(e.Folder)),
+		labelled("Folder", folderLine(e)),
 		labelled("Memory", fmt.Sprintf("%s in use, %d MiB at most", r.memory, e.Memory)),
 		labelled("CPUs", fmt.Sprint(e.CPUs)),
 		labelled("Idle", idle),
@@ -153,4 +153,11 @@ func logTab(m *model, r row) []string {
 		out = append(out, clean(l))
 	}
 	return out
+}
+
+func folderLine(e envs.Env) string {
+	if e.Try {
+		return e.Folder + " (try: only inside)"
+	}
+	return tilde(e.Folder)
 }

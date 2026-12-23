@@ -86,7 +86,7 @@ func cmdUp(args []string) error {
 	base := registry.Base()
 	var e *envs.Env
 	for _, x := range envs.List(base) {
-		if x.Folder == folder {
+		if x.Folder == folder && !x.Try {
 			e = x
 		}
 	}
