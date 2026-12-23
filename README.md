@@ -172,9 +172,12 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
   port), the `-p` ports, and every port a program inside listens on (below). The machine can reach the internet.
 - **What a machine cannot reach**: servers on this computer's localhost. When a project needs one, such as a
   database that runs here, `vmgen allow NAME 5432` makes that port its own `localhost:5432` inside, at once;
-  `--remove 5432` takes it back. A server here that listens on all addresses (Docker publishes ports that way
-  unless told `127.0.0.1:5432:5432`) is not only on localhost: a machine can still reach it through this
-  computer's other addresses, and so can it reach your local network.
+  `--remove 5432` takes it back. The machine's network runs in a namespace of its own (pasta) with a firewall rule
+  (nftables) that refuses every address this computer has: a server here that listens on all addresses, as Docker
+  publishes ports unless told `127.0.0.1:5432:5432`, is not reachable through the LAN, Docker or VPN address. Name
+  lookups, the internet and other computers on your local network work as before. Addresses that appear after the
+  machine started are not in the rule until its next start. Where pasta or nft is missing or the system does not
+  allow user namespaces, passt runs alone and those addresses stay reachable; `vmgen doctor` says which.
 - **What machines share**: the read-only tool store and the downloads. Programs a project installs (`cargo
   install`, `pnpm add -g`) and cargo's and pnpm's settings stay in its own machine. The shared downloads are
   writable, so a hostile project could still change a package another one builds from. The servers of the shared
@@ -242,9 +245,9 @@ git clone git@github.com:ShaharyarShakir/vmgen.git && cd vmgen && nix profile in
 Without Nix, install the distribution's packages and build the binary (`make build && make install`):
 
 ```
-sudo apt install qemu-system-x86 qemu-utils virtiofsd passt fdisk openssh-client          # Debian 13
-sudo dnf install qemu-system-x86-core qemu-img virtiofsd passt util-linux openssh-clients # Fedora
-sudo pacman -S qemu-system-x86 qemu-img virtiofsd passt util-linux openssh                # Arch
+sudo apt install qemu-system-x86 qemu-utils virtiofsd passt nftables fdisk openssh-client          # Debian 13
+sudo dnf install qemu-system-x86-core qemu-img virtiofsd passt nftables util-linux openssh-clients # Fedora
+sudo pacman -S qemu-system-x86 qemu-img virtiofsd passt nftables util-linux openssh                # Arch
 ```
 
 virtiofsd must be 1.11 or later and passt 2024_08_21 or later. Ubuntu 24.04 ships older ones, so use Nix there. If `/dev/kvm` says permission
@@ -266,5 +269,5 @@ Pushing a tag such as `v5.1` runs `.github/workflows/release.yml`: tests, a stat
 ## Build
 
 `go` comes from the flake: `nix develop --command sh -c 'go vet ./... && go test ./... && make build && make install'`.
-Dependencies are vendored. Host programs: qemu, virtiofsd, passt, util-linux (sfdisk), openssh, mise
+Dependencies are vendored. Host programs: qemu, virtiofsd, passt (with pasta), nftables, util-linux (sfdisk), openssh, mise
 (on NixOS vmgen fetches them with nix-shell the first time).

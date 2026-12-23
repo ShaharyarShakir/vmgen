@@ -146,12 +146,21 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 ## Verified 2026-12-22 (sealed machines: passt, sandboxed virtiofsd, own cargo and pnpm homes, `vmgen allow`)
 - `vmgen doctor` checks it: localhost here closed, an allowed port open in 0.5 s and closed again, no shared folder in
   PATH. A machine made by the version before was sealed at its next start. Start 2.1-2.2 s (before: 2.2-2.4 s).
-- **Still open:** servers here that listen on all addresses answer on the LAN, Docker and Tailscale addresses (seen with
-  Docker's 54321); the shared download caches are writable by every machine.
+- **Still open:** the shared download caches are writable by every machine. (Servers here that listen on all addresses
+  answered on the LAN, Docker and Tailscale addresses: closed 2026-12-23, below.)
 - By hand: `-p`, a cargo build with the shared registry, idle stop with an allowed connection held open, DNS server
   changed while running, QEMU killed during a start (nothing left behind). passt alone starts offline.
 - Not tried: Ubuntu's AppArmor limit on user namespaces (fakes only), other distributions' passt and SELinux,
   a VPN going up or down, UDP, editors.
+
+## Verified 2026-12-23 (this computer's own addresses closed: passt inside a pasta namespace, nft rule)
+- Before: from inside a pasta namespace the host's Docker (172.17.0.1) and Tailscale addresses answered a server on
+  0.0.0.0. Now `vmgen doctor` checks all 9 addresses of this host from inside a machine: none answers. Whole doctor passed
+  (internet, DNS through Tailscale's 100.100.100.100, ssh, `-p`, allow, try machines, 3 starts at once).
+- Rule order matters: established replies, name server, forwarded ports, then drop. Pasta's forwarded connection comes from
+  and goes to the namespace's own address (this computer's), so without the first and third rules ssh hangs.
+- Not tried: a LAN peer from inside (should work), a VPN going up after start, a name server that is itself a host
+  address, other distributions' pasta/nft, systems without user namespaces (fallback to plain passt is tests only).
 
 ## Verified 2026-12-22 (vmgen.yaml and vmgen.lock, on throwaway machines)
 - Made from a file: node, jq, redis, env, setup once, a dev server at every start, both pinned in the lock. A second

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"vmgen/internal/toolchain"
 )
@@ -21,11 +22,21 @@ import (
 // passtArgs is the machine's network. passt runs as you, outside QEMU. With QEMU's own user network, 10.0.2.2
 // was this computer's localhost, so a program inside reached every database and server here; the three "map"
 // options leave no address that means this computer's localhost. The addresses stay those the base disk knows.
-func passtArgs(sock string, sshPort int, ports []int) []string {
+func passtArgs(sock string, sshPort int, ports []int, inNamespace bool) []string {
 	args := []string{"--one-off", "--ipv4-only", "--socket", sock,
 		"--address", "10.0.2.15", "--netmask", "24", "--gateway", "10.0.2.2", "--dns-forward", "10.0.2.3",
-		"--no-map-gw", "--map-host-loopback", "none", "--map-guest-addr", "none",
-		"--udp-ports", "none", "--tcp-ports", fmt.Sprintf("127.0.0.1/%d:22", sshPort)}
+		"--map-guest-addr", "none", "--udp-ports", "none"}
+	if inNamespace {
+		// The namespace's "host" is the namespace: its loopback holds only these forwarded ports, and pasta, which
+		// sets it up, maps nothing of this computer into it. passt needs the mapping on: a connection pasta forwards
+		// in comes from the namespace's own address, and with the mapping off passt drops it.
+		args = append(args, "--foreground", "--tcp-ports", fmt.Sprintf("%d:22", sshPort))
+		for _, p := range ports {
+			args = append(args, "--tcp-ports", fmt.Sprint(p))
+		}
+		return args
+	}
+	args = append(args, "--no-map-gw", "--map-host-loopback", "none", "--tcp-ports", fmt.Sprintf("127.0.0.1/%d:22", sshPort))
 	for _, p := range ports {
 		args = append(args, "--tcp-ports", fmt.Sprintf("127.0.0.1/%d", p))
 	}
@@ -34,18 +45,108 @@ func passtArgs(sock string, sshPort int, ports []int) []string {
 
 func passtSock(run string) string { return filepath.Join(run, "net.sock") }
 
-// startNetwork starts passt. It goes to the background once its socket is there and ends with the machine.
+// HostAddrs are this computer's own IPv4 addresses except loopback: its LAN, Docker, VPN and bridge addresses.
+// A server that listens on all addresses answers on every one of them.
+func HostAddrs() []string {
+	var out []string
+	as, _ := net.InterfaceAddrs()
+	for _, a := range as {
+		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() {
+			out = append(out, n.IP.String())
+		}
+	}
+	return out
+}
+
+// netRules is the nftables table that runs inside the network's own namespace: nothing goes to one of this
+// computer's own addresses, except name lookups to its name server (which may be one of them) and the ports pasta
+// forwards in (it connects to the namespace's own address, which is this computer's). Everything else, the
+// internet and other computers on the LAN, is as before. addrs and dns come from net, ports from validated options.
+func netRules(addrs []string, dns string, ports []int) string {
+	var b strings.Builder
+	b.WriteString("table ip vmgen {\n chain out {\n  type filter hook output priority 0; policy accept;\n")
+	b.WriteString("  ct state established,related accept\n")
+	if dns != "" {
+		fmt.Fprintf(&b, "  ip daddr %s udp dport 53 accept\n  ip daddr %s tcp dport 53 accept\n", dns, dns)
+	}
+	if len(addrs) > 0 {
+		var ps []string
+		for _, p := range ports {
+			ps = append(ps, strconv.Itoa(p))
+		}
+		fmt.Fprintf(&b, "  ip daddr { %s } tcp dport { %s } accept\n", strings.Join(addrs, ", "), strings.Join(ps, ", "))
+		fmt.Fprintf(&b, "  ip daddr { %s } drop\n", strings.Join(addrs, ", "))
+	}
+	b.WriteString(" }\n}\n")
+	return b.String()
+}
+
+// pastaArgs puts passt in a network namespace of its own, joined to this computer's network by pasta (the same
+// program family), so that netRules can stop it reaching this computer's own addresses. The host side of ssh and
+// the -p ports is forwarded in by pasta; passt inside listens on the namespace's addresses, which nothing else
+// can reach.
+func pastaArgs(sshPort int, ports []int) []string {
+	args := []string{"--config-net", "--quiet", "--ipv4-only", "--no-map-gw", "--map-host-loopback", "none",
+		"--tcp-ns", "none", "--udp-ports", "none", "--udp-ns", "none", "--tcp-ports", fmt.Sprintf("127.0.0.1/%d", sshPort)}
+	for _, p := range ports {
+		args = append(args, "--tcp-ports", fmt.Sprintf("127.0.0.1/%d", p))
+	}
+	return args
+}
+
+// canIsolate says whether the network can run in a namespace: pasta and nft are there and the system lets
+// programs make user namespaces. Otherwise passt runs on its own and a server here that listens on all
+// addresses stays reachable from inside.
+func canIsolate() (ok bool, why string) {
+	for _, c := range []string{"pasta", "nft"} {
+		if _, err := exec.LookPath(c); err != nil {
+			return false, c + " is not installed"
+		}
+	}
+	if mode, why := FileSandbox(); mode != "namespace" {
+		return false, why
+	}
+	return true, ""
+}
+
+func (e *Env) rulesFile() string { return filepath.Join(e.runDir(), "net.nft") }
+
+// startNetwork starts passt, in its own namespace where the system allows it (see canIsolate). It is ready once
+// its socket is there and ends with the machine.
 func (e *Env) startNetwork(run string, sshPort int, logf *os.File) error {
-	_ = os.WriteFile(e.dnsFile(), []byte(hostNameServer()), 0o600)
-	c := exec.Command("passt", passtArgs(passtSock(run), sshPort, e.Ports)...)
+	ns := hostNameServer()
+	_ = os.WriteFile(e.dnsFile(), []byte(ns), 0o600)
+	var c *exec.Cmd
+	if ok, why := canIsolate(); ok {
+		if err := os.WriteFile(e.rulesFile(), []byte(netRules(HostAddrs(), ns, append([]int{sshPort}, e.Ports...))), 0o600); err != nil {
+			return err
+		}
+		args := append(pastaArgs(sshPort, e.Ports), "--", "sh", "-c", `nft -f "$1" && shift && exec passt "$@"`, "sh", e.rulesFile())
+		c = exec.Command("pasta", append(args, passtArgs(passtSock(run), sshPort, e.Ports, true)...)...)
+	} else {
+		fmt.Fprintf(logf, "vmgen: the network is not isolated from this computer's addresses (%s)\n", why)
+		c = exec.Command("passt", passtArgs(passtSock(run), sshPort, e.Ports, false)...)
+	}
 	c.Stdout, c.Stderr = logf, logf
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := c.Run(); err != nil {
-		b, _ := os.ReadFile(logf.Name())
-		lines := strings.Split(strings.TrimSpace(string(b)), "\n")
-		return fmt.Errorf("the machine's network (passt) did not start: %v: %s", err, lines[len(lines)-1])
+	if err := c.Start(); err != nil {
+		return fmt.Errorf("the machine's network did not start: %v", err)
 	}
-	return nil
+	died := make(chan error, 1)
+	go func() { died <- c.Wait() }()
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); {
+		select {
+		case err := <-died:
+			b, _ := os.ReadFile(logf.Name())
+			lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+			return fmt.Errorf("the machine's network (passt) did not start: %v: %s", err, lines[len(lines)-1])
+		case <-time.After(20 * time.Millisecond):
+		}
+		if _, err := os.Stat(passtSock(run)); err == nil {
+			return nil
+		}
+	}
+	return fmt.Errorf("the machine's network (passt) did not start in 5 s; see %s", logf.Name())
 }
 
 // FileSandbox is virtiofsd's --sandbox value: "namespace" shows the server only the folder it shares. That
