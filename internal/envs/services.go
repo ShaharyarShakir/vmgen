@@ -39,12 +39,21 @@ func checkServices(list []string) error {
 
 // servicesScript makes the machine's containers match the list. The pod carries a mark of what it was made
 // from, and is made again when that changes; the services' data is in named volumes and stays.
-func servicesScript(list []string) string {
+func servicesScript(list []string, images map[string]string) string {
 	list = slices.Clone(list)
 	slices.Sort(list)
 	var ports, creates []string
 	for _, n := range list {
 		s := Services[n]
+		if i := images[n]; i != "" {
+			// Podman takes a tag or a checksum, not both
+			at := strings.LastIndex(i, "@")
+			name := i[:at]
+			if c := strings.LastIndex(name, ":"); c > strings.LastIndex(name, "/") {
+				name = name[:c]
+			}
+			s.Image = name + i[at:]
+		}
 		ports = append(ports, fmt.Sprintf("-p %d:%d", s.Port, s.Port))
 		c := "podman container exists " + n + " || podman create --pod vmgen --name " + n + " --restart always"
 		for _, v := range s.Env {

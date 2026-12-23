@@ -28,6 +28,7 @@ var helpLines = []string{
 	"s          start or stop",
 	"o  z       open in VS Code or Zed (pick the folder)",
 	"p          snapshot",
+	"u          make it follow a changed vmgen.yaml",
 	"d          delete",
 	"n          new machine",
 	"e          output of the last command",

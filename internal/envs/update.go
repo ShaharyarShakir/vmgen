@@ -3,6 +3,7 @@ package envs
 import (
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -87,8 +88,7 @@ func (c Change) apply(e *Env) error {
 	if c.Idle != nil {
 		e.Idle = *c.Idle
 	}
-	o := Options{Name: e.Name, Packages: e.Packages, Services: e.Services, Ports: e.Ports, Memory: e.Memory, CPUs: e.CPUs, Idle: e.Idle}
-	return o.check()
+	return e.check()
 }
 
 // Update applies a change. Tools, packages and the idle time take effect at once in a running machine;
@@ -99,18 +99,28 @@ func Update(base string, e *Env, c Change, out io.Writer) (restart bool, err err
 		return false, err
 	}
 	defer unlock()
+	return change(base, e, out, c.apply)
+}
+
+// change makes a change to an environment the caller has locked, installs what it needs and applies it inside.
+func change(base string, e *Env, out io.Writer, edit func(*Env) error) (restart bool, err error) {
 	old := *e
+	old.Pins, old.Images = maps.Clone(e.Pins), maps.Clone(e.Images)
 	old.Tools, old.Packages, old.Ports = slices.Clone(e.Tools), slices.Clone(e.Packages), slices.Clone(e.Ports)
 	old.Services = slices.Clone(e.Services)
 	old.Sets = slices.Clone(e.Sets)
 	hadGPU := old.GPU()
-	if err := c.apply(e); err != nil {
+	if err := edit(e); err != nil {
 		return false, err
 	}
-	vars, err := installTools(base, e.Name, e.Tools, out)
+	e.dropPins()
+	if e.Pins == nil {
+		e.Pins = map[string]string{}
+	}
+	vars, err := installTools(base, e.Name, e.Tools, e.Pins, out)
 	if err != nil {
 		// put the old tool list back so the store keeps what the machine uses
-		_, _ = installTools(base, old.Name, old.Tools, io.Discard)
+		_, _ = installTools(base, old.Name, old.Tools, old.Pins, io.Discard)
 		return false, err
 	}
 	if err := e.writeGuest(base, vars); err != nil {
@@ -121,7 +131,7 @@ func Update(base string, e *Env, c Change, out io.Writer) (restart bool, err err
 	}
 	running := e.PID(base) != 0
 	pkgs := !slices.Equal(old.Packages, e.Packages)
-	services := !slices.Equal(old.Services, e.Services)
+	services := servicesScript(old.Services, old.Images) != servicesScript(e.Services, e.Images)
 	if !running && (pkgs || services) {
 		// packages are installed inside, so the machine has to run for that
 		if err := start(base, e, out); err != nil {
@@ -130,7 +140,7 @@ func Update(base string, e *Env, c Change, out io.Writer) (restart bool, err err
 	}
 	if e.PID(base) != 0 {
 		cmd := "sudo /usr/local/sbin/vmgen-boot"
-		if pkgs {
+		if pkgs && len(e.Packages) > 0 {
 			fmt.Fprintf(out, "installing %s\n", strings.Join(e.Packages, " "))
 			cmd += " && sudo /usr/local/sbin/vmgen-packages"
 		}

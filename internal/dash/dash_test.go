@@ -175,7 +175,7 @@ func TestNewMachineForm(t *testing.T) {
 	typed(m, "tauri")
 	press(m, "enter", "enter")
 	name, got, wrong := f.args()
-	want := []string{"new", "my-web", "/p/My_Web", "-m", "2048", "--with", "tauri"}
+	want := []string{"new", "my-web", "/p/My_Web", "--with", "tauri"}
 	if wrong != "" || name != "my-web" || !slices.Equal(got, want) {
 		t.Fatalf("got %v %q", got, wrong)
 	}
@@ -249,5 +249,16 @@ func TestClickSelectsAMachineAndATab(t *testing.T) {
 	click(sideW+2+8, 2) // the second tab
 	if tabs[m.tab].name != "Tools" {
 		t.Fatalf("tab %d", m.tab)
+	}
+}
+
+func TestUpdateOnlyWhenTheProjectFileChanged(t *testing.T) {
+	m := testModel(t)
+	if m.act("u") != nil || m.status == "" {
+		t.Fatal("updated a machine that is up to date")
+	}
+	m.snap.envs[0].changed = true
+	if b := m.buttons(); b[0].key != "u" || m.act("u") == nil {
+		t.Fatal("no way to update:", b)
 	}
 }

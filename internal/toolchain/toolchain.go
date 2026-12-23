@@ -202,8 +202,6 @@ const CacheMount = "/var/cache/vmgen"
 // mount script all build their lines from it. crux reads CRUX_CACHE_DIR (sources) and
 // CRUX_REGISTRIES_DIR (registry checkouts).
 var CacheEnv = []struct{ Key, Dir, Path string }{
-	{"PNPM_HOME", "pnpm", CacheMount + "/pnpm"},
-	{"CARGO_HOME", "cargo", CacheMount + "/cargo"},
 	{"GOMODCACHE", "go/pkg/mod", CacheMount + "/go/pkg/mod"},
 	{"UV_CACHE_DIR", "uv", CacheMount + "/uv"},
 	{"ZIG_GLOBAL_CACHE_DIR", "zig", CacheMount + "/zig"},
@@ -215,7 +213,11 @@ var CacheEnv = []struct{ Key, Dir, Path string }{
 // EnsureCaches creates the package cache directories for Node, Cargo, Go, uv, and Zig.
 func EnsureCaches(base string) error {
 	caches := []string{
+		filepath.Join(ToolsDir(base), "installs"), // machines wait for this folder at boot
+		// linked from each machine's own cargo and pnpm folders (envs/seal.go)
 		filepath.Join(CacheDir(base), "cargo", "registry"),
+		filepath.Join(CacheDir(base), "cargo", "git"),
+		filepath.Join(CacheDir(base), "pnpm", "store"),
 		filepath.Join(CacheDir(base), "go", "pkg", "mod"),
 	}
 	for _, e := range CacheEnv {

@@ -145,6 +145,9 @@ func (m *model) buttons() []button {
 		}
 		out = []button{{"a", "add"}, {"x", "remove"}, {"enter", "shell"}, start, {"o", "VS Code"}, {"z", "Zed"},
 			{"p", "snapshot"}, {"d", "delete"}}
+		if r.changed {
+			out = append([]button{{"u", "update"}}, out...)
+		}
 	} else if m.sel == m.hostRow() {
 		out = []button{{"x", "remove a tool"}, {"r", "refresh"}}
 	} else {
@@ -226,6 +229,13 @@ func (m *model) act(key string) tea.Cmd {
 		return m.openEditor(r, "zed", "Zed")
 	case "p":
 		return m.start(name, "snap", name)
+	case "u":
+		if !r.changed {
+			m.status = name + " is up to date with its project (no change in vmgen.yaml)"
+			return nil
+		}
+		// it has the terminal, as it may ask something
+		return m.attach("up", r.env.Folder, "--no-shell")
 	case "d":
 		m.confirm = &confirm{"Delete " + name + " and its disk? (the folder stays)", func() tea.Cmd { return m.start(name, "rm", "-y", name) }}
 	}
