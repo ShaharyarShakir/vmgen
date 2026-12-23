@@ -1,0 +1,39 @@
+name: release
+
+# Push a tag such as v5.1 and this builds the static binary and publishes it with its checksum.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false # dependencies are vendored
+      - name: test
+        run: go vet ./... && go test ./...
+      - name: build
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+            -ldflags "-s -w -X vmgen/internal/cli.Version=${TAG#v}" \
+            -o dist/vmgen ./cmd/vmgen
+          [ "$(dist/vmgen --version)" = "vmgen ${TAG#v}" ]
+          tar -C dist -czf "dist/vmgen-${TAG}-linux-amd64.tar.gz" vmgen
+          rm dist/vmgen
+          (cd dist && sha256sum * > SHA256SUMS)
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" dist/* --title "vmgen ${TAG#v}" --generate-notes

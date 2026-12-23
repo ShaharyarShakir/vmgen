@@ -12,8 +12,8 @@ import (
 	"vmgen/internal/ui"
 )
 
-// Version is printed by `vmgen --version`.
-const Version = "5.0"
+// Version is printed by `vmgen --version`. Release builds set it with -ldflags "-X vmgen/internal/cli.Version=...".
+var Version = "5.0"
 
 type command func(args []string) error
 
