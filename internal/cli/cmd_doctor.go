@@ -169,6 +169,20 @@ func sealChecks(base string, e *envs.Env, in func(string) (string, error), check
 	out, err := in("curl -s -o /dev/null -m 10 -w '%{http_code}' https://deb.debian.org")
 	check("internet", err == nil, out)
 	check("this computer's localhost is closed", reached == "", reached)
+	// a server here that listens on all addresses must not answer on this computer's LAN, Docker or VPN address
+	if all, err := net.Listen("tcp", "0.0.0.0:0"); err == nil {
+		defer all.Close()
+		go http.Serve(all, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "vmgen-secret") }))
+		ap := all.Addr().(*net.TCPAddr).Port
+		hosts := envs.HostAddrs()
+		through := ""
+		for _, h := range hosts {
+			if o, _ := in(fmt.Sprintf("curl -s -m 3 http://%s:%d", h, ap)); o != "" {
+				through += " " + h
+			}
+		}
+		check("this computer's other addresses are closed", through == "" && len(hosts) > 0, fmt.Sprintf("%d addresses%s", len(hosts), through))
+	}
 	open := func(want string) (bool, string) {
 		t := time.Now()
 		for time.Since(t) < 10*time.Second {

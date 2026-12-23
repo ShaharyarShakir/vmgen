@@ -14,12 +14,45 @@ import (
 // These use fakes and text. That passt, virtiofsd and ssh do what they are told is checked by `vmgen doctor`.
 
 func TestPasstArgsLeaveNoWayToLocalhost(t *testing.T) {
-	a := strings.Join(passtArgs("/run/x/net.sock", 40022, []int{3000}), " ")
+	a := strings.Join(passtArgs("/run/x/net.sock", 40022, []int{3000}, false), " ")
 	for _, w := range []string{"--no-map-gw", "--map-host-loopback none", "--map-guest-addr none", "--ipv4-only",
 		"127.0.0.1/40022:22", "127.0.0.1/3000", "--udp-ports none"} {
 		if !strings.Contains(a, w) {
 			t.Errorf("missing %s in %s", w, a)
 		}
+	}
+}
+
+func TestNetworkInNamespace(t *testing.T) {
+	in := strings.Join(passtArgs("/run/x/net.sock", 40022, []int{3000}, true), " ")
+	for _, w := range []string{"--foreground", "--tcp-ports 40022:22", "--tcp-ports 3000", "--map-guest-addr none"} {
+		if !strings.Contains(in, w) {
+			t.Errorf("missing %s in %s", w, in)
+		}
+	}
+	if strings.Contains(in, "127.0.0.1/") {
+		t.Errorf("inside the namespace passt must not bind loopback only: %s", in)
+	}
+	out := strings.Join(pastaArgs(40022, []int{3000}), " ")
+	for _, w := range []string{"--tcp-ports 127.0.0.1/40022", "--tcp-ports 127.0.0.1/3000", "--tcp-ns none", "--udp-ns none", "--no-map-gw"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("missing %s in %s", w, out)
+		}
+	}
+}
+
+func TestNetRules(t *testing.T) {
+	r := netRules([]string{"192.168.1.10", "172.17.0.1"}, "192.168.1.1", []int{40022, 3000})
+	for _, w := range []string{"ip daddr { 192.168.1.10, 172.17.0.1 } drop", "ip daddr 192.168.1.1 udp dport 53 accept", "ip daddr 192.168.1.1 tcp dport 53 accept", "tcp dport { 40022, 3000 } accept", "ct state established,related accept"} {
+		if !strings.Contains(r, w) {
+			t.Errorf("missing %s in %s", w, r)
+		}
+	}
+	if strings.Index(r, "accept") > strings.Index(r, "drop") {
+		t.Errorf("the name server must be allowed before the drop: %s", r)
+	}
+	if r := netRules(nil, "", nil); strings.Contains(r, "drop") || strings.Contains(r, "accept\n  ip") {
+		t.Errorf("no addresses and no name server: nothing to write: %s", r)
 	}
 }
 
