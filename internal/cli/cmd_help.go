@@ -9,7 +9,7 @@ func init() {
 }
 
 // UsageText is `vmgen help`.
-const UsageText = `vmgen 5.0 - development environments, each a small Debian VM
+const UsageText = `vmgen 0.1.0 - development environments, each a small Debian VM
 
 usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGEN_PLAIN=1 prints this help)
        vmgen up [FOLDER] [-y]        start here: finds out what the project needs (its own files, compose file,

@@ -1,6 +1,6 @@
 name: release
 
-# Push a tag such as v5.1 and this builds the static binary and publishes it with its checksum.
+# Push a tag such as v0.1.0 and this builds the static binary and publishes it with its checksum.
 on:
   push:
     tags: ["v*"]

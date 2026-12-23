@@ -260,7 +260,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs vet, gofmt, the tests, a static
 
 ## Releases
 
-Pushing a tag such as `v5.1` runs `.github/workflows/release.yml`: tests, a static linux-amd64 build with the tag as
+Pushing a tag such as `v0.1.0` runs `.github/workflows/release.yml`: tests, a static linux-amd64 build with the tag as
 `vmgen --version`, then a GitHub release with `vmgen-TAG-linux-amd64.tar.gz` and `SHA256SUMS`. Tags are made by the owner.
 
 ## Build
