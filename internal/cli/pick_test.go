@@ -93,12 +93,12 @@ func TestNewAsksForTheFolderOnlyWhenNoneIsGiven(t *testing.T) {
 	var asked []string
 	prompt.Default = fakePicker{answer: "~/code/app", asked: &asked}
 
-	o, err := parseNew([]string{"web"})
+	o, _, err := parseNew([]string{"web"})
 	if err != nil || o.Name != "web" || o.Folder != filepath.Join(home, "code", "app") {
 		t.Fatalf("%+v %v", o, err)
 	}
 	asked = nil
-	if _, err := parseNew([]string{"."}); err != nil || asked != nil {
+	if _, _, err := parseNew([]string{"."}); err != nil || asked != nil {
 		t.Fatalf("a given folder was asked for: %v %v", asked, err)
 	}
 }

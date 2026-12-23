@@ -157,6 +157,7 @@ func openEditor(args []string, usage string, prepare func(e *envs.Env) error, co
 		}
 	}
 	warnAgent(e)
+	noteFile(e)
 	argv := command(e, folder)
 	c := exec.Command(argv[0], argv[1:]...)
 	c.Stdout, c.Stderr = os.Stdout, os.Stderr
@@ -180,7 +181,8 @@ func cmdCode(args []string) error {
 	if bin == "" {
 		return ui.Die("VS Code (code) is not on PATH")
 	}
-	return openEditor(args, "vmgen code [NAME] [PATH]", nil, func(e *envs.Env, folder string) []string {
+	prepare := func(e *envs.Env) error { return e.InstallExtensions(registry.Base()) }
+	return openEditor(args, "vmgen code [NAME] [PATH]", prepare, func(e *envs.Env, folder string) []string {
 		return []string{bin, "--remote", "ssh-remote+" + e.Name + ".vmgen", folder}
 	})
 }

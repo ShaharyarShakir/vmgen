@@ -37,7 +37,7 @@ func TestParseNewNameAndFolder(t *testing.T) {
 	}
 	check := func() {
 		for _, c := range cases {
-			o, err := parseNew(c.args)
+			o, err := newOptions(c.args)
 			if err != nil {
 				t.Errorf("%q: %v", c.args, err)
 				continue
@@ -49,7 +49,7 @@ func TestParseNewNameAndFolder(t *testing.T) {
 	}
 	check()
 	for _, bad := range [][]string{{"a", "b", "c"}, {"-n", "x", "a", "b"}} {
-		if _, err := parseNew(bad); err == nil {
+		if _, _, err := parseNew(bad); err == nil {
 			t.Errorf("%q: want an error", bad)
 		}
 	}
@@ -79,5 +79,26 @@ func TestTrayUnitQuotesThePath(t *testing.T) {
 	u := trayUnit(`/home/a b/100%/vmgen`)
 	if !strings.Contains(u, `ExecStart="/home/a b/100%%/vmgen" tray`) || !strings.Contains(u, "WantedBy=default.target") {
 		t.Fatal(u)
+	}
+}
+
+func TestNewOptionsFromProject(t *testing.T) {
+	d := t.TempDir()
+	write := func(s string) { os.WriteFile(filepath.Join(d, "vmgen.yaml"), []byte(s), 0o644) }
+	write("with: node\napt: jq\nmemory: 4096\nidle: 0\nports: [3000]\n")
+	o, err := newOptions([]string{"web", d, "--with", "rust", "-c", "3"})
+	if err != nil || strings.Join(o.Sets, " ") != "node rust" || o.Memory != 4096 || o.CPUs != 3 || o.Idle != 0 || len(o.Ports) != 1 {
+		t.Fatalf("%v %+v", err, o)
+	}
+	if o, _ = newOptions([]string{"web", d, "-m", "1024", "--idle", "5"}); o.Memory != 1024 || o.CPUs != 2 || o.Idle != 5 {
+		t.Fatalf("%+v", o)
+	}
+	// tests have no terminal, so what reaches out of the machine needs --trust
+	write("with: mic\nallow: [5432]\n")
+	if _, err := newOptions([]string{"web", d}); err == nil {
+		t.Fatal("no question about the microphone and a localhost port")
+	}
+	if o, err = newOptions([]string{"web", d, "--trust"}); err != nil || len(o.Allow) != 1 {
+		t.Fatalf("%v %+v", err, o)
 	}
 }

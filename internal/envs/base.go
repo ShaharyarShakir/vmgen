@@ -260,7 +260,8 @@ func runSetup(base, kernelPath, disk string, u guestUser, out io.Writer) error {
 		}
 	}
 	sock := filepath.Join(share, "fs.sock")
-	vfs := exec.Command("virtiofsd", "--socket-path="+sock, "--shared-dir="+share, "--sandbox", "none", "--readonly")
+	sandbox, _ := FileSandbox()
+	vfs := exec.Command("virtiofsd", "--socket-path="+sock, "--shared-dir="+share, "--sandbox", sandbox, "--readonly")
 	vfs.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
 	if err := vfs.Start(); err != nil {
 		return fmt.Errorf("virtiofsd: %w", err)

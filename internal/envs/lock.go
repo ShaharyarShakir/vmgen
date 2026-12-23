@@ -101,7 +101,8 @@ func hasPart(args []string, part string) bool {
 	return false
 }
 
-var sshForward = regexp.MustCompile(`hostfwd=tcp:127\.0\.0\.1:(\d+)-:22(,|$)`)
+// sshForward finds the ssh port in QEMU's arguments; the second form is of machines started before passt.
+var sshForward = regexp.MustCompile(`^vmgen-.*-ssh-(\d+)$|hostfwd=tcp:127\.0\.0\.1:(\d+)-:22(?:,|$)`)
 
 // adopt finds the machine's QEMU when the pid file does not name it, and writes the pid and port files again.
 func (e *Env) adopt(base string) {
@@ -112,7 +113,7 @@ func (e *Env) adopt(base string) {
 	for pid, args := range processes(func(a []string) bool { return isProgram(a, "qemu-system") && hasPart(a, disk) }) {
 		for _, a := range args {
 			if m := sshForward.FindStringSubmatch(a); m != nil {
-				_ = os.WriteFile(filepath.Join(e.dir(base), "port"), []byte(m[1]), 0o600)
+				_ = os.WriteFile(filepath.Join(e.dir(base), "port"), []byte(m[1]+m[2]), 0o600)
 				_ = os.WriteFile(filepath.Join(e.dir(base), "pid"), []byte(strconv.Itoa(pid)), 0o600)
 				return
 			}
@@ -120,15 +121,16 @@ func (e *Env) adopt(base string) {
 	}
 }
 
-// killFileServers ends virtiofsd processes left from a start that did not finish. Each normally ends with its
-// machine, but one that no machine ever connected to waits forever.
-func (e *Env) killFileServers() {
+// killServers ends virtiofsd and passt processes left from a start that did not finish. Each normally ends with
+// its machine, but one that no machine ever connected to waits forever.
+func (e *Env) killServers() {
 	run := e.runDir() + "/"
 	if len(processes(func(a []string) bool { return isProgram(a, "qemu-system") && hasPart(a, run) })) > 0 {
 		return
 	}
 	for pid := range processes(func(a []string) bool {
-		return isProgram(a, "virtiofsd") && hasPart(a, "--socket-path="+run)
+		return isProgram(a, "virtiofsd") && hasPart(a, "--socket-path="+run) ||
+			isProgram(a, "passt") && hasPart(a, passtSock(e.runDir()))
 	}) {
 		_ = syscall.Kill(pid, syscall.SIGTERM)
 	}

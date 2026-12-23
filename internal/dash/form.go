@@ -82,7 +82,11 @@ func (f *form) args() (name string, args []string, wrong string) {
 	if !envs.ValidName(name) {
 		return "", nil, "name: small letters, digits and -, starting with a letter"
 	}
-	return name, append([]string{"new", name, folder, "-m", f.get("RAM")}, catalog.Args(f.picks)...), ""
+	args = []string{"new", name, folder}
+	if ram := f.get("RAM"); ram != "2048" { // the default leaves it to a vmgen.yaml
+		args = append(args, "-m", ram)
+	}
+	return name, append(args, catalog.Args(f.picks)...), ""
 }
 
 func (m *model) submit() tea.Cmd {

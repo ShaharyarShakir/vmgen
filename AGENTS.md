@@ -17,7 +17,7 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - Uses VS Code and Zed over ssh. Also writes crux (Rust C/C++ package manager), does kernel and embedded work.
 
 ## Standing decisions
-- Go stdlib plus vendored Bubble Tea/lipgloss. Linux only. Anything reachable is on 127.0.0.1 only.
+- Go stdlib plus vendored Bubble Tea/lipgloss and go.yaml.in/yaml/v3 (the owner chose YAML). Linux only. Anything reachable is on 127.0.0.1 only.
 - VM images, not containers. Debian 13 official cloud image as the base; QEMU microvm, cloud-hypervisor kernel
   (`--with gpu` machines boot the Debian kernel on their own disk: it has graphics support).
 - Tools come from one shared mise store on the host (read-only inside); downloads go to one shared cache.
@@ -41,10 +41,15 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - `internal/envs`: env.go (state, validation), base.go (image, kernel, base build over the serial console),
   guest.go (scripts and units inside the machine; changing them changes the base key and rebuilds the base),
   tools.go (mise install and `mise env --json`, rewritten to /opt/vmgen-tools), vm.go (create, start, stop,
-  ssh, proxy, ssh-config), sets.go (presets and services, files in presets/ and services/), services.go, forward.go (the per-machine helper: ports and windows), waypipe.go, mic.go.
+  ssh, proxy, ssh-config), sets.go (presets and services, files in presets/ and services/), services.go, forward.go (the per-machine helper: ports and windows), waypipe.go, mic.go,
+  seal.go (passt, the folder servers' sandbox, cargo and pnpm homes, allowed ports).
 - `internal/cli`: commands (`cmd_env.go`, `cmd_doctor.go`, `cmd_tools.go`, help in `cmd_help.go`).
 - Locks: internal/envs/lock.go. Exported functions that change a machine take its lock; inside the package, a caller
   that holds it uses `start` and `stop` (calling `Start` there waits forever).
+- Project file: internal/envs/project.go (vmgen.yaml, vmgen.lock; untrusted input: never follow links, and anything
+  that reaches out of the machine goes into Project.Asks), pins.go (exact tool versions, checksums), apply.go (apply,
+  upgrade, save, setup and start commands, extensions), internal/cli/cmd_project.go.
+- `vmgen up`: internal/detect (reads a project, only through os.Root; runs nothing), internal/cli/cmd_up.go.
 - Snapshots: internal/envs/snap.go, internal/cli/cmd_snap.go. Paused-machine resume: qmp.go.
 - `internal/folders`: the project folders and subfolders that are picked from (cli/pick.go, dash/chooser.go).
 - `internal/dash`: the dashboard (machines on the left, tabs on the right: tabs.go; one search: picker.go);
@@ -137,6 +142,33 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   `stop`; now 15 of 15 passed. A machine wedged by the old version was reached by the next `run` (3 of 3).
 - `start` killed after 0.05, 0.4 and 1.2 s, and a wrong pid file: the next `run` reached it, one QEMU, four virtiofsd.
 - Three `vmgen new` at once for one folder: one made it, two were refused. Not tried: two base builds at once.
+
+## Verified 2026-12-22 (sealed machines: passt, sandboxed virtiofsd, own cargo and pnpm homes, `vmgen allow`)
+- `vmgen doctor` checks it: localhost here closed, an allowed port open in 0.5 s and closed again, no shared folder in
+  PATH. A machine made by the version before was sealed at its next start. Start 2.1-2.2 s (before: 2.2-2.4 s).
+- **Still open:** servers here that listen on all addresses answer on the LAN, Docker and Tailscale addresses (seen with
+  Docker's 54321); the shared download caches are writable by every machine.
+- By hand: `-p`, a cargo build with the shared registry, idle stop with an allowed connection held open, DNS server
+  changed while running, QEMU killed during a start (nothing left behind). passt alone starts offline.
+- Not tried: Ubuntu's AppArmor limit on user namespaces (fakes only), other distributions' passt and SELinux,
+  a VPN going up or down, UDP, editors.
+
+## Verified 2026-12-22 (vmgen.yaml and vmgen.lock, on throwaway machines)
+- Made from a file: node, jq, redis, env, setup once, a dev server at every start, both pinned in the lock. A second
+  machine from an older lock got node 22.23.5 and pnpm 12.29.0 while the store had newer ones.
+- `apply` (older version, service taken out, tool and allowed port added), `upgrade`, `save`; a changed checksum and a
+  vmgen.yaml replaced by a link were refused; the question at a terminal; a tool deleted from the store came back.
+- An extension went into a real VS Code server inside; VS Code itself was a stand-in script.
+- Not tried: a second computer, mongodb and mariadb pins, a file with gui, gpu or mic on a real machine (tests only).
+
+## Verified 2026-12-22 (`vmgen up`, and tools at boot)
+- At a terminal: plan from package.json and a devcontainer.json, cancel (nothing written), make it, setup, dev server
+  reached here, shell. Again: start and shell. A changed vmgen.yaml was applied. The plan alone on four real projects.
+- The tool store and the cache were mounted about 0.5 s after ssh answered, so a command right after a start could miss its
+  tools. vmgen-boot now mounts them before ssh; machines on an older base wait in the login profile.
+- pnpm keeps its store inside the project, as it cannot hard link from the shared cache into another mount.
+- A Python + Go project made with -y. Not tried on a real machine: a project with a compose file (the services themselves
+  were), a Rust project, `up --code` and `--zed`, the dashboard's `u` key in a real terminal.
 
 ## Not supported / open
 - Without `--with gpu`, drawing is by the CPU. OpenGL is by the CPU always.

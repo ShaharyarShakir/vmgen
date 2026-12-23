@@ -12,9 +12,13 @@ func init() {
 const UsageText = `vmgen 5.0 - development environments, each a small Debian VM
 
 usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGEN_PLAIN=1 prints this help)
+       vmgen up [FOLDER] [-y]        start here: finds out what the project needs (its own files, compose file,
+                                     devcontainer.json), shows the plan, makes the machine, opens a shell;
+                                     later it starts and updates it (vmgen up --help)
        vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt PKG...] [--git] [-p PORTS] [-m MiB] [-c CPUS] [--idle MIN]
        vmgen new                     no FOLDER: search your projects for one (in a script: this folder)
-       vmgen new .                   an environment for this folder (or its Git repository), named after it (-n NAME)
+       vmgen new .                   an environment for this folder (or its Git repository), named after it (-n NAME).
+                                     A vmgen.yaml in the folder says what it has
        vmgen ls                      environments and whether they run
        vmgen shell NAME              a shell inside (starts it when stopped)
        vmgen run NAME -- COMMAND     run one command in the project folder inside
@@ -26,7 +30,13 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
        vmgen snap-rm NAME LABEL...   delete snapshots
        vmgen set NAME [--with ...] [--without ...] [--apt ...] [--git] [-p PORTS|none] [-m MiB] [-c CPUS] [--idle MIN] [--restart]
                                      change it later (vmgen set --help)
-       vmgen log NAME [LINES]        the end of its console (boot messages), when something does not start
+       vmgen apply [NAME] [--restart]   make it what the project's vmgen.yaml and vmgen.lock say now
+       vmgen save [NAME]             write vmgen.yaml and vmgen.lock from it, so others get the same machine
+       vmgen upgrade [NAME]          newest versions of its tools and services (they never change by themselves)
+       vmgen allow NAME [PORT...]    let it reach these ports of this computer's localhost (it reaches none by
+                                     itself); --remove PORT... takes them back
+       vmgen log NAME [LINES]        the end of its console (boot messages), when something does not start;
+                                     "vmgen log NAME start": output of the project's start commands
        vmgen rm [-y] NAME...         delete the environment and its disk; the project folder stays
        vmgen search WORD...          find presets, services, tools and Debian packages to add
        vmgen sets                    the ready-made sets for --with (node, python, rust, go, c, gui, gpu, mic...)
@@ -49,6 +59,7 @@ small disk on top of it plus its own settings; it boots in about 2 seconds. The 
 same path inside as here (and /workspace). Tools come read-only from the shared store at /opt/vmgen-tools,
 downloads (cargo, npm, pnpm, go, uv, apt) go to one shared cache. Memory the machine does not use goes back.
 --git: your git name, email and defaults inside, and your ssh agent while you are connected (keys stay here).
+It cannot reach servers on this computer's localhost, except ports you allow (vmgen allow NAME PORT).
 A port a program inside listens on is reachable on localhost here by itself; with --with gui, its Wayland
 windows open on this desktop (drawn by the CPU; --with gpu draws Vulkan on this computer's GPU).
 

@@ -5,11 +5,15 @@ a project, with the tools it needs, fast, isolated from the host. Everything els
 quickemu, spaces in a hub, web UI, labs, k8s, agents) is kept at the git tag `archive/full-vmgen`.
 
 ```
-cd ~/projects/web && vmgen new . --with node        # environment "web" for this folder, about 2.3 s
+cd ~/projects/web && vmgen up                        # finds what the project needs, asks, makes it, opens a shell
+vmgen new . --with node                              # or say it yourself: environment "web" for this folder, about 2.3 s
                                                      # (in a Git repository: for the whole repository)
 vmgen new web ~/projects/web --with node -p 3000     # the same with a name and folder given
 vmgen new                                            # search your projects for the folder
 vmgen shell web                                      # a shell in the project folder inside
+vmgen save web                                       # write vmgen.yaml + vmgen.lock: others get the same machine
+vmgen apply | vmgen upgrade                          # follow a changed vmgen.yaml | take newer versions
+vmgen allow web 5432                                 # let it reach this computer's localhost:5432
 vmgen run web -- pnpm test                           # one command; its exit code comes back
 vmgen ls | stop web | start web | rm web
 vmgen set web --with rust --apt libpq-dev -p 3000,5432   # change it later (tools apply at once)
@@ -23,6 +27,58 @@ vmgen ssh-config --install                           # "ssh web.vmgen" for anyth
 vmgen                                                # full-screen dashboard
 vmgen search redis                                   # presets, services, tools and Debian packages
 ```
+
+## vmgen up
+
+One command for a project, the first time and every time after. The first time it reads the project's files, shows
+what it found and where, and asks. Then it writes `vmgen.yaml`, makes the machine and opens a shell (`--code` or `--zed`:
+that editor). Later it starts the machine and brings it up to date when `vmgen.yaml` changed. In scripts add `-y`.
+
+- **Tools** from package.json (`engines`, `packageManager`, the lock file), go.mod, Cargo.toml and rust-toolchain,
+  pyproject.toml and requirements.txt, build.zig, CMake, Maven, Gradle, Foundry and Anchor, in the top folder and two levels
+  below. `.nvmrc`, `.python-version`, `.tool-versions` and `mise.toml` decide the version.
+- **Setup**: the project's install command, only when `node_modules` or `.venv` is not there yet.
+- **Databases** from the compose file: postgres, redis, mariadb and mongo become services. Version, user and password are
+  vmgen's own, so it tells you what the compose file had.
+- **devcontainer.json**: image, known features, variables, VS Code extensions, and the create and start commands. Its
+  Dockerfile, mounts, Docker options and `initializeCommand` are not used; `up` lists what it left out.
+- It only reads, and runs nothing on this computer. A folder with more than 6 projects counts as a collection, and only its top
+  folder is looked at.
+
+## The project file
+
+Commit `vmgen.yaml` and `vmgen.lock`, and `vmgen new .` gives everyone the same machine. `vmgen save` writes both
+from a machine you have, or write the file by hand. Every line is optional:
+
+```yaml
+with: [node, zig@0.13]          # presets (vmgen sets) and mise tools
+apt: [libpq-dev]                # Debian packages
+services: [postgres]
+ports: [3000]                   # always forwarded; others are while something listens
+allow: [11434]                  # ports of your computer's localhost it may reach
+memory: 4096
+cpus: 4
+idle: 30
+env: {DATABASE_URL: "postgres://postgres:dev@localhost:5432/app"}
+setup:                          # once, in the project folder, after the machine is made
+  - pnpm install
+start:                          # in the background, at every start (vmgen log NAME start)
+  - pnpm dev
+extensions: [dbaeumer.vscode-eslint]   # put into VS Code's server inside by vmgen code
+```
+
+- **`vmgen.lock`** has the exact version and checksum of each tool, and the exact image of each service. vmgen writes
+  it. If a publisher later serves something else under a locked version, vmgen refuses it. Rust has no checksum
+  there (rustup checks its own downloads). Tools behind `latest` or `22` stay where they are until `vmgen upgrade`;
+  this holds for machines without a file too.
+- **Not locked:** Debian packages. They come from Debian 13 as it is that day, which only gets fixes. `nightly`
+  and `beta` toolchains are not locked either.
+- **After a change** (yours or from `git pull`), `vmgen start`, `shell` and `code` say so; `vmgen apply` makes the machine
+  follow. The lists are whole: what you added with `vmgen set` or `vmgen allow` and is not in the file goes away.
+  `setup` runs again only when its commands changed.
+- **Files from strangers:** all commands run inside the machine. What reaches out of it is asked first: localhost
+  ports, the GPU, windows, the microphone, and tools from outside mise's own list (they are installed on this
+  computer). `--trust` says yes in scripts. `--git` is yours, so it is never in the file.
 
 ## Picking instead of typing
 
@@ -54,7 +110,7 @@ The machines are on the left (also "new machine" and "this computer": its load, 
 shared tools). The selected machine has the tabs Info, Tools, Services, Ports and Log. `a` (or `/`) opens one
 search over presets, services, mise tools and Debian packages: type, `space` ticks, `enter` shows what will
 happen, `enter` again does it; the search and ticks are gone afterwards. `x` removes. `enter` opens a shell,
-`s` starts or stops, `o`/`z` open VS Code/Zed (asking which folder), in a new machine's Folder field `enter`
+`s` starts or stops, `u` updates a machine whose `vmgen.yaml` changed, `o`/`z` open VS Code/Zed (asking which folder), in a new machine's Folder field `enter`
 or typing searches your projects, `p` takes a snapshot, `d` deletes, `?` lists the keys. A
 command's output shows at the bottom while it runs, and stays when it failed. The Debian package list (13 MB
 from deb.debian.org) is fetched on the first search and at most weekly, into `~/.vms/.host`.
@@ -93,8 +149,17 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
 - **Zed**: `vmgen zed` downloads Zed's remote server for the version of your `zed`/`zeditor` from Zed's GitHub
   release (sha256 checked against GitHub's digest), keeps one copy in the cache and links it into
   `~/.zed_server` inside. Needed because zed.dev does not serve every version (nixpkgs Zed 1.3.6 gets "not found").
-- **Network**: user-mode networking. From this computer everything is reached on 127.0.0.1 only: ssh (a random
+- **Network**: passt, run as you. From this computer everything is reached on 127.0.0.1 only: ssh (a random
   port), the `-p` ports, and every port a program inside listens on (below). The machine can reach the internet.
+- **What a machine cannot reach**: servers on this computer's localhost. When a project needs one, such as a
+  database that runs here, `vmgen allow NAME 5432` makes that port its own `localhost:5432` inside, at once;
+  `--remove 5432` takes it back. A server here that listens on all addresses (Docker publishes ports that way
+  unless told `127.0.0.1:5432:5432`) is not only on localhost: a machine can still reach it through this
+  computer's other addresses, and so can it reach your local network.
+- **What machines share**: the read-only tool store and the downloads. Programs a project installs (`cargo
+  install`, `pnpm add -g`) and cargo's and pnpm's settings stay in its own machine. The shared downloads are
+  writable, so a hostile project could still change a package another one builds from. The servers of the shared
+  folders run in a sandbox that shows them only their folder, where the system allows user namespaces.
 - **Ports forward themselves**: start a server inside and `http://localhost:PORT` works here, also when it
   listens only on the machine's localhost. A port taken here gets the next free one; `vmgen ls` shows it as
   `3000>3001`. Ports under 1024 and from 32768 up (editor and language servers) are left alone.
@@ -157,12 +222,12 @@ git clone git@github.com:ShaharyarShakir/vmgen.git && cd vmgen && nix profile in
 Without Nix, install the distribution's packages and build the binary (`make build && make install`):
 
 ```
-sudo apt install qemu-system-x86 qemu-utils virtiofsd fdisk openssh-client          # Debian 13
-sudo dnf install qemu-system-x86-core qemu-img virtiofsd util-linux openssh-clients # Fedora
-sudo pacman -S qemu-system-x86 qemu-img virtiofsd util-linux openssh                # Arch
+sudo apt install qemu-system-x86 qemu-utils virtiofsd passt fdisk openssh-client          # Debian 13
+sudo dnf install qemu-system-x86-core qemu-img virtiofsd passt util-linux openssh-clients # Fedora
+sudo pacman -S qemu-system-x86 qemu-img virtiofsd passt util-linux openssh                # Arch
 ```
 
-virtiofsd must be 1.11 or later. Ubuntu 24.04 ships 1.10, so use Nix there. If `/dev/kvm` says permission
+virtiofsd must be 1.11 or later and passt 2024_08_21 or later. Ubuntu 24.04 ships older ones, so use Nix there. If `/dev/kvm` says permission
 denied: `sudo usermod -aG kvm $USER`, then log out and in.
 
 ## Check it
@@ -173,5 +238,5 @@ prints timings, and removes it.
 ## Build
 
 `go` comes from the flake: `nix develop --command sh -c 'go vet ./... && go test ./... && make build && make install'`.
-Dependencies are vendored. Host programs: qemu, virtiofsd, util-linux (sfdisk), openssh, mise
+Dependencies are vendored. Host programs: qemu, virtiofsd, passt, util-linux (sfdisk), openssh, mise
 (on NixOS vmgen fetches them with nix-shell the first time).

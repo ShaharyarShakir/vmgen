@@ -43,8 +43,8 @@ func renderToolConfig(specs []string) string {
 }
 
 // installTools installs the environment's tools into the shared store (nothing happens for ones already
-// there) and returns the variables the machine needs to use them.
-func installTools(base, name string, specs []string, out io.Writer) (map[string]string, error) {
+// there) and returns the variables the machine needs to use them. Exact versions it finds go into pins.
+func installTools(base, name string, specs []string, pins map[string]string, out io.Writer) (map[string]string, error) {
 	if len(specs) == 0 {
 		return map[string]string{}, nil
 	}
@@ -52,34 +52,35 @@ func installTools(base, name string, specs []string, out io.Writer) (map[string]
 	if err := os.MkdirAll(filepath.Dir(cfg), 0o755); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(cfg, []byte(renderToolConfig(specs)), 0o644); err != nil {
+	write := func() error { return os.WriteFile(cfg, []byte(renderToolConfig(miseSpecs(specs, pins))), 0o644) }
+	if err := write(); err != nil {
 		return nil, err
 	}
 	if err := toolchain.EnsureCaches(base); err != nil {
 		return nil, err
 	}
-	// an empty folder, so no mise.toml of whatever folder vmgen was started in takes part
-	empty, err := os.MkdirTemp("", "vmgen-mise-*")
+	fmt.Fprintf(out, "tools: %s\n", strings.Join(miseSpecs(specs, pins), " "))
+	if err := miseIn(base, cfg, out, out, "install"); err != nil {
+		return nil, fmt.Errorf("mise install failed: %w", err)
+	}
+	var ls, js strings.Builder
+	if err := miseIn(base, cfg, &ls, out, "ls", "--current", "--json"); err != nil {
+		return nil, fmt.Errorf("mise ls failed: %w", err)
+	}
+	now, err := currentVersions(ls.String())
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(empty)
-	run := func(stdout io.Writer, args ...string) error {
-		c, err := toolchain.MiseCmd(base, args...)
-		if err != nil {
-			return err
+	for _, s := range specs {
+		if v := now[toolName(s)]; v != "" && pins[s] == "" {
+			pins[s] = v
 		}
-		c.Dir = empty
-		c.Env = append(c.Env, "MISE_GLOBAL_CONFIG_FILE="+cfg, "MISE_TRUSTED_CONFIG_PATHS="+cfg)
-		c.Stdout, c.Stderr = stdout, out
-		return c.Run()
 	}
-	fmt.Fprintf(out, "tools: %s\n", strings.Join(specs, " "))
-	if err := run(out, "install"); err != nil {
-		return nil, fmt.Errorf("mise install failed: %w", err)
+	// the paths below must be those of the exact versions, not of "22" or "latest"
+	if err := write(); err != nil {
+		return nil, err
 	}
-	var js strings.Builder
-	if err := run(&js, "env", "--json"); err != nil {
+	if err := miseIn(base, cfg, &js, out, "env", "--json"); err != nil {
 		return nil, fmt.Errorf("mise env failed: %w", err)
 	}
 	vars := map[string]string{}
@@ -157,7 +158,9 @@ func guestFiles(tools map[string]string, home string) (environment, profile stri
 	if rustup {
 		vars["RUSTUP_HOME"] = home + "/.rustup"
 	}
-	// downloads go to the shared cache; cargo's own folder must be writable, so it is there too
+	// programs a project installs stay in its machine; homeLinks shares cargo's and pnpm's downloads
+	vars["CARGO_HOME"], vars["PNPM_HOME"] = home+"/.cargo", home+"/.local/share/pnpm"
+	// the other downloads go to the shared cache
 	for _, c := range toolchain.CacheEnv {
 		vars[c.Key] = c.Path
 	}
@@ -168,7 +171,7 @@ func guestFiles(tools map[string]string, home string) (environment, profile stri
 		path = p + ":" + path
 	}
 	// ~/.local/bin last: `pip install --user` (pipenv, poetry, ...) puts its programs there
-	vars["PATH"] = toolchain.CacheMount + "/cargo/bin:" + toolchain.CacheMount + "/pnpm:" + path + ":" + home + "/.local/bin"
+	vars["PATH"] = vars["CARGO_HOME"] + "/bin:" + vars["PNPM_HOME"] + ":" + path + ":" + home + "/.local/bin"
 	keys := make([]string, 0, len(vars))
 	for k := range vars {
 		if !strings.ContainsAny(k, "= \n") && plainValue(vars[k]) {
@@ -179,7 +182,7 @@ func guestFiles(tools map[string]string, home string) (environment, profile stri
 	}
 	sort.Strings(keys)
 	var env, prof strings.Builder
-	prof.WriteString("# written by vmgen\n")
+	prof.WriteString(profileHead + waitShares)
 	for _, k := range keys {
 		fmt.Fprintf(&env, "%s=\"%s\"\n", k, vars[k])
 		fmt.Fprintf(&prof, "export %s=\"%s\"\n", k, vars[k])
@@ -187,7 +190,7 @@ func guestFiles(tools map[string]string, home string) (environment, profile stri
 	if rustup {
 		prof.WriteString(rustupLinks)
 	}
-	prof.WriteString(sharedHomeCaches)
+	prof.WriteString(homeLinks)
 	return env.String(), prof.String(), nil
 }
 
@@ -200,13 +203,4 @@ const rustupLinks = `if [ -d ` + ToolsMount + `/rustup/toolchains ] && [ -n "$RU
   done
   [ -f "$RUSTUP_HOME/settings.toml" ] || cp ` + ToolsMount + `/rustup/settings.toml "$RUSTUP_HOME/" 2>/dev/null
 fi
-`
-
-// sharedHomeCaches points tools that only know a folder in $HOME at the shared cache, so their big downloads
-// happen once for all environments (Solana's platform-tools are about 1 GB).
-const sharedHomeCaches = `for d in solana; do
-  if [ ! -e "$HOME/.cache/$d" ] && [ -w ` + "/var/cache/vmgen" + ` ]; then
-    mkdir -p "$HOME/.cache" "/var/cache/vmgen/$d" && ln -s "/var/cache/vmgen/$d" "$HOME/.cache/$d"
-  fi
-done
 `
