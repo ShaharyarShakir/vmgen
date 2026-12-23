@@ -15,6 +15,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"vmgen/internal/catalog"
+	"vmgen/internal/envs"
 	"vmgen/internal/registry"
 )
 
@@ -237,7 +238,7 @@ func (m *model) act(key string) tea.Cmd {
 		// it has the terminal, as it may ask something
 		return m.attach("up", r.env.Folder, "--no-shell")
 	case "d":
-		m.confirm = &confirm{"Delete " + name + " and its disk? (the folder stays)", func() tea.Cmd { return m.start(name, "rm", "-y", name) }}
+		m.confirm = &confirm{"Delete " + name + " and its disk? " + kept(r.env), func() tea.Cmd { return m.start(name, "rm", "-y", name) }}
 	}
 	return nil
 }
@@ -413,4 +414,12 @@ func dashed(list []string) string {
 		return "-"
 	}
 	return strings.Join(list, " ")
+}
+
+// kept says what deleting a machine leaves.
+func kept(e envs.Env) string {
+	if e.Try {
+		return "(the code in it goes too)"
+	}
+	return "(the folder stays)"
 }

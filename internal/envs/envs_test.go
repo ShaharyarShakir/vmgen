@@ -159,7 +159,7 @@ func TestProjectFolderRefusesHomeAndOddPaths(t *testing.T) {
 func TestQemuArgs(t *testing.T) {
 	base := t.TempDir()
 	e := &Env{Name: "web", Folder: "/p", Memory: 1024, CPUs: 2, Ports: []int{3000}}
-	args := strings.Join(e.qemuArgs(base, "/k", "/run/x", 40022), " ")
+	args := strings.Join(e.qemuArgs(base, "/k", "/run/x", 40022, "vmgen"), " ")
 	for _, w := range []string{
 		"-name vmgen-web-ssh-40022", "-netdev stream,id=n,server=off,addr.type=unix,addr.path=/run/x/net.sock", "free-page-reporting=on",
 		"tag=vmgen", "tag=tools", "tag=cache", "tag=project", "memory-backend-memfd,id=mem,share=on,size=1024M",

@@ -312,9 +312,17 @@ func cmdLs(args []string) error {
 		if with == "" {
 			with = "-"
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", e.Name, state, with, strings.Join(ports, ","), e.Folder)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", e.Name, state, with, strings.Join(ports, ","), where(e))
 	}
 	return w.Flush()
+}
+
+// where is the project folder of a list line.
+func where(e *envs.Env) string {
+	if e.Try {
+		return e.Folder + " (try: only inside)"
+	}
+	return e.Folder
 }
 
 func cmdStart(args []string) error {
@@ -418,7 +426,11 @@ func cmdRm(args []string) error {
 		if err != nil {
 			return ui.Die("%v", err)
 		}
-		if !yes && !prompt.Confirm(fmt.Sprintf("delete %s and its disk? (the folder %s stays)", n, e.Folder)) {
+		stays := "the folder " + e.Folder + " stays"
+		if e.Try {
+			stays = "the code in it goes too"
+		}
+		if !yes && !prompt.Confirm(fmt.Sprintf("delete %s and its disk? (%s)", n, stays)) {
 			continue
 		}
 		if err := envs.Remove(base, e); err != nil {

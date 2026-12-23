@@ -17,6 +17,8 @@ func init() { register(cmdAllow, "allow") }
 const allowUsage = `usage: vmgen allow NAME [PORT...]         let it reach these ports of this computer, as its own localhost:PORT
        vmgen allow NAME --remove PORT...  take them back
        vmgen allow NAME                   list them
+       vmgen allow NAME --site HOST...    a try machine (vmgen try): let it reach this site too
+       vmgen allow NAME --remove-site HOST...
 
   An environment cannot reach servers on this computer's localhost. A project that needs one, such as a
   database that runs here, gets that port only. It applies at once.`
@@ -50,6 +52,9 @@ func cmdAllow(args []string) error {
 	if err != nil {
 		return err
 	}
+	if len(rest) > 0 && (rest[0] == "--site" || rest[0] == "--remove-site") {
+		return allowSites(e, rest[0] == "--remove-site", rest[1:])
+	}
 	add, remove, err := parseAllow(rest)
 	if err != nil {
 		return err
@@ -82,6 +87,31 @@ func cmdAllow(args []string) error {
 			"the machine runs since before this version: vmgen stop %s && vmgen start %s", portText(waiting), e.Name, e.Name)
 	}
 	ui.OK("%s reaches %s here, as localhost:PORT inside", e.Name, list)
+	return nil
+}
+
+func allowSites(e *envs.Env, remove bool, args []string) error {
+	var sites []string
+	for _, a := range args {
+		sites = append(sites, splitList(a)...)
+	}
+	if len(sites) == 0 {
+		return ui.Die("%s", allowUsage)
+	}
+	var add, drop []string
+	if remove {
+		drop = sites
+	} else {
+		add = sites
+	}
+	if err := envs.AllowSites(registry.Base(), e, add, drop, os.Stdout); err != nil {
+		return ui.Die("%v", err)
+	}
+	more := "no other sites"
+	if len(e.Sites) > 0 {
+		more = strings.Join(e.Sites, " ")
+	}
+	ui.OK("%s reaches the usual registries and: %s", e.Name, more)
 	return nil
 }
 

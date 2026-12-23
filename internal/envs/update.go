@@ -88,6 +88,9 @@ func (c Change) apply(e *Env) error {
 	if c.Idle != nil {
 		e.Idle = *c.Idle
 	}
+	if err := e.checkTry(); err != nil {
+		return err
+	}
 	return e.check()
 }
 
@@ -140,6 +143,10 @@ func change(base string, e *Env, out io.Writer, edit func(*Env) error) (restart 
 	}
 	if e.PID(base) != 0 {
 		cmd := "sudo /usr/local/sbin/vmgen-boot"
+		if e.Try {
+			// vmgen-boot also tries to mount the project folder, which a try machine does not have
+			cmd = `{ o=$(` + cmd + ` 2>&1) || { echo "$o"; false; }; }`
+		}
 		if pkgs && len(e.Packages) > 0 {
 			fmt.Fprintf(out, "installing %s\n", strings.Join(e.Packages, " "))
 			cmd += " && sudo /usr/local/sbin/vmgen-packages"

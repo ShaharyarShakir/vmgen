@@ -110,6 +110,9 @@ func (e *Env) writeServices(base string) error {
 
 // Apply makes an existing machine what the project's vmgen.yaml and vmgen.lock say.
 func Apply(base string, e *Env, p *Project, out io.Writer) (restart bool, err error) {
+	if e.Try {
+		return false, fmt.Errorf("%s is a try machine: it has no project on this computer", e.Name)
+	}
 	unlock, err := e.lockEnv(base, out)
 	if err != nil {
 		return false, err
@@ -191,6 +194,9 @@ func dash(s string) string {
 
 // SaveProject writes vmgen.yaml and vmgen.lock from a machine. An existing vmgen.yaml is only replaced with force.
 func SaveProject(base string, e *Env, force bool, out io.Writer) error {
+	if e.Try {
+		return fmt.Errorf("%s is a try machine: it has no project on this computer", e.Name)
+	}
 	unlock, err := e.lockEnv(base, out)
 	if err != nil {
 		return err

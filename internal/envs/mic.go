@@ -20,7 +20,7 @@ const (
 )
 
 // Mic reports whether programs inside can record: the machine has a sound server.
-func (e *Env) Mic() bool { return slices.Contains(e.Packages, "pulseaudio") }
+func (e *Env) Mic() bool { return !e.Try && slices.Contains(e.Packages, "pulseaudio") }
 
 // recordArgs is the capture command's arguments; VMGEN_MIC names another source than the default microphone.
 func recordArgs(source string) []string {

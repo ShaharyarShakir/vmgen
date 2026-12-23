@@ -14,6 +14,7 @@ vmgen shell web                                      # a shell in the project fo
 vmgen save web                                       # write vmgen.yaml + vmgen.lock: others get the same machine
 vmgen apply | vmgen upgrade                          # follow a changed vmgen.yaml | take newer versions
 vmgen allow web 5432                                 # let it reach this computer's localhost:5432
+vmgen try https://github.com/owner/repo              # code you do not trust: a machine that is removed afterwards
 vmgen run web -- pnpm test                           # one command; its exit code comes back
 vmgen ls | stop web | start web | rm web
 vmgen set web --with rust --apt libpq-dev -p 3000,5432   # change it later (tools apply at once)
@@ -44,6 +45,24 @@ that editor). Later it starts the machine and brings it up to date when `vmgen.y
   Dockerfile, mounts, Docker options and `initializeCommand` are not used; `up` lists what it left out.
 - It only reads, and runs nothing on this computer. A folder with more than 6 projects counts as a collection, and only its top
   folder is looked at.
+
+## vmgen try
+
+For code you do not trust. `vmgen try https://github.com/owner/repo` or `vmgen try ./download` makes a machine,
+clones or copies the code into it, and opens a shell. Leaving the shell removes the machine (`--keep` keeps it, and so
+does running it in a script).
+
+- **Nothing shared:** the code is only on the machine's disk. No folder of yours, no cache it can write (the tool
+  store is read-only), no git settings, ssh agent, microphone, GPU, windows or localhost ports. A copied folder
+  leaves out `node_modules`, `target`, `.venv` and `.env` files.
+- **Network:** cut off, except a proxy vmgen runs here for Debian, GitHub, npm, PyPI, crates.io and the Go proxy.
+  `--allow-site HOST`, or `vmgen allow NAME --site HOST` at once. Programs that ignore `http_proxy` reach nothing;
+  there is no DNS and no ssh out. It never connects to private addresses.
+- **Tools:** read from the project's files, but only vmgen's presets and common tools. Its `vmgen.yaml`, services
+  and setup commands are not used; the setup commands are shown for you to run.
+- **Still possible:** an allowed site such as GitHub can be sent data (the machine has nothing of yours). Its
+  servers appear on localhost here. It is a virtual machine, not a promise against a QEMU or kernel flaw. Opening
+  it in VS Code or Zed trusts the machine more than a shell does: do not.
 
 ## The project file
 
@@ -205,6 +224,7 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
 ```
 $VMGEN_HOME (default ~/.vms)
   envs/NAME/          env.json, disk.qcow2, guest/ (settings it reads at boot), console.log, qemu.log
+  envs/NAME/cache/    a try machine's own downloads; refused: the sites it did not get
   envs/.bases/        base disks by key, setup.log of the last build
   envs/.images/       the Debian image     envs/.kernel/   the kernel     envs/.ssh/   vmgen's ssh key
   .tools/             shared mise store (envs/NAME.toml pins each environment's tools)

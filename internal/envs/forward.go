@@ -181,7 +181,7 @@ func (e *Env) PortList(base string) []string {
 }
 
 // GUI reports whether programs inside can open windows: the machine has waypipe.
-func (e *Env) GUI() bool { return slices.Contains(e.Packages, "waypipe") }
+func (e *Env) GUI() bool { return !e.Try && slices.Contains(e.Packages, "waypipe") }
 
 // writeHelper puts the helper's scripts on the share the machine reads.
 func (e *Env) writeHelper(base string) error {
@@ -421,7 +421,7 @@ func (e *Env) helperSession(base string, n int) error {
 		if !strings.HasPrefix(s.Text(), "ports ") {
 			continue
 		}
-		if ip := guestNameServer(string(atStart), hostNameServer()); ip != "" && ip != dns {
+		if ip := guestNameServer(string(atStart), hostNameServer()); !e.Try && ip != "" && ip != dns {
 			x := exec.Command("ssh", "-F", "none", "-o", "ControlPath="+control, "127.0.0.1", "--", setNameServer(ip))
 			if b, err := x.CombinedOutput(); err != nil {
 				fmt.Printf("name server %s: %v: %s\n", ip, err, strings.TrimSpace(string(b)))

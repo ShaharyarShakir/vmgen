@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -123,6 +124,7 @@ func cmdDoctor(args []string) error {
 	check("port forwarded by itself", got == "vmgen-ok", time.Since(took).Round(100*time.Millisecond).String()+" "+
 		strings.Join(e.PortList(base), " "))
 	sealChecks(base, e, in, check)
+	tryChecks(base, check)
 	if pid := e.PID(base); pid != 0 {
 		check("memory here (QEMU RSS)", true, rss(pid))
 	}
@@ -189,6 +191,64 @@ func sealChecks(base string, e *envs.Env, in func(string) (string, error), check
 	check("cargo and pnpm downloads shared", err == nil && strings.Count(out, "/var/cache/vmgen/") == 2, "")
 	mode, why := envs.FileSandbox()
 	check("folder servers in a sandbox", true, strings.TrimSpace(mode+" "+why))
+}
+
+// tryChecks makes a try machine and looks for a way out of it.
+func tryChecks(base string, check func(string, bool, string)) {
+	const name = "vmgen-doctor-try"
+	if old, err := envs.Load(base, name); err == nil {
+		_ = envs.Remove(base, old)
+	}
+	src, err := os.MkdirTemp("", "vmgen-doctor-")
+	if err != nil {
+		check("try machine", false, err.Error())
+		return
+	}
+	defer os.RemoveAll(src)
+	_ = os.WriteFile(filepath.Join(src, "go.mod"), []byte("module x\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(src, ".env"), []byte("SECRET=1\n"), 0o600)
+	t := time.Now()
+	e, err := envs.Create(base, envs.Options{Name: name, Try: true, Memory: 1024, CPUs: 2}, io.Discard)
+	if e != nil {
+		defer envs.Remove(base, e)
+	}
+	check("try machine", err == nil, time.Since(t).Round(10*time.Millisecond).String())
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	in := func(cmd string) (string, error) {
+		c := e.SSH(base, false, "bash -lc "+sh.Quote(cmd))
+		c.Stdin = nil
+		b, err := c.CombinedOutput()
+		return strings.TrimSpace(string(b)), err
+	}
+	_, err = envs.CopyIn(base, e, src, io.Discard)
+	out, lerr := in("cd " + sh.Quote(e.Folder) + " && ls -A")
+	check("try: code copied, not .env", err == nil && lerr == nil && out == "go.mod", strings.ReplaceAll(out, "\n", " "))
+	out, _ = in("curl --noproxy '*' -s -m 5 https://deb.debian.org >/dev/null && echo direct; getent hosts example.com")
+	check("try: no network of its own", out == "", out)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err == nil {
+		defer l.Close()
+		go http.Serve(l, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "vmgen-secret") }))
+		port := l.Addr().(*net.TCPAddr).Port
+		out, _ = in(fmt.Sprintf("for h in 10.0.2.2 127.0.0.1 localhost; do curl --noproxy '*' -s -m 3 http://$h:%d; "+
+			"curl -s -m 3 --noproxy '' -x http://10.0.2.100:3128 http://$h:%d; done", port, port))
+		check("try: localhost here is closed", !strings.Contains(out, "vmgen-secret"), "")
+	}
+	out, err = in("curl -s -m 20 -o /dev/null -w '%{http_code}' https://pypi.org/simple/six/")
+	check("try: a listed site works", err == nil && out == "200", out)
+	out, err = in("sudo apt-get update -q 2>&1 | grep -E '^(E|W):' | head -3; true")
+	check("try: apt works", err == nil && out == "", out)
+	out, _ = in("curl -s -m 10 https://example.com/ >/dev/null && echo reached")
+	refused := e.Refused(base)
+	check("try: another site is refused", out == "" && slices.Contains(refused, "example.com"), strings.Join(refused, " "))
+	err = envs.AllowSites(base, e, []string{"example.com"}, nil, io.Discard)
+	out, _ = in("curl -s -m 20 -o /dev/null -w '%{http_code}' https://example.com/")
+	check("try: allowed at once", err == nil && out == "200", out)
+	out, _ = in("findmnt -t virtiofs -no SOURCE | tr '\\n' ' '")
+	check("try: no folder of yours", !strings.Contains(out, "project"), out)
 }
 
 // startTogether starts one machine from n places at the same moment, as an editor and a shell do.

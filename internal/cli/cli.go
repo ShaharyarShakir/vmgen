@@ -40,6 +40,10 @@ func privateHome(base string) {
 
 // Main runs vmgen and returns the process exit code.
 func Main(args []string) int {
+	// QEMU runs this for a try machine's connections: only the connection may be written to stdout
+	if len(args) == 2 && args[0] == "_web" {
+		return finish(cmdWeb(args[1]))
+	}
 	privateHome(registry.Base())
 	if err := envs.LoadUser(registry.Base()); err != nil {
 		ui.Warn("your presets and services: %v", err)

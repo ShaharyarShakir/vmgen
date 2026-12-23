@@ -147,7 +147,7 @@ func TestAdoptFindsALostMachine(t *testing.T) {
 	base := t.TempDir()
 	e := saved(t, base, &Env{Name: "web"})
 	other := saved(t, base, &Env{Name: "web2"})
-	q := standIn(t, "qemu-system-x86_64", e.qemuArgs(base, "/k", e.runDir(), 40123)...)
+	q := standIn(t, "qemu-system-x86_64", e.qemuArgs(base, "/k", e.runDir(), 40123, "vmgen")...)
 	// the pid file names a process that is gone, as after two starts at once
 	os.WriteFile(filepath.Join(e.dir(base), "pid"), []byte("999999999"), 0o600)
 	other.adopt(base)
