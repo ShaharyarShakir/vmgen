@@ -255,6 +255,9 @@ denied: `sudo usermod -aG kvm $USER`, then log out and in.
 `vmgen doctor` makes a throwaway environment, checks tools, file ownership, the caches, DNS, stop and start,
 prints timings, and removes it.
 
+GitHub Actions (`.github/workflows/ci.yml`) runs vet, gofmt, the tests, a static build, `nix flake check` and
+`nix build .#vmgen` on every pull request and push to main. It runs no VM: `vmgen doctor` stays a host check.
+
 ## Build
 
 `go` comes from the flake: `nix develop --command sh -c 'go vet ./... && go test ./... && make build && make install'`.
