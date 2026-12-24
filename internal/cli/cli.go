@@ -23,10 +23,16 @@ var native = map[string]command{
 	"doctor": cmdDoctor,
 }
 
+// aliases are the other names of a command: "list" is "ls".
+var aliases = map[string]string{}
+
 // register adds ported commands from a module's init(): register(cmdFoo, "foo", "f").
 func register(fn command, names ...string) {
-	for _, n := range names {
+	for i, n := range names {
 		native[n] = fn
+		if i > 0 {
+			aliases[n] = names[0]
+		}
 	}
 }
 
@@ -43,6 +49,10 @@ func Main(args []string) int {
 	// QEMU runs this for a try machine's connections: only the connection may be written to stdout
 	if len(args) == 2 && args[0] == "_web" {
 		return finish(cmdWeb(args[1]))
+	}
+	// shells run these at every start and every press of TAB: nothing may be fetched, changed or complained about
+	if len(args) > 0 && (args[0] == "completion" || args[0] == "_complete") {
+		return finish(native[args[0]](args[1:]))
 	}
 	privateHome(registry.Base())
 	if err := envs.LoadUser(registry.Base()); err != nil {
