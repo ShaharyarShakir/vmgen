@@ -56,6 +56,33 @@ func TestNetRules(t *testing.T) {
 	}
 }
 
+func TestNameServerOnLoopback(t *testing.T) {
+	if addr, pasta, passt := nameServerInside("192.168.1.1"); addr != "192.168.1.1" || pasta != nil || passt != nil {
+		t.Error("a name server elsewhere is asked directly:", addr, pasta, passt)
+	}
+	if addr, pasta, _ := nameServerInside(""); addr != "" || pasta != nil {
+		t.Error("no name server:", addr, pasta)
+	}
+	addr, pasta, passt := nameServerInside("127.0.0.53")
+	if addr != nsNameServer || strings.Join(pasta, " ") != "--dns-forward "+nsNameServer+" --dns-host 127.0.0.53" ||
+		strings.Join(passt, " ") != "--dns-host "+nsNameServer {
+		t.Error(addr, pasta, passt)
+	}
+}
+
+func TestNamespaceHint(t *testing.T) {
+	const said, apparmor = "Failed to sandbox process, exiting", "kernel.apparmor_restrict_unprivileged_userns=1"
+	if h := namespaceHint(said, "") + namespaceHint("Failed to bind UNIX domain socket: Permission denied", apparmor); h != "" {
+		t.Error("another reason:", h)
+	}
+	if h := namespaceHint(said, apparmor); !strings.Contains(h, "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\n") {
+		t.Error(h)
+	}
+	if h := namespaceHint(said, "user.max_user_namespaces=0"); !strings.Contains(h, "user.max_user_namespaces=0") || strings.Contains(h, "sudo") {
+		t.Error(h)
+	}
+}
+
 func TestFileSandbox(t *testing.T) {
 	for _, c := range []struct{ name, value, mode string }{
 		{"", "", "namespace"},

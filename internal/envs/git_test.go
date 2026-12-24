@@ -58,6 +58,32 @@ func TestWriteGitConfig(t *testing.T) {
 	}
 }
 
+// Someone who never set git up still gets a machine with --git; a config with a mistake is said.
+func TestGitConfigMissingOrBroken(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("GIT_CONFIG_GLOBAL", "")
+	os.Unsetenv("GIT_CONFIG_GLOBAL") // empty would mean "no file" to git; t.Setenv puts the old value back
+	base := t.TempDir()
+	e := &Env{Name: "a", Folder: t.TempDir(), Git: true}
+	if err := os.MkdirAll(e.guestDir(base), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.writeGitConfig(base); err != nil {
+		t.Errorf("no global config: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[user\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.writeGitConfig(base); err == nil || !strings.Contains(err.Error(), ".gitconfig") {
+		t.Errorf("a broken config must be named: %v", err)
+	}
+}
+
 // Only your own sessions of a --git machine carry the agent, and so does its editor ssh config.
 func TestAgentOnlyForYourSessions(t *testing.T) {
 	base := t.TempDir()
