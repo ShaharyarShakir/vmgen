@@ -499,7 +499,7 @@ func copyTo(ctx context.Context, run func(string) *exec.Cmd, machine string, src
 	}
 	said = &tail{}
 	c = run("exec tar -x -p --no-same-owner -C " + sh.Quote(dir))
-	c.Stdout, c.Stderr = io.Discard, said
+	c.Stdin, c.Stdout, c.Stderr = nil, io.Discard, said
 	c.WaitDelay = 5 * time.Second
 	in, err := c.StdinPipe()
 	if err != nil {

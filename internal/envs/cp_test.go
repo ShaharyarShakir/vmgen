@@ -234,8 +234,13 @@ func TestLinkInside(t *testing.T) {
 	}
 }
 
-// local runs a script here as ssh would inside: with this computer's sh and tar, no machine.
-func local(script string) *exec.Cmd { return exec.Command("sh", "-c", script) }
+// local runs a script here as ssh would inside: with this computer's sh and tar, no machine. Like Env.SSH it
+// comes with a stdin.
+func local(script string) *exec.Cmd {
+	c := exec.Command("sh", "-c", script)
+	c.Stdin = os.Stdin
+	return c
+}
 
 func TestCopyBothWaysWithRealTar(t *testing.T) {
 	ctx, here, inside, back := context.Background(), t.TempDir(), t.TempDir(), t.TempDir()
