@@ -1,5 +1,6 @@
 name: ci
 
+# Actions are pinned to commits: a tag can be moved to other code. doctor.yml boots real machines.
 on:
   pull_request:
   push:
@@ -15,11 +16,14 @@ concurrency:
 jobs:
   go:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          go-version-file: go.mod
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod # the oldest Go it must build with
           cache: false # dependencies are vendored
       - name: vet
         run: go vet ./...
@@ -27,15 +31,36 @@ jobs:
         run: |
           out=$(gofmt -l cmd internal)
           if [ -n "$out" ]; then echo "not formatted:"; echo "$out"; exit 1; fi
-      - name: test
-        run: go test ./...
+      - name: test (with the race detector)
+        run: go test -race ./...
       - name: build (static)
         run: CGO_ENABLED=0 go build -o bin/vmgen ./cmd/vmgen
 
+  # known vulnerabilities in code vmgen really calls, with the Go a release is built with
+  vulnerabilities:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+          cache: false
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
   nix:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: DeterminateSystems/nix-installer-action@v17
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+        with:
+          source-tag: v3.26.0
+          diagnostic-endpoint: ""
       - run: nix flake check --no-build
       - run: nix build .#vmgen

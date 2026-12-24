@@ -199,7 +199,8 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
   publishes ports unless told `127.0.0.1:5432:5432`, is not reachable through the LAN, Docker or VPN address. Name
   lookups, the internet and other computers on your local network work as before. Addresses that appear after the
   machine started are not in the rule until its next start. Where pasta or nft is missing or the system does not
-  allow user namespaces, passt runs alone and those addresses stay reachable; `vmgen doctor` says which.
+  allow user namespaces, passt runs alone and those addresses stay reachable; `vmgen doctor` says which. (passt needs
+  one for itself: on Ubuntu see below.)
 - **What machines share**: the read-only tool store and the downloads. Programs a project installs (`cargo
   install`, `pnpm add -g`) and cargo's and pnpm's settings stay in its own machine. The shared downloads are read
   by every machine but written by none: a machine sees them with a layer of its own on top (overlayfs, `envs/NAME/
@@ -275,16 +276,29 @@ sudo dnf install qemu-system-x86-core qemu-img virtiofsd passt nftables util-lin
 sudo pacman -S qemu-system-x86 qemu-img virtiofsd passt nftables util-linux openssh                # Arch
 ```
 
-virtiofsd must be 1.11 or later and passt 2024_08_21 or later. Ubuntu 24.04 ships older ones, so use Nix there. If `/dev/kvm` says permission
+virtiofsd must be 1.11 or later and passt 2024_10_30 or later. On Ubuntu use Nix: 24.04
+ships older ones, and on 26.04 the AppArmor profile of its passt refuses vmgen's socket. If `/dev/kvm` says permission
 denied: `sudo usermod -aG kvm $USER`, then log out and in.
+
+**Ubuntu** (24.04 and later) lets a program make user namespaces only when it has an AppArmor profile, and programs from
+Nix have none. passt then stops with `Failed to sandbox process` and no machine starts. Allow them:
+
+```
+echo 'kernel.apparmor_restrict_unprivileged_userns=0' | sudo tee /etc/sysctl.d/60-vmgen.conf && sudo sysctl --system
+```
+
+This lifts the limit for every program, as on Debian, Fedora and Arch, which do not have it. vmgen needs it for its own
+isolation: the firewall in front of this computer's addresses, the folder servers' sandbox and the cache layers.
 
 ## Check it
 
 `vmgen doctor` makes a throwaway environment, checks tools, file ownership, the caches, DNS, stop and start,
 prints timings, and removes it.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs vet, gofmt, the tests, a static build, `nix flake check` and
-`nix build .#vmgen` on every pull request and push to main. It runs no VM: `vmgen doctor` stays a host check.
+GitHub Actions: `ci.yml` runs vet, gofmt, the tests with the race detector, a static build, govulncheck, `nix flake check`
+and `nix build .#vmgen` on every pull request and push to main. `doctor.yml` boots real machines: `vmgen doctor` on an
+Ubuntu runner, for pull requests that touch what makes a machine, every push to main, and by hand
+(`gh workflow run doctor.yml`). When a check fails, doctor keeps the machine's logs in `envs/.doctor-logs/`.
 
 ## Releases
 
