@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"vmgen/internal/sh"
 )
@@ -12,22 +13,27 @@ import (
 // terminals are tried in this order after $TERMINAL. class is the flags that give the window the class (app id)
 // "vmgen", so a compositor rule can float and size it; run is what comes before the command.
 var terminals = []struct {
-	name       string
-	class, run []string
+	name            string
+	class, run, win []string // win: the size of the dashboard window, in characters
 }{
-	{"kitty", []string{"--class", "vmgen"}, nil},
-	{"foot", []string{"--app-id", "vmgen"}, []string{"-e"}},
-	{"alacritty", []string{"--class", "vmgen"}, []string{"-e"}},
-	{"ghostty", []string{"--class=vmgen"}, []string{"-e"}},
-	{"wezterm", []string{"start", "--class", "vmgen"}, []string{"--"}},
-	{"gnome-terminal", nil, []string{"--"}},
-	{"konsole", nil, []string{"-e"}},
-	{"xterm", []string{"-class", "vmgen"}, []string{"-e"}},
+	{"kitty", []string{"--class", "vmgen"}, nil, []string{"-o", "remember_window_size=no", "-o", "initial_window_width=84c", "-o", "initial_window_height=26c"}},
+	{"foot", []string{"--app-id", "vmgen"}, []string{"-e"}, []string{"--window-size-chars=84x26"}},
+	{"alacritty", []string{"--class", "vmgen"}, []string{"-e"}, []string{"-o", "window.dimensions.columns=84", "-o", "window.dimensions.lines=26"}},
+	{"ghostty", []string{"--class=vmgen"}, []string{"-e"}, []string{"--window-width=84", "--window-height=26"}},
+	{"wezterm", []string{"start", "--class", "vmgen"}, []string{"--"}, nil},
+	{"gnome-terminal", nil, []string{"--"}, []string{"--geometry=84x26"}},
+	{"konsole", nil, []string{"-e"}, nil},
+	{"xterm", []string{"-class", "vmgen"}, []string{"-e"}, []string{"-geometry", "84x26"}},
 }
 
 // terminalCommand returns the command that opens a terminal window running script with sh, or nil when this
 // computer has no terminal vmgen knows. look finds a program on PATH.
 func terminalCommand(look func(string) (string, error), env string, script string) *exec.Cmd {
+	return terminalWindow(look, env, script, false)
+}
+
+// terminalWindow is terminalCommand, with the size of the dashboard window when sized.
+func terminalWindow(look func(string) (string, error), env string, script string, sized bool) *exec.Cmd {
 	pick := func(name string) *exec.Cmd {
 		path, err := look(name)
 		if err != nil {
@@ -35,7 +41,11 @@ func terminalCommand(look func(string) (string, error), env string, script strin
 		}
 		for _, t := range terminals {
 			if t.name == filepath.Base(name) {
-				args := append(append(append([]string{}, t.class...), t.run...), "sh", "-c", script)
+				args := append([]string{}, t.class...)
+				if sized {
+					args = append(args, t.win...)
+				}
+				args = append(append(args, t.run...), "sh", "-c", script)
 				return exec.Command(path, args...)
 			}
 		}
@@ -73,7 +83,45 @@ func script(exe, verb, name string) string {
 	return ""
 }
 
+// toggleWindow is a click on the icon: the dashboard in a window of its own, closed by the next click. Like
+// NVIDIA Sync's mini window, but the terminal dashboard: machines, tabs, add, logs.
+func (t *Tray) toggleWindow() {
+	t.mu.Lock()
+	if t.window != nil && t.window.ProcessState == nil {
+		w := t.window
+		t.mu.Unlock()
+		_ = w.Process.Signal(syscall.SIGTERM)
+		return
+	}
+	t.mu.Unlock()
+	cmd := terminalWindow(exec.LookPath, os.Getenv("TERMINAL"), script(t.exe, "dash", ""), true)
+	if cmd == nil {
+		t.notify("vmgen: no terminal found", "Set $TERMINAL to your terminal program (kitty, foot, alacritty, ghostty, wezterm...).")
+		return
+	}
+	cmd.Env = withDisplay(os.Environ(), os.Getenv("XDG_RUNTIME_DIR"))
+	if err := cmd.Start(); err != nil {
+		t.notify("vmgen: could not open a terminal", err.Error())
+		return
+	}
+	t.mu.Lock()
+	t.window = cmd
+	t.mu.Unlock()
+	go func() {
+		_ = cmd.Wait()
+		t.mu.Lock()
+		if t.window == cmd {
+			t.window = nil
+		}
+		t.mu.Unlock()
+	}()
+}
+
 func (t *Tray) inTerminal(verb, name string) {
+	if verb == "dash" {
+		t.toggleWindow()
+		return
+	}
 	s := script(t.exe, verb, name)
 	cmd := terminalCommand(exec.LookPath, os.Getenv("TERMINAL"), s)
 	if cmd == nil {

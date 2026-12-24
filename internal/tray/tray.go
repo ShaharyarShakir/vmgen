@@ -41,6 +41,7 @@ type Tray struct {
 	icon     string // "idle", "running" or "paused"
 	register bool   // the watcher knows us
 	stop     context.CancelFunc
+	window   *exec.Cmd // the dashboard window a click opened, while it is open
 }
 
 // Run shows the tray icon until the session bus closes or the process is told to stop.
@@ -57,6 +58,7 @@ func Run(ctx context.Context, base, exe string) error {
 	if !ok {
 		return fmt.Errorf("the tray is already running")
 	}
+	go floatDashboardWindow()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	t := &Tray{conn: conn, base: base, exe: exe, busy: map[string]string{}, stop: cancel}
@@ -282,7 +284,7 @@ func (t *Tray) itemProps() map[string]dbus.Variant {
 		"OverlayIconName":   s(""),
 		"AttentionIconName": s(""),
 		"ToolTip":           {Sig: "(sa(iiay)ss)", Val: dbus.Struct{"", []any{}, "vmgen", tooltip(ms)}},
-		"ItemIsMenu":        {Sig: "b", Val: true},
+		"ItemIsMenu":        {Sig: "b", Val: false},
 		"Menu":              {Sig: "o", Val: dbus.ObjectPath(menuPath)},
 	}
 }
@@ -329,7 +331,10 @@ func (t *Tray) handleItem(iface, member string, args []any) (string, []any, *dbu
 	case "org.freedesktop.DBus.Introspectable":
 		return "s", []any{introspect}, nil
 	case sniIface:
-		return "", nil, nil // Activate, ContextMenu, SecondaryActivate, Scroll: the bar shows the menu itself
+		if member == "Activate" {
+			go t.toggleWindow() // a click: the dashboard window; the menu is on the other button (ContextMenu)
+		}
+		return "", nil, nil // ContextMenu, SecondaryActivate, Scroll: the bar shows the menu itself
 	}
 	return "", nil, &dbus.Error{Name: "org.freedesktop.DBus.Error.UnknownInterface", Text: iface}
 }

@@ -21,7 +21,7 @@ vmgen set web --with rust --apt libpq-dev -p 3000,5432   # change it later (tool
 vmgen log web                                        # its console, when something does not start
 vmgen snap web before-upgrade | snaps web | restore web before-upgrade   # disk snapshots
 vmgen code web | vmgen zed web                       # the project inside, in VS Code or Zed
-vmgen tray                                           # an icon in the bar's tray: machines, start/stop, open in an editor
+vmgen tray                                           # an icon in the bar's tray: click = the dashboard window, right click = menu
 vmgen code | vmgen code web src/api                  # search for the environment and folder, or name it
 vmgen code .                                         # this folder, in the environment it belongs to
 vmgen ssh-config --install                           # "ssh web.vmgen" for anything else (scp, rsync, other editors)
@@ -109,7 +109,10 @@ At a terminal, what you leave out is searched for: type a few letters, `enter`.
 - A path works where a name does (`vmgen code .`, `vmgen shell .`, `vmgen stop .`; not `rm`): it means the
   environment whose project holds that folder.
 - `vmgen tray` puts one icon in the system tray (StatusNotifierItem and dbusmenu over the session bus, written in
-  `internal/dbus`, no library). Its menu lists the environments (green icon: something runs, orange: one is paused);
+  `internal/dbus`, no library). **A click on the icon opens the dashboard in a small window of its own** (a terminal
+  at 84x26 characters, class `vmgen`; the next click closes it); the right button shows the menu. On Hyprland the tray
+  adds the rule that floats and centres the class `vmgen` (Lua `hyprctl eval` on 0.55, the `windowrule` text of 0.53
+  and of older versions); on another compositor add your own rule for the class `vmgen`. The menu lists the environments (green icon: something runs, orange: one is paused);
   each has Start/Stop/Resume, Open in VS Code or Zed, Shell and Logs (these two open a terminal window: `$TERMINAL`, else kitty, foot, alacritty, ghostty, wezterm, gnome-terminal, konsole or xterm, with the window class `vmgen` so a compositor rule can float it). "Add environment…" runs `vmgen new` (the folder search) and "Open dashboard" the dashboard in such a window. It reads the state files every 2 s and runs `vmgen` for
   actions; failures show as a desktop notification. It registers again when the bar restarts. `vmgen tray --install` makes it a systemd user service that starts at login (`--remove` undoes it); or use your
   compositor's autostart (`exec-once = vmgen tray`). A second copy refuses to start. Notifications: a machine QEMU

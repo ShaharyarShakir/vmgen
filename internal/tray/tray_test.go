@@ -191,3 +191,66 @@ func TestWithDisplay(t *testing.T) {
 		t.Fatal("an environment with a display stays as it is")
 	}
 }
+
+func TestWindowSizeOnlyForTheDashboardWindow(t *testing.T) {
+	have := func(names ...string) func(string) (string, error) {
+		return func(n string) (string, error) {
+			for _, h := range names {
+				if h == n {
+					return "/bin/" + n, nil
+				}
+			}
+			return "", errors.New("no")
+		}
+	}
+	plain := strings.Join(terminalCommand(have("kitty"), "", "x").Args, " ")
+	win := strings.Join(terminalWindow(have("kitty"), "", "x", true).Args, " ")
+	if strings.Contains(plain, "initial_window_width") || !strings.Contains(win, "initial_window_width=84c") ||
+		!strings.Contains(win, "--class vmgen") {
+		t.Errorf("plain %q, window %q", plain, win)
+	}
+	// an unknown $TERMINAL gets no size flag it may not know
+	if got := strings.Join(terminalWindow(have("mine"), "mine", "x", true).Args, " "); got != "/bin/mine -e sh -c x" {
+		t.Errorf("unknown terminal: %q", got)
+	}
+}
+
+func TestHyprRulesTryEachSyntax(t *testing.T) {
+	// a Hyprland that only knows the old text
+	var asked []string
+	oldOnly := func(a ...string) (string, error) {
+		asked = append(asked, strings.Join(a, " | "))
+		if a[0] == "eval" || strings.Contains(a[2], "match:") {
+			return "invalid", nil
+		}
+		return "ok", nil
+	}
+	if !setHyprRules(oldOnly) || len(asked) != 4 || !strings.Contains(asked[2], "float, class:") {
+		t.Errorf("asked %q", asked)
+	}
+	// one that takes Lua: nothing else is tried
+	asked = nil
+	lua := func(a ...string) (string, error) { asked = append(asked, a[0]); return "ok", nil }
+	if !setHyprRules(lua) || len(asked) != 1 || asked[0] != "eval" {
+		t.Errorf("asked %q", asked)
+	}
+	if setHyprRules(func(...string) (string, error) { return "", errors.New("no hyprland") }) {
+		t.Error("no compositor: nothing set")
+	}
+}
+
+func TestHyprEnvFindsTheInstance(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "hypr", "abc_123"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if hyprEnv([]string{}, dir) != nil {
+		t.Error("no socket, no Hyprland")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "hypr", "abc_123", ".socket.sock"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(hyprEnv([]string{"A=1"}, dir), " "); !strings.Contains(got, "HYPRLAND_INSTANCE_SIGNATURE=abc_123") {
+		t.Errorf("%q", got)
+	}
+}
