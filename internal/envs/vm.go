@@ -523,10 +523,10 @@ func start(base string, e *Env, out io.Writer) (err error) {
 		}
 	}
 	if e.Try {
-		c := e.SSH(base, false, aptProxy)
+		c := e.SSH(base, false, aptProxy+" && "+noLookups)
 		c.Stdin = nil
 		if b, err := c.CombinedOutput(); err != nil {
-			return fmt.Errorf("setting apt's proxy inside: %v: %s", err, b)
+			return fmt.Errorf("setting up the network inside: %v: %s", err, b)
 		}
 	}
 	e.ensureHelper(base, out)

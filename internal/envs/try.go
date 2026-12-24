@@ -70,6 +70,10 @@ func tryVars(vars map[string]string) map[string]string {
 var aptProxy = "echo " + sh.Quote(`Acquire::http::Proxy "http://`+webGuest+`"; Acquire::https::Proxy "http://`+webGuest+`";`) +
 	" | sudo tee /etc/apt/apt.conf.d/91vmgen-try >/dev/null"
 
+// noLookups runs inside at every start. Only the proxy looks names up; QEMU drops what the machine sends elsewhere, so
+// a program that looks one up itself would wait more than half a minute. Nothing listens on this address: it is told no.
+var noLookups = "sudo systemctl mask --runtime --now --quiet systemd-resolved && " + setNameServer("127.0.0.1")
+
 // leftOut is not copied into a try machine: what this computer built, and files that usually hold secrets.
 func leftOut(name string, dir bool) bool {
 	if dir {
