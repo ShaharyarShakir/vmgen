@@ -117,6 +117,13 @@ func TestGuestFilesPutCachesLast(t *testing.T) {
 	if !strings.Contains(env, `DENO_INSTALL_ROOT="/home/me/.local"`) {
 		t.Fatalf("deno install -g needs a writable folder:\n%s", env)
 	}
+	if strings.Contains(env, "GEM_HOME") {
+		t.Fatalf("GEM_HOME is only for a Ruby from the store:\n%s", env)
+	}
+	env, _, _ = guestFiles(map[string]string{"PATH": ToolsMount + "/installs/ruby/3.4.1/bin"}, "/home/me")
+	if !strings.Contains(env, `GEM_HOME="/home/me/.gem"`) || !strings.Contains(env, ":/home/me/.gem/bin:"+ToolsMount+"/installs/ruby/3.4.1/bin:") {
+		t.Fatalf("gems need a writable folder, with its programs on PATH:\n%s", env)
+	}
 	if _, _, err := guestFiles(map[string]string{"X": "a$(b)"}, "/home/me"); err == nil {
 		t.Fatal("accepted a value with $")
 	}

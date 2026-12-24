@@ -174,6 +174,11 @@ func guestFiles(tools map[string]string, home string) (environment, profile stri
 		path = p + ":" + path
 	}
 	// ~/.local/bin last: `pip install --user` (pipenv, poetry, ...) puts its programs there
+	if strings.Contains(path, ToolsMount+"/installs/ruby/") {
+		// gem and bundle would install into the read-only store; Ruby still finds its own gems there
+		vars["GEM_HOME"] = home + "/.gem"
+		path = vars["GEM_HOME"] + "/bin:" + path
+	}
 	vars["PATH"] = vars["CARGO_HOME"] + "/bin:" + vars["PNPM_HOME"] + ":" + path + ":" + home + "/.local/bin"
 	keys := make([]string, 0, len(vars))
 	for k := range vars {

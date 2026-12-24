@@ -1,4 +1,4 @@
-about: building Linux kernels and booting them in QEMU inside (emulated, so slow; give it -m 4096 -c 4)
+about: building Linux kernels and booting them in QEMU inside (give it -m 4096 -c 4)
 # ipxe-qemu: without it QEMU's usual x86 machine does not start (its network card wants a boot file)
 apt: flex bison bc libssl-dev openssl libelf-dev libdw-dev libncurses-dev dwarves cpio kmod rsync gawk python3 zstd lz4
 apt: qemu-system-x86 qemu-utils ipxe-qemu busybox-static gdb

@@ -238,7 +238,8 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
   is a small file; put your own in `~/.vms/presets/NAME.preset`, with `key: value` lines: `about`, `tools`,
   `apt`, `services`, `include` (other presets), `check`. `vmgen doctor --presets NAME...` tries them.
 - **Kernel and embedded work**: `--with kernel` has what building Linux needs, and QEMU to boot the result inside.
-  There is no KVM inside, so QEMU emulates and is slow; give it `-m 4096 -c 4`. `--with embedded` has the bare-metal
+  Give it `-m 4096 -c 4`. QEMU inside emulates; for KVM (when this computer allows nested virtualization) run
+  `sudo usermod -aG kvm $USER` once inside, log in again and add `-accel kvm -cpu host`. `--with embedded` has the bare-metal
   ARM compiler, `gdb-multiarch`, OpenOCD and QEMU for ARM (about 1 GB). USB devices are not passed into a machine, so
   flashing or debugging a board from inside is not possible: do that from this computer, with the file from the
   project folder.
