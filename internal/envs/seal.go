@@ -94,6 +94,20 @@ func pastaArgs(sshPort int, ports []int) []string {
 	return args
 }
 
+// nsNameServer is where passt inside the namespace asks when this computer's name server is on its own loopback, as
+// with systemd-resolved (127.0.0.53, the default on Ubuntu and Fedora): the namespace has a loopback of its own with
+// nothing on it. pasta takes lookups to this address, port 53 only, to the real one.
+const nsNameServer = "169.254.1.1"
+
+// nameServerInside is the address passt inside the namespace asks instead of dns, and what pasta and passt must be
+// told for it: nothing when dns is not on the loopback.
+func nameServerInside(dns string) (addr string, pasta, passt []string) {
+	if ip := net.ParseIP(dns); ip == nil || !ip.IsLoopback() {
+		return dns, nil, nil
+	}
+	return nsNameServer, []string{"--dns-forward", nsNameServer, "--dns-host", dns}, []string{"--dns-host", nsNameServer}
+}
+
 // canIsolate says whether the network can run in a namespace: pasta and nft are there and the system lets
 // programs make user namespaces. Otherwise passt runs on its own and a server here that listens on all
 // addresses stays reachable from inside.
@@ -118,11 +132,14 @@ func (e *Env) startNetwork(run string, sshPort int, logf *os.File) error {
 	_ = os.WriteFile(e.dnsFile(), []byte(ns), 0o600)
 	var c *exec.Cmd
 	if ok, why := canIsolate(); ok {
-		if err := os.WriteFile(e.rulesFile(), []byte(netRules(HostAddrs(), ns, append([]int{sshPort}, e.Ports...))), 0o600); err != nil {
+		dns, pastaDNS, passtDNS := nameServerInside(ns)
+		if err := os.WriteFile(e.rulesFile(), []byte(netRules(HostAddrs(), dns, append([]int{sshPort}, e.Ports...))), 0o600); err != nil {
 			return err
 		}
-		args := append(pastaArgs(sshPort, e.Ports), "--", "sh", "-c", `nft -f "$1" && shift && exec passt "$@"`, "sh", e.rulesFile())
-		c = exec.Command("pasta", append(args, passtArgs(passtSock(run), sshPort, e.Ports, true)...)...)
+		args := append(pastaArgs(sshPort, e.Ports), pastaDNS...)
+		args = append(args, "--", "sh", "-c", `nft -f "$1" && shift && exec passt "$@"`, "sh", e.rulesFile())
+		args = append(args, passtArgs(passtSock(run), sshPort, e.Ports, true)...)
+		c = exec.Command("pasta", append(args, passtDNS...)...)
 	} else {
 		fmt.Fprintf(logf, "vmgen: the network is not isolated from this computer's addresses (%s)\n", why)
 		c = exec.Command("passt", passtArgs(passtSock(run), sshPort, e.Ports, false)...)
@@ -139,7 +156,9 @@ func (e *Env) startNetwork(run string, sshPort int, logf *os.File) error {
 		case err := <-died:
 			b, _ := os.ReadFile(logf.Name())
 			lines := strings.Split(strings.TrimSpace(string(b)), "\n")
-			return fmt.Errorf("the machine's network (passt) did not start: %v: %s", err, lines[len(lines)-1])
+			last := lines[len(lines)-1]
+			_, why := FileSandbox()
+			return fmt.Errorf("the machine's network (passt) did not start: %v: %s%s", err, last, namespaceHint(last, why))
 		case <-time.After(20 * time.Millisecond):
 		}
 		if _, err := os.Stat(passtSock(run)); err == nil {
@@ -210,6 +229,21 @@ func FileSandbox() (mode, why string) {
 		b, _ := os.ReadFile("/proc/sys/" + p)
 		return strings.TrimSpace(string(b))
 	})
+}
+
+// namespaceHint is what to do when passt could not sandbox itself (said is its last line) because the system refuses
+// user namespaces (why, from FileSandbox). Ubuntu lets only programs it has an AppArmor profile for make them, and
+// passt from Nix has none.
+func namespaceHint(said, why string) string {
+	if why == "" || !strings.Contains(said, "Failed to sandbox") {
+		return ""
+	}
+	name, value, _ := strings.Cut(why, "=")
+	hint := "\nthis system does not let programs make user namespaces (" + why + "), which passt and vmgen's isolation need"
+	if value == "1" {
+		hint += "; to allow them until the next boot: sudo sysctl -w " + name + "=0\nREADME.md, \"Other Linux distributions\", says what that means"
+	}
+	return hint
 }
 
 func fileSandboxFrom(sysctl func(string) string) (mode, why string) {

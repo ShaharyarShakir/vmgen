@@ -19,13 +19,17 @@
           src = pkgs.lib.cleanSource ./.;
           vendorHash = null; # dependencies are vendored in ./vendor
           subPackages = [ "cmd/vmgen" ];
-          nativeBuildInputs = [ pkgs.makeWrapper ];
+          nativeBuildInputs = [ pkgs.makeWrapper pkgs.installShellFiles ];
           doCheck = false; # the tests run in checks.tests
           postInstall = ''
             mkdir -p $out/share/vmgen
             mv $out/bin/vmgen $out/share/vmgen/vmgen
             makeWrapper $out/share/vmgen/vmgen $out/bin/vmgen \
               --prefix PATH : ${pkgs.lib.makeBinPath (runtimeDeps pkgs)}
+            installShellCompletion --cmd vmgen \
+              --bash internal/cli/completion/vmgen.bash \
+              --zsh internal/cli/completion/vmgen.zsh \
+              --fish internal/cli/completion/vmgen.fish
           '';
           meta = {
             description = "Development environments in small Debian VMs";
