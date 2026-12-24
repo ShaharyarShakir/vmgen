@@ -216,7 +216,8 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
   event. The helper (below) watches the project folder here and has the machine write zero bytes to the changed
   file, which its watchers do notice; content and modification time stay. Not watched: `.git`, `node_modules`, `target`, virtual
   environments and framework caches, and more than 8192 folders (`vmgen start` says when a limit is reached). Not for
-  try machines.
+  try machines. A folder made here while a watcher runs: vite, nodemon and others built on chokidar look into it;
+  cargo watch, bacon and TypeScript 7's `tsc -w` do so after a restart. `tsc -w` 7 does not hear of a file deleted here.
 - **Git and GitHub** (`--git` on `new`, or `vmgen set NAME --git`; `--without git` turns it off): your global
   Git name, email and defaults are inside (copied again at each start; `git config --global` inside wins), and
   `vmgen shell`, `run`, VS Code and Zed carry your ssh agent, so push and pull work over ssh. Your private key
