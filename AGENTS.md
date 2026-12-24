@@ -195,6 +195,19 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - Found: `vmgen new rp . --with rust` in a folder whose vmgen.yaml also says rust lists it twice (`rust,rust`) in `vmgen ls`.
 - Not tried: a real VS Code or Zed window from `up`, the dashboard's `u` key, a compose file with a build step or other images.
 
+## Verified 2026-12-24 (what takes space; `vmgen tools prune`, `vmgen cache`)
+- Measured on a fresh home: no tools, one base = 2.1 GB (base disk 1.7 GB, Debian image 0.4 GB). Tools only arrive with `--with`.
+  In the base: C toolchain (gcc, g++, binutils, make) about 217 MB, libssl-dev 16 MB; unused leftovers of the cloud image about
+  170 MB (kernel 109 MB, grub 17+19 MB, vim 45 MB). **Not changed, on purpose:** the base is the backing file of every machine, so
+  it is stored once, while packages added per machine are stored per machine: moving the compiler out of the base would cost more
+  with two or more machines. The Debian kernel in /boot is what `--with gpu` boots (gpu.go copies it), so it must stay.
+- `vmgen tools prune` (versions no machine pins; a machine without pins keeps every version of its tools) and `vmgen cache`
+  / `cache prune` (the shared cache and each machine's layer; refused while a machine runs). By hand on a real machine: node@22
+  kept, an extra node@20 (152.7 MB) listed and deleted, the question defaults to no, `cache prune` refused with a machine
+  running, deleted when stopped, the machine started and ran node afterwards.
+- Not tried: prune with big caches (the ones I ran were nearly empty), prune of many layers, a machine that needs a deleted tool
+  at its next start (tests of the store coming back exist from before), a running machine while `tools prune` runs.
+
 ## Verified 2026-12-22 (vmgen.yaml and vmgen.lock, on throwaway machines)
 - Made from a file: node, jq, redis, env, setup once, a dev server at every start, both pinned in the lock. A second
   machine from an older lock got node 22.23.5 and pnpm 12.29.0 while the store had newer ones.
