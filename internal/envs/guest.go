@@ -38,6 +38,8 @@ FSTAB
 printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\nPrintMotd no\nPrintLastLog no\nHostKey /etc/ssh/ssh_host_ed25519_key\n' > /etc/ssh/sshd_config.d/vmgen.conf
 : > /etc/motd; rm -f /etc/update-motd.d/*
 rm -f /etc/ssh/ssh_host_*
+# QEMU inside may use KVM (where this computer allows it) without joining a group: the machine has one user
+echo 'KERNEL=="kvm", MODE="0666"' > /etc/udev/rules.d/99-vmgen-kvm.rules
 systemctl enable vmgen-boot.service vmgen-idle.service ssh.service
 systemctl mask systemd-firstboot.service apt-daily.timer apt-daily-upgrade.timer man-db.timer e2scrub_all.timer getty@tty1.service
 # not needed in a development machine, and on the way to ssh at boot (systemd-binfmt alone took 1 s)
