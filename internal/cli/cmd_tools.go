@@ -30,6 +30,8 @@ func cmdTools(args []string) error {
 		return cmdToolsRm(base, args)
 	case "update", "upgrade":
 		return cmdToolsUpdate(base, args)
+	case "prune":
+		return cmdToolsPrune(base, args)
 	case "caches", "cache":
 		return cmdToolsCaches(base, args)
 	case "-h", "--help", "help":
@@ -37,6 +39,7 @@ func cmdTools(args []string) error {
 		fmt.Println("       vmgen tools add TOOL[@VER]...  (e.g. node, go, rust, zig, c, python, java)")
 		fmt.Println("       vmgen tools rm TOOL...")
 		fmt.Println("       vmgen tools update")
+		fmt.Println("       vmgen tools prune [-y]   delete versions no machine uses")
 		fmt.Println("       vmgen tools caches")
 		return nil
 	default:
