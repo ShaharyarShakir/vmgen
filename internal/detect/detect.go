@@ -55,6 +55,7 @@ func Folder(dir string) (*Found, error) {
 		f.python(d)
 		f.rust(d)
 		f.others(d)
+		f.languages(d)
 	}
 	f.versionFiles()
 	for _, n := range []string{"compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"} {
@@ -76,12 +77,10 @@ func Folder(dir string) (*Found, error) {
 	})
 	why := [][2]string{}
 	for _, t := range f.tools {
-		s := t.name
-		if t.version != "" {
-			s += "@" + t.version
+		for _, s := range f.with(t) {
+			f.Project.With = append(f.Project.With, s)
+			why = append(why, [2]string{s, t.why})
 		}
-		f.Project.With = append(f.Project.With, s)
-		why = append(why, [2]string{s, t.why})
 	}
 	f.Why = append(why, f.Why...)
 	return f.Found, nil
@@ -107,7 +106,8 @@ func (f *finder) has(name string) bool {
 }
 
 var markers = []string{"package.json", "go.mod", "Cargo.toml", "pyproject.toml", "requirements.txt", "build.zig",
-	"CMakeLists.txt", "meson.build", "pom.xml", "build.gradle", "build.gradle.kts", "foundry.toml", "Anchor.toml"}
+	"CMakeLists.txt", "meson.build", "pom.xml", "build.gradle", "build.gradle.kts", "foundry.toml", "Anchor.toml",
+	"Gemfile", "composer.json", "mix.exs", "deno.json", "deno.jsonc", "global.json"}
 
 var skipDirs = []string{"node_modules", "target", "vendor", "dist", "build", "venv", "third_party", "testdata",
 	"examples", "example", "docs", "test", "tests", "fixtures"}
@@ -134,7 +134,8 @@ func (f *finder) findDirs() {
 				continue
 			}
 			p := path.Join(d, n)
-			if slices.ContainsFunc(markers, func(m string) bool { return f.has(path.Join(p, m)) }) {
+			if slices.ContainsFunc(markers, func(m string) bool { return f.has(path.Join(p, m)) }) ||
+				f.dotnetProject(p) != "" {
 				below = append(below, p)
 			}
 			if depth < 2 {
@@ -343,11 +344,6 @@ func (f *finder) others(d string) {
 	}
 	if (f.has(at("build.gradle")) || f.has(at("build.gradle.kts"))) && !f.has(at("gradlew")) {
 		f.tool("gradle", "", at("build.gradle"), false)
-	}
-	for _, x := range [][2]string{{"Gemfile", "Ruby"}, {"composer.json", "PHP"}} {
-		if f.has(at(x[0])) {
-			f.note("%s: vmgen has no preset for %s; add what it needs under apt", at(x[0]), x[1])
-		}
 	}
 }
 

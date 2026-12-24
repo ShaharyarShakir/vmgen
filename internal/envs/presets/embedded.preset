@@ -1,0 +1,5 @@
+about: ARM Cortex-M and other bare metal: gcc, newlib, gdb-multiarch, openocd, QEMU (no USB inside: flash from this computer)
+apt: gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib gdb-multiarch openocd qemu-system-arm
+apt: cmake ninja-build
+# a Cortex-M3 program that prints through its debugger's console, run in QEMU
+check: cd $(mktemp -d) && printf '#include <stdio.h>\nvoid _start(void);\n__attribute__((section(".vectors"),used)) void *v[]={(void*)0x20010000,_start};\nint main(void){printf("vmgen %%d\\n",6*7);return 0;}\n' > a.c && arm-none-eabi-gcc -mcpu=cortex-m3 -mthumb --specs=rdimon.specs -Wl,--section-start=.vectors=0,-Tdata=0x20000000 a.c -o a.elf && timeout 60 qemu-system-arm -M lm3s6965evb -nographic -monitor none -serial none -semihosting-config enable=on,target=native -kernel a.elf 2>&1 | grep 'vmgen 42' && gdb-multiarch -batch -ex 'info symbol main' a.elf | grep main && openocd --version

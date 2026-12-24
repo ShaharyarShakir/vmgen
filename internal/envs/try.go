@@ -158,15 +158,20 @@ func CloneIn(base string, e *Env, url string, out io.Writer) error {
 	return nil
 }
 
-// projectFiles are the files internal/detect reads, to fetch out of a try machine.
+// projectFiles are the files internal/detect reads (names or patterns), to fetch out of a try machine.
 var projectFiles = []string{"package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb",
 	"go.mod", "Cargo.toml", "rust-toolchain", "rust-toolchain.toml", "pyproject.toml", "requirements.txt", "uv.lock",
 	".python-version", "build.zig", "build.zig.zon", "CMakeLists.txt", "meson.build", "pom.xml", "mvnw", "gradlew",
 	"build.gradle", "build.gradle.kts", "foundry.toml", "Anchor.toml", "tauri.conf.json", "Gemfile", "composer.json",
+	".ruby-version", "mix.exs", "deno.json", "deno.jsonc", "global.json", "*.csproj", "*.fsproj", "*.vbproj", "*.sln", "*.slnx",
 	".node-version", ".nvmrc", ".tool-versions", ".mise.toml", "mise.toml", "compose.yaml", "compose.yml",
 	"docker-compose.yaml", "docker-compose.yml", "devcontainer.json", ".devcontainer.json", "Dockerfile"}
 
 const maxProjectFiles, maxProjectFile = 200, 1 << 20
+
+func isProjectFile(name string) bool {
+	return slices.ContainsFunc(projectFiles, func(p string) bool { ok, _ := path.Match(p, name); return ok })
+}
 
 // untar puts plain files into dir. What it reads comes from a machine that is not trusted: names that lead out,
 // links and everything else that is not a plain file are dropped, and so is what is too much.
@@ -187,7 +192,7 @@ func untar(r io.Reader, dir string) error {
 		}
 		name := path.Clean(h.Name)
 		if h.Typeflag != tar.TypeReg || h.Size > maxProjectFile || !filepath.IsLocal(name) ||
-			!slices.Contains(projectFiles, path.Base(name)) {
+			!isProjectFile(path.Base(name)) {
 			continue
 		}
 		if err := root.MkdirAll(path.Dir(name), 0o700); err != nil {

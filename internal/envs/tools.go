@@ -160,6 +160,9 @@ func guestFiles(tools map[string]string, home string) (environment, profile stri
 	}
 	// programs a project installs stay in its machine; homeLinks shares cargo's and pnpm's downloads
 	vars["CARGO_HOME"], vars["PNPM_HOME"] = home+"/.cargo", home+"/.local/share/pnpm"
+	if vars["DENO_INSTALL_ROOT"] != "" { // for "deno install -g"; mise's is in the read-only store
+		vars["DENO_INSTALL_ROOT"] = home + "/.local"
+	}
 	// the other downloads go to the shared cache
 	for _, c := range toolchain.CacheEnv {
 		vars[c.Key] = c.Path
@@ -171,6 +174,11 @@ func guestFiles(tools map[string]string, home string) (environment, profile stri
 		path = p + ":" + path
 	}
 	// ~/.local/bin last: `pip install --user` (pipenv, poetry, ...) puts its programs there
+	if strings.Contains(path, ToolsMount+"/installs/ruby/") {
+		// gem and bundle would install into the read-only store; Ruby still finds its own gems there
+		vars["GEM_HOME"] = home + "/.gem"
+		path = vars["GEM_HOME"] + "/bin:" + path
+	}
 	vars["PATH"] = vars["CARGO_HOME"] + "/bin:" + vars["PNPM_HOME"] + ":" + path + ":" + home + "/.local/bin"
 	keys := make([]string, 0, len(vars))
 	for k := range vars {
@@ -190,9 +198,24 @@ func guestFiles(tools map[string]string, home string) (environment, profile stri
 	if rustup {
 		prof.WriteString(rustupLinks)
 	}
+	if vars["GEM_HOME"] != "" {
+		prof.WriteString(rubyFixes)
+	}
 	prof.WriteString(homeLinks)
 	return env.String(), prof.String(), nil
 }
+
+// rubyFixes: mise's Ruby runs "mise reshim" after every gem it installs and fails when there is no mise. This does
+// nothing instead. It is last in PATH, and a real mise installed by the user replaces it.
+// The .gemrc: programs of gems otherwise look for ruby in their own folder, which is right only in the store.
+const rubyFixes = `[ -e ~/.gemrc ] || echo 'gem: --env-shebang' > ~/.gemrc
+if ! command -v mise >/dev/null; then
+  mkdir -p ~/.local/bin
+  printf '%s\n' '#!/bin/sh' '[ "$1" = reshim ] && exit 0' \
+    'echo "no mise in here: add tools with vmgen set NAME --with TOOL on your computer" >&2; exit 1' > ~/.local/bin/mise
+  chmod +x ~/.local/bin/mise
+fi
+`
 
 // rustupLinks gives rustup a writable home whose toolchains are links into the read-only store, so tools that
 // add a toolchain of their own (Solana's cargo build-sbf, `rustup toolchain link`) can, and the store stays shared.

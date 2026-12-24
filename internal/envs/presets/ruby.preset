@@ -1,0 +1,5 @@
+about: Ruby 3.4 with Bundler, and what gems with C code build against
+tools: ruby@3.4
+apt: libyaml-dev libffi-dev zlib1g-dev
+# bigdecimal is a gem with C code
+check: cd $(mktemp -d) && printf 'source "https://rubygems.org"\ngem "bigdecimal"\n' > Gemfile && bundle install && bundle exec ruby -ropenssl -ryaml -rbigdecimal -e 'puts BigDecimal("0.1") + 1'

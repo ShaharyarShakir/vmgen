@@ -1,0 +1,4 @@
+about: .NET 10 SDK
+tools: dotnet@10
+apt: libicu76
+check: cd $(mktemp -d) && dotnet new console -o app && dotnet run --project app

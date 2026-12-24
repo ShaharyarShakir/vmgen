@@ -1,0 +1,4 @@
+about: Elixir 1.18 and Erlang 27 (Debian's) with mix
+# from Debian: mise would compile Erlang on this computer
+apt: elixir erlang-dev erlang-dialyzer erlang-eunit erlang-os-mon erlang-runtime-tools erlang-ssl erlang-xmerl inotify-tools
+check: cd $(mktemp -d) && mix local.hex --force && mix new app && cd app && mix test

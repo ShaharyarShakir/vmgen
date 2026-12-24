@@ -136,7 +136,10 @@ func trySource(s string) (clone, folder, host string, err error) {
 // tryAllowed are the presets and tools a stranger's project may ask for. A tool of any other name could be one
 // whose install runs the publisher's scripts on this computer.
 var tryAllowed = []string{"node", "python", "go", "rust", "bun", "deno", "zig", "java", "c", "ethereum", "solana",
-	"pnpm", "yarn", "uv", "maven", "gradle"}
+	"pnpm", "yarn", "uv", "maven", "gradle", "ruby", "dotnet"}
+
+// tryDebian are presets of Debian packages only. With a version, mise would install the tool with a plugin's scripts.
+var tryDebian = []string{"php", "elixir"}
 
 var tryVersion = regexp.MustCompile(`^([0-9]+(\.[0-9]+){0,2}|stable|beta|nightly(-[0-9]{4}-[0-9]{2}-[0-9]{2})?)$`)
 
@@ -144,7 +147,7 @@ var tryVersion = regexp.MustCompile(`^([0-9]+(\.[0-9]+){0,2}|stable|beta|nightly
 func tryWith(found []string) (with, not []string) {
 	for _, w := range found {
 		name, v, has := strings.Cut(w, "@")
-		if slices.Contains(tryAllowed, name) && (!has || tryVersion.MatchString(v)) {
+		if slices.Contains(tryAllowed, name) && (!has || tryVersion.MatchString(v)) || slices.Contains(tryDebian, w) {
 			with = append(with, w)
 		} else {
 			not = append(not, w)
