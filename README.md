@@ -192,6 +192,12 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
 - **Ports forward themselves**: start a server inside and `http://localhost:PORT` works here, also when it
   listens only on the machine's localhost. A port taken here gets the next free one; `vmgen ls` shows it as
   `3000>3001`. Ports under 1024 and from 32768 up (editor and language servers) are left alone.
+- **Edits made here reach file watchers inside** (vite, tsc -w, nodemon, cargo watch), so hot reload works from an
+  editor on this computer. The shared folder alone does not do that: the machine sees the new file but gets no
+  event. The helper (below) watches the project folder here and has the machine write zero bytes to the changed
+  file, which its watchers do notice; content and modification time stay. Not watched: `.git`, `node_modules`, `target`, virtual
+  environments and framework caches, and more than 8192 folders (`vmgen start` says when a limit is reached). Not for
+  try machines.
 - **Git and GitHub** (`--git` on `new`, or `vmgen set NAME --git`; `--without git` turns it off): your global
   Git name, email and defaults are inside (copied again at each start; `git config --global` inside wins), and
   `vmgen shell`, `run`, VS Code and Zed carry your ssh agent, so push and pull work over ssh. Your private key
@@ -225,7 +231,7 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
 - **Building GUI apps** needs their headers too, which `gui` does not add. A GPUI 0.2 app built with
   `--with gui,rust --apt libxkbcommon-dev,libxkbcommon-x11-dev,libwayland-dev,libvulkan-dev,libfontconfig-dev,libfreetype-dev,libx11-xcb-dev,libxcb1-dev,libzstd-dev,libasound2-dev,cmake,clang`
   (give it `-m 4096 -c 4`).
-- **The helper** behind both is one `vmgen _watch NAME` process per running machine, holding an ssh connection
+- **The helper** behind these is one `vmgen _watch NAME` process per running machine, holding an ssh connection
   into it; its log is `envs/NAME/helper.log`. It does not keep an idle machine on; an open window or a
   connected port does.
 
@@ -262,7 +268,7 @@ denied: `sudo usermod -aG kvm $USER`, then log out and in.
 
 ## Check it
 
-`vmgen doctor` makes a throwaway environment, checks tools, file ownership, the caches, DNS, stop and start,
+`vmgen doctor` makes a throwaway environment, checks tools, file ownership, watchers, the caches, DNS, stop and start,
 prints timings, and removes it.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs vet, gofmt, the tests, a static build, `nix flake check` and
