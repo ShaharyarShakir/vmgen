@@ -198,3 +198,23 @@ func TestNameServers(t *testing.T) {
 		}
 	}
 }
+
+func TestLayeredServerKeepsSharedCacheReadOnly(t *testing.T) {
+	base := t.TempDir()
+	e := &Env{Name: "x"}
+	c, err := e.layeredServer(base, []string{"--socket-path=/r/cache.sock", "--shared-dir=" + filepath.Join(base, ".cache"), "--sandbox", "namespace"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := strings.Join(c.Args, " ")
+	upper, _, merged := e.cacheLayer(base)
+	for _, w := range []string{"--user", "--map-root-user", "--mount", "lowerdir=$1,upperdir=$2,workdir=$3",
+		filepath.Join(base, ".cache") + " " + upper, "--shared-dir=" + merged, "--sandbox namespace"} {
+		if !strings.Contains(a, w) {
+			t.Errorf("missing %q in %s", w, a)
+		}
+	}
+	if strings.Contains(a, "--shared-dir="+filepath.Join(base, ".cache")) {
+		t.Errorf("the server must serve the layered folder, not the shared one: %s", a)
+	}
+}
