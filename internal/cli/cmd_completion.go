@@ -103,6 +103,7 @@ const (
 	aService        // services, a comma list
 	aPart           // what the environment has and --without takes out, a comma list
 	aToolsVerb      // the subcommands of tools
+	aCacheVerb      // the subcommand of cache
 	aPreset         // presets, one per word
 )
 
@@ -145,6 +146,7 @@ var specs = map[string]spec{
 	"ssh-config": {flags: []string{"--install", "--remove", "--print"}},
 	"tray":       {flags: []string{"--install", "--remove"}},
 	"tools":      {args: []kind{aToolsVerb}},
+	"cache":      {args: []kind{aCacheVerb}, flags: []string{"-y"}},
 	"base":       {flags: []string{"--refresh"}},
 	"doctor":     {flags: []string{"--keep", "--presets"}},
 	"reset":      {flags: []string{"-y", "--keep-downloads"}},
@@ -290,7 +292,9 @@ func (p place) values(k kind) ([]candidate, string) {
 	case aShell:
 		return fit(plain("bash", "zsh", "fish"), p.cur), ""
 	case aToolsVerb:
-		return fit(plain("ls", "add", "rm", "update", "caches"), p.cur), ""
+		return fit(plain("ls", "add", "rm", "update", "prune", "caches"), p.cur), ""
+	case aCacheVerb:
+		return fit(plain("prune"), p.cur), ""
 	case aPreset:
 		return fit(presets(), p.cur), ""
 	case aSet:
