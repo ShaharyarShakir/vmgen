@@ -21,6 +21,17 @@ func TestSites(t *testing.T) {
 			t.Error("accepted", bad)
 		}
 	}
+	for _, s := range TrySites {
+		if err := CheckSite(s); err != nil {
+			t.Error(err)
+		}
+	}
+	// one of each language's registry; that they are the right ones was seen on real machines only
+	for _, s := range []string{"registry.npmjs.org", "rubygems.org", "repo.packagist.org", "repo.hex.pm", "api.nuget.org"} {
+		if !siteAllowed(s, TrySites) {
+			t.Error("not reachable:", s)
+		}
+	}
 	list := []string{"github.com", "*.githubusercontent.com"}
 	for host, want := range map[string]bool{
 		"github.com": true, "raw.githubusercontent.com": true, "githubusercontent.com": false,

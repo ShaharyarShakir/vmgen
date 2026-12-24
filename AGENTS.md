@@ -232,6 +232,12 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - `info`, `stats` (#42) agreed with ps and du, and did not hold up the idle stop. Not on try, GPU or microphone machines.
 - Several agents on this laptop: `vmgen doctor` has fixed machine names, so one at a time; other machines may run beside it.
 
+## Verified 2026-12-24 (try machines reach RubyGems, Packagist, Hex and NuGet)
+- In real try machines: `bundle install` and `gem install`, `mix local.hex`, `local.rebar` and `deps.get`, `dotnet add package`
+  and run, `composer require`. Refused and not needed: .NET's telemetry and certificate checks, packagist.org.
+- Composer's archives come from api.github.com, which is not on the list: it says 403 and clones from github.com instead.
+- Not tried: Rails, Phoenix, Laravel, ASP.NET, private registries.
+
 ## Verified 2026-12-22 (vmgen.yaml and vmgen.lock, on throwaway machines)
 - Made from a file: node, jq, redis, env, setup once, a dev server at every start, both pinned in the lock. A second
   machine from an older lock got node 22.23.5 and pnpm 12.29.0 while the store had newer ones.
