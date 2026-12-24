@@ -15,8 +15,9 @@ import (
 
 const servicesCommand = "bash /mnt/vmgen/services.sh"
 
-// needs adds to the environment's packages what its services need.
+// needs adds to the environment's packages what its services need, and leaves nothing in its lists twice.
 func (e *Env) needs() {
+	e.unique()
 	if len(e.Services) > 0 {
 		e.Packages = union(e.Packages, Sets["containers"].Packages)
 	}

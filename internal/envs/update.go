@@ -77,7 +77,7 @@ func (c Change) apply(e *Env) error {
 		e.Git = *c.Git
 	}
 	if c.Ports != nil {
-		e.Ports = *c.Ports
+		e.Ports = union(nil, *c.Ports)
 	}
 	if c.Memory != nil {
 		e.Memory = *c.Memory

@@ -166,7 +166,7 @@ func (p *Project) Asks(have *Env) ([]string, error) {
 	}
 	want := &Env{Sets: p.items(), Packages: union(with.Packages, p.Apt)}
 	var out []string
-	for _, port := range p.Allow {
+	for _, port := range union(nil, p.Allow) {
 		if !slices.Contains(have.Allow, port) {
 			out = append(out, fmt.Sprintf("reach port %d of this computer's localhost", port))
 		}
@@ -192,7 +192,7 @@ func (p *Project) Asks(have *Env) ([]string, error) {
 func (p *Project) items() []string {
 	var out []string
 	for _, w := range p.With {
-		out = append(out, splitWords(w)...)
+		out = union(out, splitWords(w))
 	}
 	return out
 }
@@ -245,10 +245,10 @@ func projectOf(e *Env) *Project {
 		b, builtin := own[s]
 		if mine, preset := Sets[s]; preset && (!builtin || !slices.Equal(b.Tools, mine.Tools) ||
 			!slices.Equal(b.Packages, mine.Packages) || !slices.Equal(b.Services, mine.Services)) {
-			p.With = append(p.With, mine.Tools...)
+			p.With = union(p.With, mine.Tools)
 			continue
 		}
-		p.With = append(p.With, s)
+		p.With = union(p.With, []string{s})
 	}
 	with, err := expand(p.With)
 	if a, b := slices.Sorted(slices.Values(with.Tools)), slices.Sorted(slices.Values(e.Tools)); err != nil || !slices.Equal(a, b) {
