@@ -57,16 +57,25 @@ func startFeed(t *testing.T, dir string, max int, note func(string)) *feed {
 	return f
 }
 
-// until collects records, times cut out ("c src/a"), until nothing came for a while.
-func (f *feed) take() []string {
+// take collects records, times cut out ("c src/a") and each once, until enough says so or, when it is nil,
+// nothing came for a while.
+func (f *feed) take(enough func([]string) bool) []string {
 	var out []string
+	wait := 200 * time.Millisecond
+	if enough != nil {
+		wait = 5 * time.Second // a busy computer
+	}
 	for {
 		select {
 		case r := <-f.recs:
 			_, p, _ := strings.Cut(r, " ")
 			out = append(out, r[:1]+" "+p)
-		case <-time.After(150 * time.Millisecond):
 			slices.Sort(out)
+			out = slices.Compact(out)
+			if enough != nil && enough(out) {
+				wait, enough = 200*time.Millisecond, nil // and what should not come
+			}
+		case <-time.After(wait):
 			return out
 		}
 	}
@@ -75,7 +84,11 @@ func (f *feed) take() []string {
 func (f *feed) want(what string, want ...string) {
 	f.t.Helper()
 	slices.Sort(want)
-	if got := f.take(); !slices.Equal(got, want) {
+	var enough func([]string) bool
+	if len(want) > 0 {
+		enough = func(got []string) bool { return slices.Equal(got, want) }
+	}
+	if got := f.take(enough); !slices.Equal(got, want) {
 		f.t.Errorf("%s: sent %q, want %q", what, got, want)
 	}
 }
@@ -105,8 +118,8 @@ func TestEditsSent(t *testing.T) {
 
 	put(t, d+"/src/a.js", "2")
 	f.want("write", "c src/a.js")
-	put(t, d+"/src/.tmp", "3")
-	_ = os.Rename(d+"/src/.tmp", d+"/src/a.js")
+	put(t, out+"/new", "3")
+	_ = os.Rename(out+"/new", d+"/src/a.js")
 	f.want("replace, as editors save", "c src/a.js")
 	odd := "src/a \"b\"\n$(c)'"
 	put(t, filepath.Join(d, odd), "1")
@@ -136,7 +149,7 @@ func TestEditsOwnSignalIsNotAnEdit(t *testing.T) {
 	d := t.TempDir()
 	put(t, d+"/a", "1")
 	f := startFeed(t, d, 100, func(s string) { t.Error(s) })
-	f.take()
+	f.take(nil)
 	put(t, d+"/a", "2")
 	f.want("write", "c a")
 	for range 3 { // what the machine does with it
@@ -152,20 +165,40 @@ func TestEditsOwnSignalIsNotAnEdit(t *testing.T) {
 	f.want("an old time")
 }
 
-func TestEditsBurstIsOneBatch(t *testing.T) {
+func TestEditsBurstIsComplete(t *testing.T) {
 	d := t.TempDir()
 	f := startFeed(t, d, 100, func(s string) { t.Error(s) })
-	f.take()
+	f.take(nil)
 	for i := range 300 {
 		for range 3 {
 			put(t, d+"/f"+strconv.Itoa(i), "x")
 		}
 	}
-	got := f.take()
-	seen := slices.Compact(slices.Clone(got))
-	// one record per file, or two when the burst took longer than editMax
-	if len(seen) != 300 || len(got) > 600 {
-		t.Fatalf("%d records for %d files", len(got), len(seen))
+	if got := f.take(func(got []string) bool { return len(got) == 300 }); len(got) != 300 {
+		t.Fatalf("heard of %d files", len(got))
+	}
+}
+
+// One send has each path once, and nothing about a file that was made and is gone again.
+func TestEditsAreMerged(t *testing.T) {
+	d := t.TempDir()
+	tree, err := newEditTree(d, 100, func(s string) { t.Error(s) })
+	if err != nil {
+		t.Skip(err)
+	}
+	defer tree.root.Close()
+	defer tree.in.Close()
+	tree.out.Reset()
+	wd := tree.watches["."]
+	put(t, d+"/a", "1")
+	for range 5 {
+		tree.event(wd, syscall.IN_MODIFY, "a")
+	}
+	tree.event(wd, syscall.IN_CREATE, "4913")
+	tree.event(wd, syscall.IN_DELETE, "4913")
+	tree.flush()
+	if got := tree.out.String(); strings.Count(got, "\x00") != 1 || !strings.HasSuffix(got, " a\x00") {
+		t.Fatalf("sent %q", got)
 	}
 }
 
@@ -217,6 +250,7 @@ func TestEditsScript(t *testing.T) {
 	put(t, d+"/a\n'b", "1")
 	put(t, d+"/gone", "1")
 	put(t, d+"/run.sh", "1")
+	put(t, d+"/m/marker", "1") // the script does not watch m, so it never takes this for its own
 	_ = os.Chmod(d+"/run.sh", 0o755)
 	out := t.TempDir() + "/outside"
 	put(t, out, "1")
@@ -236,16 +270,16 @@ func TestEditsScript(t *testing.T) {
 			t.Errorf("script: %v %s", err, errs)
 		}
 	}()
-	fmt.Fprintf(in, "w0 .\x00")
-	time.Sleep(100 * time.Millisecond)
 	fd, err := syscall.InotifyInit1(syscall.IN_NONBLOCK | syscall.IN_CLOEXEC)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer syscall.Close(fd)
 	const signal = syscall.IN_MODIFY | syscall.IN_ATTRIB
-	if _, err := syscall.InotifyAddWatch(fd, d, signal); err != nil {
-		t.Fatal(err)
+	for _, p := range []string{d, d + "/m"} {
+		if _, err := syscall.InotifyAddWatch(fd, p, signal); err != nil {
+			t.Fatal(err)
+		}
 	}
 	drain := func() (names []string) {
 		buf := make([]byte, 64<<10)
@@ -257,6 +291,21 @@ func TestEditsScript(t *testing.T) {
 		}
 		return names
 	}
+	// marked returns the signals up to the one for a file the script is told of last: it works in order
+	marked := func() (names []string) {
+		t.Helper()
+		st, _ := os.Lstat(d + "/m/marker")
+		fmt.Fprintf(in, "c%d m/marker\x00", st.ModTime().UnixNano())
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+			if names = append(names, drain()...); slices.Contains(names, "marker") {
+				return names
+			}
+		}
+		t.Fatalf("the script does not answer: %s", errs)
+		return nil
+	}
+	fmt.Fprintf(in, "w0 .\x00")
+	marked()
 	// send says what happened to p and reports whether watchers of name in the folder ("" is itself) got a signal
 	send := func(op, p, name string) bool {
 		t.Helper()
@@ -267,12 +316,12 @@ func TestEditsScript(t *testing.T) {
 		}
 		drain()
 		fmt.Fprintf(in, "%s%d %s\x00", op, m, p)
-		time.Sleep(60 * time.Millisecond)
+		names := marked()
 		if after, aerr := os.Lstat(filepath.Join(d, p)); err == nil && (aerr != nil || after.Size() != before.Size() ||
 			!after.ModTime().Equal(before.ModTime()) || after.Mode() != before.Mode()) {
 			t.Errorf("%q itself changed: %v -> %v", p, before, after)
 		}
-		return slices.Contains(drain(), name)
+		return slices.Contains(names, name)
 	}
 	if !send("c", "a\n'b", "a\n'b") {
 		t.Error("no signal for a changed file")
@@ -291,12 +340,12 @@ func TestEditsScript(t *testing.T) {
 	}
 	// the script sees this write as one made inside, as here both are one kernel
 	put(t, d+"/a\n'b", "2")
-	time.Sleep(30 * time.Millisecond)
+	marked() // so the script has read its own events by now
 	if send("c", "a\n'b", "a\n'b") {
 		t.Error("a change made inside came back")
 	}
 	_ = os.Remove(d + "/gone")
-	time.Sleep(30 * time.Millisecond)
+	marked() // so the script has read its own events by now
 	if send("x", "gone", "") {
 		t.Error("a file deleted inside came back")
 	}
