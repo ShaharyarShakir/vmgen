@@ -189,7 +189,7 @@ func (e *Env) writeHelper(base string) error {
 	if err := os.MkdirAll(d, 0o755); err != nil {
 		return err
 	}
-	for n, c := range map[string]string{"helper.sh": helperScript, "idle.sh": idleScript} {
+	for n, c := range map[string]string{"helper.sh": helperScript, "idle.sh": idleScript, "edits.pl": editsScript} {
 		if err := writeAtomic(filepath.Join(d, n), []byte(c)); err != nil {
 			return err
 		}
@@ -254,6 +254,9 @@ func (e *Env) ensureHelper(base string, out io.Writer) {
 	go func() { _ = c.Wait() }()
 	if !waitFile(ready, 5*time.Second) {
 		fmt.Fprintln(out, "note: forwarding of ports and windows is not up yet; see", logf.Name())
+	}
+	if b, err := os.ReadFile(e.editsNote()); err == nil {
+		fmt.Fprint(out, string(b))
 	}
 }
 
@@ -406,6 +409,8 @@ func (e *Env) helperSession(base string, n int) error {
 		drop: func(here, inside int) error { return ctl("cancel", here, inside) }}
 	mic := &recorder{control: control}
 	defer mic.stop()
+	edits := e.watchEdits(control)
+	defer edits.stop()
 	s := bufio.NewScanner(lines)
 	s.Buffer(make([]byte, 64<<10), 1<<20)
 	for s.Scan() {
@@ -438,6 +443,7 @@ func (e *Env) helperSession(base string, n int) error {
 		if f.update(listeningPorts(s.Text())) {
 			_ = writeAtomic(filepath.Join(run, "ports"), []byte(f.String()))
 		}
+		edits.connected()
 		_ = os.WriteFile(filepath.Join(run, "helper.ready"), nil, 0o600)
 	}
 	if err := c.Wait(); err != nil {

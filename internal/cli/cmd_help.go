@@ -69,6 +69,7 @@ How it works: one base disk (Debian 13, build tools, your user) is built once. E
 small disk on top of it plus its own settings; it boots in about 2 seconds. The project folder is at the
 same path inside as here (and /workspace). Tools come read-only from the shared store at /opt/vmgen-tools,
 downloads (cargo, npm, pnpm, go, uv, apt) go to one shared cache. Memory the machine does not use goes back.
+File watchers inside (vite, tsc -w, cargo watch) notice edits you make on this computer too.
 --git: your git name, email and defaults inside, and your ssh agent while you are connected (keys stay here).
 It cannot reach servers on this computer's localhost, except ports you allow (vmgen allow NAME PORT).
 A port a program inside listens on is reachable on localhost here by itself; with --with gui, its Wayland

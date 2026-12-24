@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -129,6 +130,7 @@ func cmdDoctor(args []string) error {
 	}
 	check("port forwarded by itself", got == "vmgen-ok", time.Since(took).Round(100*time.Millisecond).String()+" "+
 		strings.Join(e.PortList(base), " "))
+	editCheck(base, e, folder, check)
 	sealChecks(base, e, in, check)
 	tryChecks(base, check)
 	if pid := e.PID(base); pid != 0 {
@@ -153,6 +155,48 @@ func cmdDoctor(args []string) error {
 	}
 	ui.OK("all checks passed")
 	return nil
+}
+
+// editCheck edits a file here while a watcher runs inside (Node's own, which vite and nodemon are built on).
+func editCheck(base string, e *envs.Env, folder string, check func(string, bool, string)) {
+	const what = "an edit here wakes a watcher inside"
+	file := filepath.Join(folder, "edited-here")
+	if err := os.WriteFile(file, []byte("1"), 0o644); err != nil {
+		check(what, false, err.Error())
+		return
+	}
+	c := e.SSH(base, false, "cd /workspace && exec node -e "+sh.Quote(`const fs = require("fs")
+		fs.watch(".", (_, f) => { if (f == "edited-here") console.log(fs.readFileSync(f, "utf8")) }); console.log("ready")
+		setTimeout(() => process.exit(), 8000)`))
+	c.Stdin = nil
+	out, err := c.StdoutPipe()
+	if err == nil {
+		err = c.Start()
+	}
+	if err != nil {
+		check(what, false, err.Error())
+		return
+	}
+	defer func() { _ = c.Process.Kill(); _ = c.Wait() }()
+	var edited time.Time
+	var mtime time.Time
+	for lines := bufio.NewScanner(out); lines.Scan(); {
+		switch lines.Text() {
+		case "ready":
+			time.Sleep(300 * time.Millisecond) // the file made above has been told by now
+			edited = time.Now()
+			_ = os.WriteFile(file, []byte("2"), 0o644)
+			if st, err := os.Stat(file); err == nil {
+				mtime = st.ModTime()
+			}
+		case "2":
+			took := time.Since(edited).Round(time.Millisecond).String()
+			st, err := os.Stat(file)
+			check(what, err == nil && st.ModTime().Equal(mtime), took)
+			return
+		}
+	}
+	check(what, false, "no event in 8 s")
 }
 
 // keepLogs copies a machine's logs out of its folder, which doctor is about to remove, and says where they are.
