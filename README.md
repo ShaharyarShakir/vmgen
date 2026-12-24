@@ -16,6 +16,7 @@ vmgen apply | vmgen upgrade                          # follow a changed vmgen.ya
 vmgen allow web 5432                                 # let it reach this computer's localhost:5432
 vmgen try https://github.com/owner/repo              # code you do not trust: a machine that is removed afterwards
 vmgen run web -- pnpm test                           # one command; its exit code comes back
+vmgen cp web:/tmp/log.txt . | vmgen cp a.json web:   # files outside the project folder, in and out (also try machines)
 vmgen ls | stop web | start web | rm web
 vmgen set web --with rust --apt libpq-dev -p 3000,5432   # change it later (tools apply at once)
 vmgen log web                                        # its console, when something does not start
@@ -67,6 +68,21 @@ does running it in a script).
 - **Still possible:** an allowed site such as GitHub can be sent data (the machine has nothing of yours). Its
   servers appear on localhost here. It is a virtual machine, not a promise against a QEMU or kernel flaw. Opening
   it in VS Code or Zed trusts the machine more than a shell does: do not.
+
+## vmgen cp
+
+`vmgen cp SRC... DST` copies files and folders between this computer and a machine; the side in a machine is `NAME:PATH`,
+and paths there start in the project folder. It is for files outside the project folder, and for `vmgen try` machines,
+which share no folder with this computer. It starts a stopped machine.
+
+- **Names** work as with `cp`: into DST when that is a folder, otherwise DST is the new name. A file that exists is
+  replaced only with `--force`; a folder that exists is never added to.
+- **Coming out**, what a machine sends is not trusted. It is written only under the name you gave; a copy with names
+  that lead out of the folder is refused and removed; links that lead out, devices and pipes are left out and listed;
+  setuid is dropped. A copy stops before this computer's disk has less than 1 GiB free.
+- **Going in**, all of a folder is copied, also `.env` files, which `vmgen try FOLDER` leaves out.
+- **Still possible:** the files themselves are a stranger's. A copied folder can hold a `.git` with settings that run
+  programs, so look before you use git, an editor or a build in it.
 
 ## The project file
 

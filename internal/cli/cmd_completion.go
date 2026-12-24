@@ -105,6 +105,7 @@ const (
 	aToolsVerb      // the subcommands of tools
 	aCacheVerb      // the subcommand of cache
 	aPreset         // presets, one per word
+	aSide           // for cp: a file here, or NAME: for one in an environment
 )
 
 // spec is what a command takes: one kind for each place, and the options worth offering.
@@ -127,6 +128,7 @@ var specs = map[string]spec{
 	"help":       {},
 	"search":     {},
 	"shell":      {args: []kind{anEnv}},
+	"cp":         {args: []kind{aSide}, more: true, flags: []string{"--force"}},
 	"start":      {args: []kind{anEnv}},
 	"stop":       {args: []kind{anEnv}},
 	"run":        {args: []kind{anEnv}},
@@ -285,6 +287,18 @@ func (p place) values(k kind) ([]candidate, string) {
 		return fit(list, p.cur), ""
 	case aDir:
 		return nil, dirs
+	case aSide:
+		if strings.Contains(p.cur, ":") { // a path inside, which only the machine knows
+			return nil, ""
+		}
+		var list []candidate
+		for _, e := range envs.List(p.base) {
+			list = append(list, candidate{e.Name + ":", "in " + where(e)})
+		}
+		if list = fit(list, p.cur); p.cur == "" || len(list) == 0 {
+			return nil, files
+		}
+		return list, ""
 	case aLabel:
 		return fit(p.labels(), p.cur), ""
 	case aLog:
