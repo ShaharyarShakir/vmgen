@@ -241,7 +241,7 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
   one Podman pod inside, started with the machine and reached on localhost. Data stays until `vmgen rm`.
   Built in: postgres (password `dev`), redis, mariadb (password `dev`), mongodb, mysql (password `dev`), rabbitmq
   (`guest`/`guest`, web page on 15672), nats (without JetStream), mailpit (SMTP on 1025, web page on 8025),
-  meilisearch, rustfs (S3 storage on 9000, web page on 9001, both keys `rustfsadmin`; MinIO is no longer
+  meilisearch, rustfs (S3 storage on 9000, web page at `localhost:9001/rustfs/console/`, both keys `rustfsadmin`; MinIO is no longer
   maintained). Your own: `~/.vms/services/NAME.service` with `image`, `port`, `env`, `volume`, and `ports` for
   more ports (`ports: 8025 8026`). A running service does not keep the
   machine awake (`vmgen set NAME --idle 0`). Docker does not work inside.
