@@ -54,6 +54,7 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
                                      open in VS Code or Zed, shell, logs, add, dashboard, and a notice when one pauses
                                      or stops; stays until you quit it. vmgen tray --install: start at login (systemd), --remove
        vmgen tools ls|add|rm|update|caches   the shared tool store (mise) every environment reads
+       vmgen completion bash|zsh|fish   the script that completes commands, names and options with TAB
        vmgen base [--refresh]        build the shared base disk now (new does it when needed); --refresh: newest Debian
        vmgen doctor [--keep]         make a test environment, check everything, report timings, remove it
        vmgen doctor --presets NAME...  try presets in throwaway environments (a few minutes each)
