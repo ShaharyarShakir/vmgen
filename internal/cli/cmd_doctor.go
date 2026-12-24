@@ -119,6 +119,13 @@ func cmdDoctor(args []string) error {
 	}
 	out, err = in("getent hosts deb.debian.org | head -1")
 	check("DNS", err == nil && out != "", out)
+	// the idle stop must see this command's connection and not the helper's, or the machine never stops
+	out = ""
+	for i := 0; i < 5 && out != "1"; i++ {
+		time.Sleep(200 * time.Millisecond) // an earlier command's connection may still be closing
+		out, err = in("/usr/local/sbin/vmgen-idle outside")
+	}
+	check("idle stop does not count vmgen's own connection", err == nil && out == "1", out+" from outside, this one")
 	out, err = in("free -m | awk '/Mem:/{print $3\" MiB used of \"$2}'")
 	check("memory inside", err == nil, out)
 	// a server on localhost inside must show up on localhost here by itself
