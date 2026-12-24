@@ -198,9 +198,22 @@ func guestFiles(tools map[string]string, home string) (environment, profile stri
 	if rustup {
 		prof.WriteString(rustupLinks)
 	}
+	if vars["GEM_HOME"] != "" {
+		prof.WriteString(rubyMise)
+	}
 	prof.WriteString(homeLinks)
 	return env.String(), prof.String(), nil
 }
+
+// rubyMise: mise's Ruby runs "mise reshim" after every gem it installs and fails when there is no mise. This does
+// nothing instead. It is last in PATH, and a real mise installed by the user replaces it.
+const rubyMise = `if ! command -v mise >/dev/null; then
+  mkdir -p ~/.local/bin
+  printf '%s\n' '#!/bin/sh' '[ "$1" = reshim ] && exit 0' \
+    'echo "no mise in here: add tools with vmgen set NAME --with TOOL on your computer" >&2; exit 1' > ~/.local/bin/mise
+  chmod +x ~/.local/bin/mise
+fi
+`
 
 // rustupLinks gives rustup a writable home whose toolchains are links into the read-only store, so tools that
 // add a toolchain of their own (Solana's cargo build-sbf, `rustup toolchain link`) can, and the store stays shared.
