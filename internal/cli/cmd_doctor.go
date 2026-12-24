@@ -18,6 +18,7 @@ import (
 	"vmgen/internal/envs"
 	"vmgen/internal/registry"
 	"vmgen/internal/sh"
+	"vmgen/internal/toolchain"
 	"vmgen/internal/ui"
 )
 
@@ -97,6 +98,11 @@ func cmdDoctor(args []string) error {
 	}
 	_, err = in("test -w /var/cache/vmgen/cargo && ! touch /opt/vmgen-tools/.x 2>/dev/null")
 	check("cache writable, tools read-only", err == nil, "")
+	// what a machine writes into the shared cache must stay in the machine's own layer
+	_, err = in("touch /var/cache/vmgen/vmgen-doctor-layer")
+	_, sharedErr := os.Stat(filepath.Join(toolchain.CacheDir(base), "vmgen-doctor-layer"))
+	_, layerErr := os.Stat(filepath.Join(e.CacheLayer(base), "vmgen-doctor-layer"))
+	check("downloads go into the machine's own layer", err == nil && sharedErr != nil && layerErr == nil, "")
 	out, err = in("TERM=xterm-kitty infocmp >/dev/null && echo $UV_LINK_MODE")
 	check("kitty terminal known, uv copies", err == nil && out == "copy", out)
 	// git inside must say what git here says
