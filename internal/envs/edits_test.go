@@ -338,6 +338,10 @@ func TestEditsScript(t *testing.T) {
 	if !send("c", "link", "link") || ctime() != before {
 		t.Error("a link: want a signal for the link, not for what it points at")
 	}
+	// told again with nothing new: our own signal must not have made the file "known", or the edit after it is lost
+	if !send("c", "a\n'b", "a\n'b") {
+		t.Error("our own signal was taken for a change made inside")
+	}
 	// the script sees this write as one made inside, as here both are one kernel
 	put(t, d+"/a\n'b", "2")
 	marked() // so the script has read its own events by now

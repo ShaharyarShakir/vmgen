@@ -16,7 +16,7 @@ use constant { ADD_WATCH => 254, INIT1 => 294, STATX => 332, NONBLOCK => 2048,
   ATTRIB => 4, GONE => 0x40 | 0x200, IGNORED => 0x8000, ISDIR => 0x40000000, MADE => 0x100 | 0x80,
   MASK => 0x2 | 0x4 | 0x40 | 0x80 | 0x100 | 0x200 | 0x01000000 | 0x04000000 };
 my $in = syscall(INIT1, NONBLOCK);
-my (%dir, %seen, %again);
+my (%dir, %seen, %again, %looked);
 sub now { Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC()) }
 # the modification time in nanoseconds as it is on this computer's side now, not as the kernel in here remembers it
 # (it does for a second); 0 for a folder, -1 when it is gone. A file replaced by another has no links left.
@@ -47,7 +47,10 @@ sub watch {
   }
 }
 
+# what happened inside since the last look; $signal is the path that was just woken, whose event is our own. It must
+# not count as known: the computer may have changed the file again since.
 sub own_events {
+  my $signal = $_[0];
   return if $in < 0;
   while (POSIX::read($in, my $b, 65536)) {
     while (length $b >= 16) {
@@ -57,6 +60,7 @@ sub own_events {
       if ($mask & IGNORED) { delete $dir{$wd}; next }
       next if $n eq '' || !defined $dir{$wd};
       my $p = $dir{$wd} eq '.' ? $n : "$dir{$wd}/$n";
+      next if defined $signal && $p eq $signal && !($mask & (MADE | GONE));
       remember($p);
       watch($p, 1) if $mask & ISDIR && $mask & MADE && !$skip{$n};
     }
@@ -105,7 +109,7 @@ sub wake {
 }
 
 sub changed {
-  my ($p, $mtime, $since) = @_;
+  my ($p, $mtime, $since, $wait) = @_;
   my ($parent) = $p =~ m{^(.*)/}s;
   $parent = '.' unless defined $parent;
   if (!defined $since) {
@@ -116,11 +120,23 @@ sub changed {
   # a watcher looks at the file when it is woken, so not before the kernel in here has the new one
   my $here = sub { $mtime >= 0 ? state_of($p) : lstat $p ? 0 : -1 };
   if ($here->() != $mtime) {
-    if (opendir my $h, $parent) { readdir $h } # makes it look at the folder's entries again
-    if ($here->() != $mtime && now() - $since < 1.5) { $again{$p} = [$mtime, $since, now() + 0.05]; return }
+    # reading the folder makes it look at the entries again; once for all files of a checkout
+    if (now() - ($looked{$parent} || 0) > 0.04) {
+      if (opendir my $h, $parent) { readdir $h }
+      $looked{$parent} = now();
+    }
+    if ($here->() != $mtime && now() - $since < 1.5) {
+      $wait = $wait ? 2 * $wait : 0.05;
+      $wait = 0.4 if $wait > 0.4;
+      $again{$p} = [$mtime, $since, now() + $wait, $wait];
+      return;
+    }
   }
   delete $again{$p};
-  wake($mtime < 0 ? $parent : $p);
+  my $woken = $mtime < 0 ? $parent : $p;
+  own_events();
+  wake($woken);
+  own_events($woken);
 }
 
 my $buf = '';
@@ -131,8 +147,8 @@ while (1) {
   select($r, undef, undef, %again ? 0.05 : undef);
   own_events();
   for my $p (keys %again) {
-    my ($mtime, $since, $at) = @{$again{$p}};
-    changed($p, $mtime, $since) if now() >= $at;
+    my ($mtime, $since, $at, $wait) = @{$again{$p}};
+    changed($p, $mtime, $since, $wait) if now() >= $at;
   }
   if (vec($r, 0, 1)) {
     my $n = sysread STDIN, $buf, 65536, length $buf;
@@ -143,6 +159,7 @@ while (1) {
       else { delete $again{$p}; changed($p, $op eq 'x' ? -1 : $ns) }
     }
   }
+  %looked = () if !%again;
   if (keys %seen > 5000) {
     my $old = now() - 10;
     delete @seen{grep { $seen{$_}[1] < $old } keys %seen};
