@@ -236,7 +236,7 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - Before: QEMU's cut-off network dropped the questions, so one lookup outside the proxy took 36 s or more and doctor's check
   184 s. Now systemd-resolved is masked at each start and the name server is 127.0.0.1, where nothing listens: 3 ms.
 - Whole doctor passed on main plus this: 96 s with the base built (before: over 280 s). `localhost`, apt, an allowed and a
-  refused site work as before. Not tried: a kept try machine stopped and started again.
+  refused site work as before. A kept try machine, stopped and started again: 4 ms, and PyPI still answered.
 
 ## Verified 2026-12-22 (vmgen.yaml and vmgen.lock, on throwaway machines)
 - Made from a file: node, jq, redis, env, setup once, a dev server at every start, both pinned in the lock. A second
