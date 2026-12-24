@@ -46,6 +46,26 @@ func hasLogin(s string) bool {
 	return strings.Contains(host, "@")
 }
 
+// hasGlobalGitConfig says whether any of the files git reads as the global config is there.
+func hasGlobalGitConfig() bool {
+	one, set := os.LookupEnv("GIT_CONFIG_GLOBAL")
+	files := []string{one}
+	if !set {
+		home, _ := os.UserHomeDir()
+		xdg := os.Getenv("XDG_CONFIG_HOME")
+		if xdg == "" {
+			xdg = filepath.Join(home, ".config")
+		}
+		files = []string{filepath.Join(home, ".gitconfig"), filepath.Join(xdg, "git", "config")}
+	}
+	for _, f := range files {
+		if _, err := os.Stat(f); !os.IsNotExist(err) {
+			return true
+		}
+	}
+	return false
+}
+
 // writeGitConfig puts your global Git settings, as they apply in the project folder (includeIf), on the
 // share. Without --git it takes the file away.
 func (e *Env) writeGitConfig(base string) error {
@@ -56,9 +76,12 @@ func (e *Env) writeGitConfig(base string) error {
 		}
 		return nil
 	}
-	// exit status 1: there is no global config at all
 	out, err := exec.Command("git", "-C", e.Folder, "config", "--global", "--includes", "--null", "--list").Output()
-	if x, ok := err.(*exec.ExitError); err != nil && !(ok && x.ExitCode() == 1) {
+	// without a global config git fails, with the same exit status as for a broken one
+	if err != nil && hasGlobalGitConfig() {
+		if x, ok := err.(*exec.ExitError); ok && len(x.Stderr) > 0 {
+			err = fmt.Errorf("%w: %s", err, strings.TrimSpace(string(x.Stderr)))
+		}
 		return fmt.Errorf("reading your git settings: %w", err)
 	}
 	tmp := p + ".tmp"

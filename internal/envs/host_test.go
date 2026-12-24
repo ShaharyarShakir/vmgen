@@ -18,7 +18,8 @@ func TestCheckHostSaysWhatToDo(t *testing.T) {
 	}
 	newer := func() string { return "  --readonly  " }
 	older := func() string { return "  --sandbox  " }
-	passt := func() string { return "  --map-host-loopback ADDR" }
+	passt := func() string { return "  --map-host-loopback ADDR  --dns-host ADDR" }
+	passt2408 := func() string { return "  --map-host-loopback ADDR" }
 	kvm := func(err error) func() error { return func() error { return err } }
 
 	for _, c := range []struct {
@@ -30,6 +31,7 @@ func TestCheckHostSaysWhatToDo(t *testing.T) {
 		{checkHost(noVirtiofsd, newer, passt, kvm(nil), "gentoo"), "nix profile install"},
 		{checkHost(all, older, passt, kvm(nil), "ubuntu"), "virtiofsd is too old"},
 		{checkHost(all, newer, older, kvm(nil), "ubuntu"), "passt is too old"},
+		{checkHost(all, newer, passt2408, kvm(nil), "ubuntu"), "passt is too old"},
 		{checkHost(all, newer, passt, kvm(fs.ErrPermission), ""), "usermod -aG kvm"},
 		{checkHost(all, newer, passt, kvm(fs.ErrNotExist), ""), "virtualization"},
 	} {
