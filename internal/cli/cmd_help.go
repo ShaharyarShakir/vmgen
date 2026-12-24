@@ -25,6 +25,8 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
        vmgen ls                      environments and whether they run
        vmgen shell NAME              a shell inside (starts it when stopped)
        vmgen run NAME -- COMMAND     run one command in the project folder inside
+       vmgen cp [--force] SRC... DST copy files and folders in or out; the side in a machine is NAME:PATH
+                                     (vmgen cp web:/tmp/log.txt . ; also for try machines; vmgen cp --help)
        vmgen start | stop NAME       stop also happens by itself when idle (--idle, default 30 minutes);
                                      start also resumes a machine QEMU paused (for example on a full disk)
        vmgen snap NAME [LABEL]       save its disk (default label: date and time); works while it runs
