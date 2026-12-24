@@ -203,7 +203,7 @@ func (s *Set) add(o Set) {
 }
 
 // union appends what list does not have yet.
-func union(list, more []string) []string {
+func union[T comparable](list, more []T) []T {
 	for _, v := range more {
 		if !slices.Contains(list, v) {
 			list = append(list, v)

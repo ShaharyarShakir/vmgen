@@ -19,9 +19,9 @@ func (o *Options) FromProject(p *Project) {
 		return
 	}
 	o.Project = p
-	o.Sets = append(p.items(), o.Sets...)
-	o.Packages = union(append([]string{}, p.Apt...), o.Packages)
-	o.Services = union(append([]string{}, p.Services...), o.Services)
+	o.Sets = union(p.items(), o.Sets)
+	o.Packages = union(union(nil, p.Apt), o.Packages)
+	o.Services = union(union(nil, p.Services), o.Services)
 	o.Allow = p.Allow
 	if len(o.Ports) == 0 {
 		o.Ports = p.Ports
