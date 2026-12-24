@@ -181,6 +181,20 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   shared folder while a machine runs (overlayfs does not allow it officially), other distributions, systems without user namespaces (the
   note and the old behaviour: tests only), `snap`/`restore` with a layer.
 
+## Verified 2026-12-24 (`vmgen up` trials, `vmgen reset`)
+- `vmgen up -y --no-shell` on a Rust project (Cargo.toml: `with: [rust]`, ready 2.6 s with the tool already in the store) and
+  a build with a crates.io dependency through the new cache layer (`cargo run`: 2.6 s, the crate landed in the machine's layer).
+- On a compose project (postgres:16 + redis:7 + package.json): plan wrote node@22 + redis + postgres (the note says it runs
+  PostgreSQL 17 with password dev, not 16: said in the file), npm install ran as setup, ready in 1 min 49 s with the images pulled;
+  redis answered PONG and the postgres port was open from the host.
+- `up --code` and `--zed` with stand-in editor scripts (the real ones were not opened on the desktop): `code --remote
+  ssh-remote+NAME.vmgen FOLDER` and `ssh://NAME.vmgen/FOLDER` were what the editors got; Zed's server step needs `zeditor --version`.
+- `vmgen reset` in a throwaway VMGEN_HOME with a real machine: the question defaults to no without a terminal, `-y` stopped and
+  removed the machine and emptied the folder, `presets/` and the project folder stayed, `--keep-downloads` kept `.cache` and `.tools`
+  (shown in the question only; the wipe itself was run without it). Never run against ~/.vms by me.
+- Found: `vmgen new rp . --with rust` in a folder whose vmgen.yaml also says rust lists it twice (`rust,rust`) in `vmgen ls`.
+- Not tried: a real VS Code or Zed window from `up`, the dashboard's `u` key, a compose file with a build step or other images.
+
 ## Verified 2026-12-22 (vmgen.yaml and vmgen.lock, on throwaway machines)
 - Made from a file: node, jq, redis, env, setup once, a dev server at every start, both pinned in the lock. A second
   machine from an older lock got node 22.23.5 and pnpm 12.29.0 while the store had newer ones.

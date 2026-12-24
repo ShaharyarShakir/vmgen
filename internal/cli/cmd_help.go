@@ -41,6 +41,7 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
        vmgen log NAME [LINES]        the end of its console (boot messages), when something does not start;
                                      "vmgen log NAME start": output of the project's start commands
        vmgen rm [-y] NAME...         delete the environment and its disk; the project folder stays
+       vmgen reset [-y] [--keep-downloads]  delete every environment and all of vmgen's files, to start from scratch
        vmgen search WORD...          find presets, services, tools and Debian packages to add
        vmgen sets                    the ready-made sets for --with (node, python, rust, go, c, gui, gpu, mic...)
        vmgen code|zed [NAME] [PATH]  open the project inside in VS Code or Zed (over ssh; starts it when stopped).
