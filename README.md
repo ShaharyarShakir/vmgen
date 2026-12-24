@@ -21,6 +21,7 @@ vmgen set web --with rust --apt libpq-dev -p 3000,5432   # change it later (tool
 vmgen log web                                        # its console, when something does not start
 vmgen snap web before-upgrade | snaps web | restore web before-upgrade   # disk snapshots
 vmgen code web | vmgen zed web                       # the project inside, in VS Code or Zed
+vmgen reset [-y] [--keep-downloads]                  # remove every environment and all of vmgen's files: start from scratch
 vmgen tray                                           # an icon in the bar's tray: click = the dashboard window, right click = menu
 vmgen code | vmgen code web src/api                  # search for the environment and folder, or name it
 vmgen code .                                         # this folder, in the environment it belongs to
