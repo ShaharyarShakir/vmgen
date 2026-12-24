@@ -288,6 +288,14 @@ func cmdNew(args []string) error {
 
 func cmdLs(args []string) error {
 	base := registry.Base()
+	for _, a := range args {
+		if a == "--json" {
+			return lsJSON(base)
+		}
+		if strings.HasPrefix(a, "-") {
+			return ui.Die("usage: vmgen ls [--json]")
+		}
+	}
 	list := envs.List(base)
 	if len(list) == 0 {
 		ui.Info("no environments yet. In a project folder: vmgen new . --with node")

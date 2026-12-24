@@ -43,7 +43,7 @@ func TestComplete(t *testing.T) {
 	for line, want := range map[string]string{
 		"sna":                         "snap snap-rm snaps",
 		"_":                           "",
-		"env sta":                     "start",
+		"env sta":                     "start stats",
 		"shell ":                      "api web",
 		"shell w":                     "web",
 		"shell web ":                  "",

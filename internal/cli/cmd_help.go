@@ -24,7 +24,9 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
                                      A vmgen.yaml in the folder says what it has
        vmgen clone NAME FOLDER [-n NEWNAME] [--git]   a second environment for another folder (a Git worktree of the
                                      same project), with the settings and disk contents of NAME, which may run
-       vmgen ls                      environments and whether they run
+       vmgen ls [--json]             environments and whether they run
+       vmgen info [NAME] [--json]    one environment in full: tools and versions, services, ports, limits, snapshots, disk
+       vmgen stats [NAME] [--json]   memory, processor, disk and uptime of the running ones now, measured from here
        vmgen shell NAME              a shell inside (starts it when stopped)
        vmgen run NAME -- COMMAND     run one command in the project folder inside
        vmgen cp [--force] SRC... DST copy files and folders in or out; the side in a machine is NAME:PATH
@@ -50,7 +52,7 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
        vmgen sets                    the ready-made sets for --with (node, python, ruby, c, kernel, embedded, gui...)
        vmgen code|zed [NAME] [PATH]  open the project inside in VS Code or Zed (over ssh; starts it when stopped).
                                      At a terminal you search what is left out: the environment, and the folder
-                                     NAME may be a path, here and in shell, run, start, stop, set, log and
+                                     NAME may be a path, here and in shell, run, start, stop, set, log, info, stats and
                                      snap commands (not rm): "vmgen code ." is this folder in its environment
        vmgen ssh-config [--install|--remove|--print]   ~/.ssh/vmgen.config ("ssh NAME.vmgen"); --install adds its
                                      Include line to ~/.ssh/config (code and zed do that themselves)

@@ -19,6 +19,7 @@ vmgen try https://github.com/owner/repo              # code you do not trust: a 
 vmgen run web -- pnpm test                           # one command; its exit code comes back
 vmgen cp web:/tmp/log.txt . | vmgen cp a.json web:   # files outside the project folder, in and out (also try machines)
 vmgen ls | stop web | start web | rm web
+vmgen info web | vmgen stats                         # one environment in full | what the running ones use now
 vmgen set web --with rust --apt libpq-dev -p 3000,5432   # change it later (tools apply at once)
 vmgen log web                                        # its console, when something does not start
 vmgen snap web before-upgrade | snaps web | restore web before-upgrade   # disk snapshots
@@ -162,6 +163,25 @@ right after an update. It starts nothing and uses no network.
 - **fish** otherwise: `vmgen completion fish > ~/.config/fish/completions/vmgen.fish`.
 
 `make install` does not touch your shell's files, so after it use the lines for your shell.
+
+## For scripts
+
+`vmgen ls`, `info` and `stats` take `--json`. They only read: nothing is started, and the idle time goes on. Fields
+may be added later, but these keep their names and meaning. Lists are `[]` when empty.
+
+- **`vmgen ls --json`**, a list: `name`, `state` (`stopped`, `running` or `paused`), `reason` (QEMU's word for a pause,
+  such as `io-error`), `folder`, `try`, `with`, `git`, `ports` (`inside`, `here`, `always`: from `-p`), `ssh` (`NAME.vmgen`).
+- **`vmgen info [NAME] --json`**, one object: the same, and `tools` (`spec`, `name`, `version`: `""` when it has no exact
+  one), `packages`, `services` (`name`, `image`, `port`), `allow`, `sites` (of a try machine), `variables` (names only),
+  `extensions`, `memory_mib`, `cpus`, `idle_minutes` (0: never), `snapshots` (`name`, `taken`; `null` when they could not
+  be read), `disk_bytes`, `cache_bytes`, `file_changed` (`vmgen apply` is due), `base`, `created`.
+- **`vmgen stats [NAME] --json`**, a list of the running machines, or the named one in any state: `name`, `state`,
+  `reason`, `uptime_seconds`, `disk_bytes`, `cache_bytes`, and `qemu`, `helpers` and `total`, each with `processes`,
+  `memory_bytes`, `cpu_seconds` (since they started) and `cpu_percent` (over one second; 100 is one processor).
+
+`vmgen stats` reads `/proc` here. The helpers are the folder servers, the network, and the forwarding of ports and
+windows. They have the machine's memory mapped too; it is counted once, with QEMU. Your own `vmgen shell` and editor
+connections are not counted. Disk is the machine's own disk with its snapshots, without the shared base disk.
 
 ## The dashboard
 
