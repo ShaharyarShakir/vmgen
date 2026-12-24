@@ -129,6 +129,22 @@ At a terminal, what you leave out is searched for: type a few letters, `enter`.
 
 Scripts, pipes and `VMGEN_PLAIN=1` are never asked and behave as before.
 
+### TAB in your shell
+
+`vmgen completion bash|zsh|fish` prints a script that completes commands, environments, snapshots, options, and
+presets, tools and services (also in lists: `--with node,ru`). The script asks `vmgen` itself at each TAB, so it stays
+right after an update. It starts nothing and uses no network.
+
+- **NixOS and Home Manager**, with the flake's package in `environment.systemPackages`, `users.users.NAME.packages` or
+  `home.packages`: the scripts are in the package. It needs `programs.bash.completion.enable` (on by default),
+  `programs.zsh.enable` or `programs.fish.enable`.
+- **bash** otherwise: `source <(vmgen completion bash)` in `~/.bashrc` (NixOS: `programs.bash.interactiveShellInit`).
+- **zsh** otherwise: `source <(vmgen completion zsh)` in `~/.zshrc`, after `compinit` (NixOS:
+  `programs.zsh.interactiveShellInit`, or Home Manager's `programs.zsh.initContent`).
+- **fish** otherwise: `vmgen completion fish > ~/.config/fish/completions/vmgen.fish`.
+
+`make install` does not touch your shell's files, so after it use the lines for your shell.
+
 ## The dashboard
 
 The machines are on the left (also "new machine" and "this computer": its load, vmgen's disk use and the

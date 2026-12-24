@@ -56,6 +56,7 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
        vmgen tools ls|add|rm|update|prune|caches   the shared tool store (mise) every environment reads; prune deletes
                                      versions no machine uses
        vmgen cache [prune]           what downloads take (shared cache, each machine's layer); prune deletes them all
+       vmgen completion bash|zsh|fish   the script that completes commands, names and options with TAB
        vmgen base [--refresh]        build the shared base disk now (new does it when needed); --refresh: newest Debian
        vmgen doctor [--keep]         make a test environment, check everything, report timings, remove it
        vmgen doctor --presets NAME...  try presets in throwaway environments (a few minutes each)
