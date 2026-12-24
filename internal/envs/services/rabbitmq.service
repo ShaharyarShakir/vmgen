@@ -1,0 +1,5 @@
+about: RabbitMQ 4, user guest, password guest, web page on port 15672
+image: docker.io/library/rabbitmq:4-management-alpine
+port: 5672
+ports: 15672
+volume: /var/lib/rabbitmq

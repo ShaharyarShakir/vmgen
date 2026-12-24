@@ -40,8 +40,9 @@ that editor). Later it starts the machine and brings it up to date when `vmgen.y
   pyproject.toml and requirements.txt, build.zig, CMake, Maven, Gradle, Foundry and Anchor, in the top folder and two levels
   below. `.nvmrc`, `.python-version`, `.tool-versions` and `mise.toml` decide the version.
 - **Setup**: the project's install command, only when `node_modules` or `.venv` is not there yet.
-- **Databases** from the compose file: postgres, redis, mariadb and mongo become services. Version, user and password are
-  vmgen's own, so it tells you what the compose file had.
+- **Databases and other services** from the compose file: postgres, redis, mariadb, mysql, mongo, rabbitmq, nats, mailpit, meilisearch,
+  rustfs and minio (as rustfs) become services. Version, user and password are vmgen's own, so it tells
+  you what the compose file had.
 - **devcontainer.json**: image, known features, variables, VS Code extensions, and the create and start commands. Its
   Dockerfile, mounts, Docker options and `initializeCommand` are not used; `up` lists what it left out.
 - It only reads, and runs nothing on this computer. A folder with more than 6 projects counts as a collection, and only its top
@@ -219,8 +220,11 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
   `apt`, `services`, `include` (other presets), `check`. `vmgen doctor --presets NAME...` tries them.
 - **Services** (`--service postgres,redis`, on `new` or `set`; `--without redis` takes one out): containers in
   one Podman pod inside, started with the machine and reached on localhost. Data stays until `vmgen rm`.
-  Built in: postgres (password `dev`), redis, mariadb (password `dev`), mongodb. Your own:
-  `~/.vms/services/NAME.service` with `image`, `port`, `env`, `volume`. A running service does not keep the
+  Built in: postgres (password `dev`), redis, mariadb (password `dev`), mongodb, mysql (password `dev`), rabbitmq
+  (`guest`/`guest`, web page on 15672), nats (without JetStream), mailpit (SMTP on 1025, web page on 8025),
+  meilisearch, rustfs (S3 storage on 9000, web page on 9001, both keys `rustfsadmin`; MinIO is no longer
+  maintained). Your own: `~/.vms/services/NAME.service` with `image`, `port`, `env`, `volume`, and `ports` for
+  more ports (`ports: 8025 8026`). A running service does not keep the
   machine awake (`vmgen set NAME --idle 0`). Docker does not work inside.
 - **Building GUI apps** needs their headers too, which `gui` does not add. A GPUI 0.2 app built with
   `--with gui,rust --apt libxkbcommon-dev,libxkbcommon-x11-dev,libwayland-dev,libvulkan-dev,libfontconfig-dev,libfreetype-dev,libx11-xcb-dev,libxcb1-dev,libzstd-dev,libasound2-dev,cmake,clang`

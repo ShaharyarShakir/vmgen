@@ -89,14 +89,39 @@ services:
   app: {build: .}
   db: {image: "postgres:15"}
   cache: {image: docker.io/library/redis:7-alpine}
-  mail: {image: axllent/mailpit}
+  mail: {image: "example/mailer:1"}
   odd: {image: "${IMAGE:-postgres}"}
 `})
 	if s := slices.Sorted(slices.Values(f.Project.Services)); !slices.Equal(s, []string{"postgres", "redis"}) {
 		t.Fatal(s)
 	}
 	notes := strings.Join(f.Notes, "\n")
-	for _, w := range []string{"postgres:15", "axllent/mailpit", `"odd"`} {
+	for _, w := range []string{"postgres:15", "example/mailer", `"odd"`} {
+		if !strings.Contains(notes, w) {
+			t.Errorf("notes lack %s:\n%s", w, notes)
+		}
+	}
+}
+
+func TestComposeMoreServices(t *testing.T) {
+	f := found(t, map[string]string{"compose.yaml": `
+services:
+  a: {image: "mysql:8.0"}
+  b: {image: "rabbitmq:3-management"}
+  c: {image: nats}
+  d: {image: "axllent/mailpit:v1.20"}
+  e: {image: "getmeili/meilisearch:v1.8"}
+  f: {image: "quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z"}
+  g: {image: "rustfs/rustfs:1.0.5"}
+  h: {image: "mariadb:11"}
+`})
+	want := []string{"mysql", "rabbitmq", "nats", "mailpit", "meilisearch", "rustfs"}
+	if !slices.Equal(f.Project.Services, want) {
+		t.Fatal(f.Project.Services)
+	}
+	notes := strings.Join(f.Notes, "\n")
+	for _, w := range []string{"mysql:8.0", "rabbitmq:3-management", "meilisearch:v1.8", "quay.io/minio/minio:RELEASE",
+		"mariadb:11, which is left out: mysql and mariadb both use port 3306"} {
 		if !strings.Contains(notes, w) {
 			t.Errorf("notes lack %s:\n%s", w, notes)
 		}

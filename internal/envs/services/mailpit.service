@@ -1,0 +1,8 @@
+about: Mailpit, catches the mail your app sends: SMTP with any password, web page on port 8025
+image: docker.io/axllent/mailpit:v1
+port: 1025
+ports: 8025
+env: MP_DATABASE=/data/mailpit.db
+env: MP_SMTP_AUTH_ACCEPT_ANY=1
+env: MP_SMTP_AUTH_ALLOW_INSECURE=1
+volume: /data

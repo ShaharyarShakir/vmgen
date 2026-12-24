@@ -1,0 +1,3 @@
+about: NATS 2, no password, without JetStream (nothing is kept)
+image: docker.io/library/nats:2-alpine
+port: 4222
