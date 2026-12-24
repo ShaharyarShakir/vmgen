@@ -10,6 +10,7 @@ vmgen new . --with node                              # or say it yourself: envir
                                                      # (in a Git repository: for the whole repository)
 vmgen new web ~/projects/web --with node -p 3000     # the same with a name and folder given
 vmgen new                                            # search your projects for the folder
+vmgen clone web ../web-fix                           # the same machine again, for another Git worktree
 vmgen shell web                                      # a shell in the project folder inside
 vmgen save web                                       # write vmgen.yaml + vmgen.lock: others get the same machine
 vmgen apply | vmgen upgrade                          # follow a changed vmgen.yaml | take newer versions
@@ -164,6 +165,13 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
   memory and hands it back: 930 MiB went to 290 MiB about 2 minutes after a cargo build.
 - **Snapshots** are qcow2 snapshots of the environment's own disk (installed packages, home, /etc), taken
   live. Not in them: the project folder (on this computer; use git) and the settings from `vmgen set`.
+- **Clones** (`vmgen clone NAME FOLDER`): a second machine for another folder, with the settings and disk contents of the
+  first: packages, service data, the home folder inside. Only the machine's own layer is copied (blocks are shared on btrfs
+  and XFS), after a check that there is room. A running machine is copied as it is at one moment and goes on. The clone
+  gets its own ssh host key, machine id and host name before it is reachable. It starts without snapshots, the first
+  one's download layer, `-p` ports, allowed localhost ports and git access; `clone` says which of these it left out. The
+  old project path inside leads to the new project. Presets such as `gui`, `gpu` and `mic` stay. The project's setup runs
+  again. In a Git worktree, git itself does not work inside a machine: the repository is outside the folder.
 - **Paused machines**: QEMU pauses a machine when it cannot write its disk, for example when this computer's
   disk is full. `vmgen ls` says so; `vmgen start` (or shell, run, an editor) resumes it once 1 GB is free.
 - **Several commands at once** (an editor and a shell waking the same machine): each waits for the one before it,

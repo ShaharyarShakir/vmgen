@@ -22,6 +22,8 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
        vmgen new                     no FOLDER: search your projects for one (in a script: this folder)
        vmgen new .                   an environment for this folder (or its Git repository), named after it (-n NAME).
                                      A vmgen.yaml in the folder says what it has
+       vmgen clone NAME FOLDER [-n NEWNAME] [--git]   a second environment for another folder (a Git worktree of the
+                                     same project), with the settings and disk contents of NAME, which may run
        vmgen ls                      environments and whether they run
        vmgen shell NAME              a shell inside (starts it when stopped)
        vmgen run NAME -- COMMAND     run one command in the project folder inside
