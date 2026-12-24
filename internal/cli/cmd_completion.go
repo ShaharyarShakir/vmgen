@@ -119,6 +119,7 @@ var newFlags = []string{"--name", "--with", "--apt", "--service", "--git", "--po
 // specs are the commands known here. A command that is not listed gets what its line in the help says (fromHelp).
 var specs = map[string]spec{
 	"new":        {args: []kind{aDir, aDir}, flags: newFlags},
+	"clone":      {args: []kind{anEnv, aDir}, flags: []string{"--name", "--git"}},
 	"up":         {args: []kind{aDir}, flags: []string{"-y", "--git", "--trust", "--code", "--zed", "--no-shell"}},
 	"try":        {args: []kind{aDir}, flags: []string{"--with", "--apt", "--allow-site", "--keep", "--name", "--memory", "--cpus"}},
 	"ls":         {},
