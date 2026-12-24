@@ -162,6 +162,15 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - Not tried: a LAN peer from inside (should work), a VPN going up after start, a name server that is itself a host
   address, other distributions' pasta/nft, systems without user namespaces (fallback to plain passt is tests only).
 
+## Verified 2026-12-24 (tray window: a click opens the dashboard in a floating terminal)
+- On the real desktop (Hyprland 0.55.4, Noctalia's tray, kitty): `Activate` over the session bus opened kitty with class `vmgen`
+  running the dashboard, floating and centred (1119x781) by the rule the tray set with `hyprctl eval`; the next click closed it.
+  `ItemIsMenu` is false now, so the bar's own right click shows the menu. The tray restarted as the systemd user service.
+- `hyprctl keyword windowrule` is refused on 0.55 with a Lua config ("use eval"); the old and 0.53 texts are tried second and
+  third and were not run against a real older Hyprland (tests with a fake only).
+- Not tried: a real left click in Noctalia's bar (Activate was sent with busctl), the window with the other terminals, a bar that
+  sends Activate with ItemIsMenu false differently, Niri/Sway/KDE (they need their own rule for the class).
+
 ## Verified 2026-12-22 (vmgen.yaml and vmgen.lock, on throwaway machines)
 - Made from a file: node, jq, redis, env, setup once, a dev server at every start, both pinned in the lock. A second
   machine from an older lock got node 22.23.5 and pnpm 12.29.0 while the store had newer ones.
