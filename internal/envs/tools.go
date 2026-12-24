@@ -199,15 +199,17 @@ func guestFiles(tools map[string]string, home string) (environment, profile stri
 		prof.WriteString(rustupLinks)
 	}
 	if vars["GEM_HOME"] != "" {
-		prof.WriteString(rubyMise)
+		prof.WriteString(rubyFixes)
 	}
 	prof.WriteString(homeLinks)
 	return env.String(), prof.String(), nil
 }
 
-// rubyMise: mise's Ruby runs "mise reshim" after every gem it installs and fails when there is no mise. This does
+// rubyFixes: mise's Ruby runs "mise reshim" after every gem it installs and fails when there is no mise. This does
 // nothing instead. It is last in PATH, and a real mise installed by the user replaces it.
-const rubyMise = `if ! command -v mise >/dev/null; then
+// The .gemrc: programs of gems otherwise look for ruby in their own folder, which is right only in the store.
+const rubyFixes = `[ -e ~/.gemrc ] || echo 'gem: --env-shebang' > ~/.gemrc
+if ! command -v mise >/dev/null; then
   mkdir -p ~/.local/bin
   printf '%s\n' '#!/bin/sh' '[ "$1" = reshim ] && exit 0' \
     'echo "no mise in here: add tools with vmgen set NAME --with TOOL on your computer" >&2; exit 1' > ~/.local/bin/mise

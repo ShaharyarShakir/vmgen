@@ -121,8 +121,8 @@ func TestGuestFilesPutCachesLast(t *testing.T) {
 		t.Fatalf("GEM_HOME is only for a Ruby from the store:\n%s", env)
 	}
 	env, prof, _ = guestFiles(map[string]string{"PATH": ToolsMount + "/installs/ruby/3.4.1/bin"}, "/home/me")
-	if !strings.Contains(prof, "/.local/bin/mise") {
-		t.Fatal("Ruby's gem hook calls mise")
+	if !strings.Contains(prof, "/.local/bin/mise") || !strings.Contains(prof, "--env-shebang") {
+		t.Fatal("Ruby's gem hook calls mise, and gem programs must find ruby in PATH")
 	}
 	if !strings.Contains(env, `GEM_HOME="/home/me/.gem"`) || !strings.Contains(env, ":/home/me/.gem/bin:"+ToolsMount+"/installs/ruby/3.4.1/bin:") {
 		t.Fatalf("gems need a writable folder, with its programs on PATH:\n%s", env)
