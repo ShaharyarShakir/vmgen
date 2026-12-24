@@ -316,10 +316,11 @@ func identityScript(old, user string) string {
 	for _, l := range cacheLinks {
 		s += " /home/" + user + "/" + l // rm without -r leaves a real folder alone
 	}
+	// with the device named, mount does not look for it in fstab, where it is a PARTUUID only udev could find
 	// rm fails for such a folder, so what matters is checked instead
 	return s + "; : > /etc/machine-id && sed -i /^127.0.1.1.*[[:space:]]" + old + "$/d /etc/hosts && " +
 		"[ ! -e /etc/ssh/ssh_host_ed25519_key ] && [ ! -s /etc/machine-id ] && sync && echo VMGEN-CLONE-$((40+2)); " +
-		"mount -o remount,ro /; echo b > /proc/sysrq-trigger"
+		"mount -o remount,ro /dev/vda1 /; echo b > /proc/sysrq-trigger"
 }
 
 // newIdentity runs identityScript in the copied disk, with no network and no shared folder.
