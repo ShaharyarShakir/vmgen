@@ -35,9 +35,13 @@ type Service struct {
 	About  string
 	Image  string
 	Port   int
+	Ports  []int    // more ports, such as a web page
 	Env    []string // KEY=VALUE
 	Volume string   // folder in the container whose content is kept
 }
+
+// AllPorts is the main port, then the others.
+func (s Service) AllPorts() []int { return append([]int{s.Port}, s.Ports...) }
 
 // Sets and Services are what --with and --service know by name.
 var Sets, Services = mustBuiltin()
@@ -88,6 +92,14 @@ func load(dir fs.FS, sets map[string]Set, services map[string]Service) error {
 				s.Image = kv[1]
 			case "port":
 				s.Port, _ = strconv.Atoi(kv[1])
+			case "ports":
+				for _, w := range strings.Fields(kv[1]) {
+					p, err := strconv.Atoi(w)
+					if err != nil || p < 1024 || p > 65535 {
+						return fmt.Errorf("ports wants numbers from 1024 to 65535 with spaces between, not %q", w)
+					}
+					s.Ports = append(s.Ports, p)
+				}
 			case "env":
 				if !envRE.MatchString(kv[1]) {
 					return fmt.Errorf("env wants KEY=VALUE, not %q", kv[1])
@@ -104,6 +116,9 @@ func load(dir fs.FS, sets map[string]Set, services map[string]Service) error {
 		}
 		if !imageRE.MatchString(s.Image) || s.Port < 1024 || s.Port > 65535 {
 			return fmt.Errorf("needs image: and port: (1024 to 65535)")
+		}
+		if all := s.AllPorts(); len(union(nil, all)) != len(all) {
+			return fmt.Errorf("a port is there twice")
 		}
 		services[name] = s
 		return nil
@@ -203,7 +218,7 @@ func (s *Set) add(o Set) {
 }
 
 // union appends what list does not have yet.
-func union(list, more []string) []string {
+func union[T comparable](list, more []T) []T {
 	for _, v := range more {
 		if !slices.Contains(list, v) {
 			list = append(list, v)

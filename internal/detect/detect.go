@@ -383,11 +383,13 @@ func (f *finder) versionFiles() {
 }
 
 // known are the images vmgen has a service for.
-var known = map[string]string{"postgres": "postgres", "redis": "redis", "mariadb": "mariadb", "mongo": "mongodb"}
+var known = map[string]string{"postgres": "postgres", "redis": "redis", "mariadb": "mariadb", "mongo": "mongodb",
+	"mysql": "mysql", "rabbitmq": "rabbitmq", "nats": "nats", "axllent/mailpit": "mailpit",
+	"getmeili/meilisearch": "meilisearch", "rustfs/rustfs": "rustfs", "minio/minio": "rustfs", "quay.io/minio/minio": "rustfs"}
 
 var plainImage = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/:@-]*$`)
 
-// compose takes the databases of a compose file. The rest of it is the project itself, or needs containers.
+// compose takes the services vmgen has of a compose file. The rest of it is the project itself, or needs containers.
 func (f *finder) compose(file string) bool {
 	text := f.read(file)
 	if text == "" {
@@ -425,6 +427,10 @@ func (f *finder) compose(file string) bool {
 			continue
 		}
 		if !slices.Contains(f.Project.Services, s) {
+			if err := envs.CheckServices(append(slices.Clone(f.Project.Services), s)); err != nil {
+				f.note("%s also runs %s, which is left out: %v", file, image, err)
+				continue
+			}
 			f.Project.Services = append(f.Project.Services, s)
 			f.Why = append(f.Why, [2]string{s, file})
 			f.note("%s runs as %s here (%s has %s); check the user, password and version your project expects",

@@ -1,0 +1,5 @@
+about: MySQL 8.4, user root, password dev
+image: docker.io/library/mysql:8.4
+port: 3306
+env: MYSQL_ROOT_PASSWORD=dev
+volume: /var/lib/mysql

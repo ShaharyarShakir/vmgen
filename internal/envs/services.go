@@ -22,6 +22,9 @@ func (e *Env) needs() {
 	}
 }
 
+// CheckServices says why these services cannot run together, such as two on one port.
+func CheckServices(list []string) error { return checkServices(list) }
+
 func checkServices(list []string) error {
 	port := map[int]string{}
 	for _, n := range list {
@@ -29,10 +32,12 @@ func checkServices(list []string) error {
 		if !ok {
 			return fmt.Errorf("no service %q (services: %s)", n, strings.Join(ServiceNames(), ", "))
 		}
-		if other, taken := port[s.Port]; taken && other != n {
-			return fmt.Errorf("%s and %s both use port %d", other, n, s.Port)
+		for _, p := range s.AllPorts() {
+			if other, taken := port[p]; taken && other != n {
+				return fmt.Errorf("%s and %s both use port %d", other, n, p)
+			}
+			port[p] = n
 		}
-		port[s.Port] = n
 	}
 	return nil
 }
@@ -54,7 +59,9 @@ func servicesScript(list []string, images map[string]string) string {
 			}
 			s.Image = name + i[at:]
 		}
-		ports = append(ports, fmt.Sprintf("-p %d:%d", s.Port, s.Port))
+		for _, p := range s.AllPorts() {
+			ports = append(ports, fmt.Sprintf("-p %d:%d", p, p))
+		}
 		c := "podman container exists " + n + " || podman create --pod vmgen --name " + n + " --restart always"
 		for _, v := range s.Env {
 			c += " -e " + sh.Quote(v)
