@@ -26,7 +26,8 @@ func TestCheckHostSaysWhatToDo(t *testing.T) {
 		err  error
 		want string
 	}{
-		{checkHost(noVirtiofsd, newer, passt, kvm(nil), "ubuntu debian"), "sudo apt install"},
+		{checkHost(noVirtiofsd, newer, passt, kvm(nil), "debian"), "sudo apt install"},
+		{checkHost(noVirtiofsd, newer, passt, kvm(nil), "debian ubuntu"), "Ubuntu's own packages do not work"},
 		{checkHost(noVirtiofsd, newer, passt, kvm(nil), "nobara fedora"), "sudo dnf install"},
 		{checkHost(noVirtiofsd, newer, passt, kvm(nil), "gentoo"), "nix profile install"},
 		{checkHost(all, older, passt, kvm(nil), "ubuntu"), "virtiofsd is too old"},
