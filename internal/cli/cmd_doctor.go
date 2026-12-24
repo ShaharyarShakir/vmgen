@@ -139,6 +139,9 @@ func cmdDoctor(args []string) error {
 	timed("start again, 3 commands at once", func() error { return startTogether(base, name, 3) })
 	out, err = in("echo reached")
 	check("reached after that", err == nil && out == "reached", out)
+	if failed > 0 {
+		keepLogs(base, e)
+	}
 	if keep {
 		ui.Info("kept %s (vmgen shell %s; vmgen rm -y %s)", name, name, name)
 	} else {
@@ -150,6 +153,22 @@ func cmdDoctor(args []string) error {
 	}
 	ui.OK("all checks passed")
 	return nil
+}
+
+// keepLogs copies a machine's logs out of its folder, which doctor is about to remove, and says where they are.
+func keepLogs(base string, e *envs.Env) {
+	to := filepath.Join(envs.Dir(base), ".doctor-logs", e.Name)
+	_ = os.RemoveAll(to)
+	if err := os.MkdirAll(to, 0o700); err != nil {
+		return
+	}
+	logs, _ := filepath.Glob(filepath.Join(filepath.Dir(e.ConsoleLog(base)), "*.log"))
+	for _, l := range logs {
+		if b, err := os.ReadFile(l); err == nil {
+			_ = os.WriteFile(filepath.Join(to, filepath.Base(l)), b, 0o600)
+		}
+	}
+	fmt.Println("logs of", e.Name, "are in", to)
 }
 
 // sealChecks looks for ways out of the machine: this computer's localhost, and folders shared with others.
@@ -225,12 +244,20 @@ func tryChecks(base string, check func(string, bool, string)) {
 		return
 	}
 	defer os.RemoveAll(src)
+	bad := false
+	report := check
+	check = func(what string, ok bool, detail string) { bad = bad || !ok; report(what, ok, detail) }
 	_ = os.WriteFile(filepath.Join(src, "go.mod"), []byte("module x\n"), 0o644)
 	_ = os.WriteFile(filepath.Join(src, ".env"), []byte("SECRET=1\n"), 0o600)
 	t := time.Now()
 	e, err := envs.Create(base, envs.Options{Name: name, Try: true, Memory: 1024, CPUs: 2}, io.Discard)
 	if e != nil {
-		defer envs.Remove(base, e)
+		defer func() {
+			if bad {
+				keepLogs(base, e)
+			}
+			_ = envs.Remove(base, e)
+		}()
 	}
 	check("try machine", err == nil, time.Since(t).Round(10*time.Millisecond).String())
 	if err != nil {
