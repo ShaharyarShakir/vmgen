@@ -149,6 +149,60 @@ func (e *Env) startNetwork(run string, sshPort int, logf *os.File) error {
 	return fmt.Errorf("the machine's network (passt) did not start in 5 s; see %s", logf.Name())
 }
 
+// The downloads are shared between machines for reading only. A machine sees the shared cache with a layer of its
+// own on top (overlayfs, mounted by the folder's server inside a user namespace, so without root): what it
+// downloads goes into envs/NAME/cache-layer and stays there. Before, every machine wrote into the one folder, and a
+// project could have changed a package, or a program such as Solana's platform-tools, for all the others.
+
+func (e *Env) cacheLayer(base string) (upper, work, merged string) {
+	d := e.dir(base)
+	return filepath.Join(d, "cache-layer"), filepath.Join(d, "cache-work"), filepath.Join(d, "cache-merged")
+}
+
+// CacheLayer is the folder that holds what this machine downloaded into the shared cache.
+func (e *Env) CacheLayer(base string) string { u, _, _ := e.cacheLayer(base); return u }
+
+// canLayer says whether the layer can be made here: user namespaces are allowed and unshare is installed.
+func canLayer() (ok bool, why string) {
+	if _, err := exec.LookPath("unshare"); err != nil {
+		return false, "unshare is not installed"
+	}
+	if mode, why := FileSandbox(); mode != "namespace" {
+		return false, why
+	}
+	return true, ""
+}
+
+// layeredServer is the command that mounts the machine's layer over the shared cache and serves the result with
+// virtiofsd, whose arguments (the --shared-dir among them) are args with the folder replaced. The folders are
+// ours, not user values; they go in as arguments, not into the script.
+func (e *Env) layeredServer(base string, args []string) (*exec.Cmd, error) {
+	upper, work, merged := e.cacheLayer(base)
+	for _, d := range []string{upper, work, merged} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			return nil, err
+		}
+	}
+	// overlayfs wants an empty work folder, and it is only scratch space
+	_ = os.RemoveAll(work)
+	if err := os.MkdirAll(work, 0o700); err != nil {
+		return nil, err
+	}
+	var rest []string
+	for _, a := range args {
+		if strings.HasPrefix(a, "--shared-dir=") {
+			a = "--shared-dir=" + merged
+		}
+		rest = append(rest, a)
+	}
+	script := `mount -t overlay overlay -o "lowerdir=$1,upperdir=$2,workdir=$3" "$4" && shift 4 && exec unshare --user --map-user="$UID_" --map-group="$GID_" virtiofsd "$@"`
+	a := []string{"--user", "--map-root-user", "--mount", "--", "sh", "-c", script, "sh", toolchain.CacheDir(base), upper, work, merged}
+	c := exec.Command("unshare", append(a, rest...)...)
+	// the second namespace shows files that are yours as yours again (the first made them root's, to be allowed to mount)
+	c.Env = append(os.Environ(), fmt.Sprintf("UID_=%d", os.Getuid()), fmt.Sprintf("GID_=%d", os.Getgid()))
+	return c, nil
+}
+
 // FileSandbox is virtiofsd's --sandbox value: "namespace" shows the server only the folder it shares. That
 // needs user namespaces; where the system does not let programs make them, why says so.
 func FileSandbox() (mode, why string) {

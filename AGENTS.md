@@ -146,8 +146,8 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 ## Verified 2026-12-22 (sealed machines: passt, sandboxed virtiofsd, own cargo and pnpm homes, `vmgen allow`)
 - `vmgen doctor` checks it: localhost here closed, an allowed port open in 0.5 s and closed again, no shared folder in
   PATH. A machine made by the version before was sealed at its next start. Start 2.1-2.2 s (before: 2.2-2.4 s).
-- **Still open:** the shared download caches are writable by every machine. (Servers here that listen on all addresses
-  answered on the LAN, Docker and Tailscale addresses: closed 2026-12-23, below.)
+- Closed since: servers here that listen on all addresses answered on the LAN, Docker and Tailscale addresses (2026-12-23);
+  the shared download caches were writable by every machine (2026-12-24, below).
 - By hand: `-p`, a cargo build with the shared registry, idle stop with an allowed connection held open, DNS server
   changed while running, QEMU killed during a start (nothing left behind). passt alone starts offline.
 - Not tried: Ubuntu's AppArmor limit on user namespaces (fakes only), other distributions' passt and SELinux,
@@ -170,6 +170,16 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   third and were not run against a real older Hyprland (tests with a fake only).
 - Not tried: a real left click in Noctalia's bar (Activate was sent with busctl), the window with the other terminals, a bar that
   sends Activate with ItemIsMenu false differently, Niri/Sway/KDE (they need their own rule for the class).
+
+## Verified 2026-12-24 (shared cache read-only, a layer per machine)
+- The cache share is served from an overlayfs mounted by the folder's server in a user namespace (`unshare --user
+  --map-root-user --mount`, then a second `--map-user` namespace so files show as yours): lower = the shared `.cache`,
+  upper = `envs/NAME/cache-layer`. No guest change, so old bases work. `vmgen doctor` checks that a file written to
+  /var/cache/vmgen is in the layer and not in the shared folder; whole doctor passed. By hand on a real machine
+  (crux): `cargo fetch` through the existing shared registry, a write landed only in the layer.
+- Not tried: a first-time download of a big set (Solana tools) into a layer, disk use of many layers, a host-side change to the
+  shared folder while a machine runs (overlayfs does not allow it officially), other distributions, systems without user namespaces (the
+  note and the old behaviour: tests only), `snap`/`restore` with a layer.
 
 ## Verified 2026-12-22 (vmgen.yaml and vmgen.lock, on throwaway machines)
 - Made from a file: node, jq, redis, env, setup once, a dev server at every start, both pinned in the lock. A second

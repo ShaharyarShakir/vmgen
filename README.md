@@ -182,8 +182,11 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
   machine started are not in the rule until its next start. Where pasta or nft is missing or the system does not
   allow user namespaces, passt runs alone and those addresses stay reachable; `vmgen doctor` says which.
 - **What machines share**: the read-only tool store and the downloads. Programs a project installs (`cargo
-  install`, `pnpm add -g`) and cargo's and pnpm's settings stay in its own machine. The shared downloads are
-  writable, so a hostile project could still change a package another one builds from. The servers of the shared
+  install`, `pnpm add -g`) and cargo's and pnpm's settings stay in its own machine. The shared downloads are read
+  by every machine but written by none: a machine sees them with a layer of its own on top (overlayfs, `envs/NAME/
+  cache-layer`), so what it downloads stays in it, and a hostile project cannot change a package or a program
+  (Solana's platform-tools) another one uses. The cost: a new download is made once per machine, not once for all.
+  Without user namespaces the machine writes into the shared folder, and `vmgen start` says so. The servers of the shared
   folders run in a sandbox that shows them only their folder, where the system allows user namespaces.
 - **Ports forward themselves**: start a server inside and `http://localhost:PORT` works here, also when it
   listens only on the machine's localhost. A port taken here gets the next free one; `vmgen ls` shows it as

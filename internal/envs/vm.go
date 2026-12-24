@@ -439,6 +439,16 @@ func start(base string, e *Env, out io.Writer) (err error) {
 			args = append(args, "--readonly")
 		}
 		v := exec.Command("virtiofsd", args...)
+		if s.tag == "cache" && !e.Try {
+			if layered, why := canLayer(); layered {
+				v, err = e.layeredServer(base, args)
+				if err != nil {
+					return err
+				}
+			} else {
+				fmt.Fprintf(out, "note: this machine writes into the download cache all machines share (%s)\n", why)
+			}
+		}
 		v.Stdout, v.Stderr = logf, logf
 		v.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 		if err := v.Start(); err != nil {
