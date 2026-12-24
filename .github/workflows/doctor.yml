@@ -1,0 +1,67 @@
+name: doctor
+
+# Boots real machines: vmgen doctor on a GitHub runner, with the Nix package. It runs for pull requests that touch
+# what makes a machine, for every push to main, and by hand.
+on:
+  pull_request:
+    paths:
+      - cmd/**
+      - internal/envs/**
+      - internal/toolchain/**
+      - internal/nixenv/**
+      - internal/hostdeps/**
+      - internal/registry/**
+      - internal/sh/**
+      - internal/cli/cmd_doctor.go
+      - go.mod
+      - flake.nix
+      - flake.lock
+      - .github/workflows/doctor.yml
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: doctor-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  doctor:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+        with:
+          source-tag: v3.26.0
+          diagnostic-endpoint: ""
+          kvm: false # the next step does it
+      - name: let this user open /dev/kvm
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle
+          test -r /dev/kvm -a -w /dev/kvm
+      # Ubuntu's AppArmor does not let programs make user namespaces, which vmgen's isolation is built on (README,
+      # "Other Linux distributions"). Without this, doctor rightly fails: a machine reaches the runner's own addresses.
+      - name: allow user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: nix build .#vmgen
+      - name: vmgen doctor
+        run: |
+          git config --global user.email doctor@example.invalid # for the --git check to have something to compare
+          ./result/bin/vmgen doctor
+      - name: the machines' logs
+        if: failure()
+        run: |
+          shopt -s nullglob
+          cd ~/.vms/envs
+          for f in .bases/setup.log .doctor-logs/*/*.log vmgen-doctor*/*.log; do
+            echo "::group::$f"; tail -n 300 "$f"; echo "::endgroup::"
+          done

@@ -49,9 +49,9 @@ func checkHost(look func(string) (string, error), virtiofsdHelp, passtHelp func(
 	if !strings.Contains(virtiofsdHelp(), "--readonly") {
 		return errors.New("virtiofsd is too old (vmgen needs --readonly, version 1.11 or later)\n" + nixHint)
 	}
-	// older ones cannot keep this computer's localhost away from the machine
-	if !strings.Contains(passtHelp(), "--map-host-loopback") {
-		return errors.New("passt is too old (vmgen needs --map-host-loopback, version 2024_08_21 or later)\n" + nixHint)
+	// older ones cannot keep this computer's localhost away from the machine, or cannot use a name server on it
+	if h := passtHelp(); !strings.Contains(h, "--map-host-loopback") || !strings.Contains(h, "--dns-host") {
+		return errors.New("passt is too old (vmgen needs --dns-host, version 2024_10_30 or later)\n" + nixHint)
 	}
 	switch err := openKVM(); {
 	case err == nil:
