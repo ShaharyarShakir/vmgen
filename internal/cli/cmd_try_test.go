@@ -28,8 +28,9 @@ func TestTryArguments(t *testing.T) {
 
 // A stranger's project cannot name a tool that would run its publisher's scripts here.
 func TestTryTools(t *testing.T) {
-	with, not := tryWith([]string{"node@22", "rust@nightly", "npm:evil", "cargo:evil@1", "python@3.12", "gui", "tauri", "node@latest;x"})
-	if !slices.Equal(with, []string{"node@22", "rust@nightly", "python@3.12"}) || len(not) != 5 {
+	with, not := tryWith([]string{"node@22", "rust@nightly", "npm:evil", "cargo:evil@1", "python@3.12", "gui", "tauri", "node@latest;x",
+		"ruby", "ruby@3.3", "php", "php@8.4", "elixir@1.18"})
+	if !slices.Equal(with, []string{"node@22", "rust@nightly", "python@3.12", "ruby", "ruby@3.3", "php"}) || len(not) != 7 {
 		t.Fatal(with, not)
 	}
 }

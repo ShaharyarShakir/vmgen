@@ -163,6 +163,7 @@ func TestUntarTakesOnlyPlainProjectFiles(t *testing.T) {
 	}
 	add("./go.mod", tar.TypeReg, "")
 	add("web/package.json", tar.TypeReg, "")
+	add("src/App.csproj", tar.TypeReg, "")
 	add("../Cargo.toml", tar.TypeReg, "")
 	add("/go.mod", tar.TypeReg, "")
 	add("evil.sh", tar.TypeReg, "")
@@ -180,7 +181,7 @@ func TestUntarTakesOnlyPlainProjectFiles(t *testing.T) {
 		}
 		return nil
 	})
-	if !slices.Equal(got, []string{"go.mod", "web/package.json"}) {
+	if !slices.Equal(got, []string{"go.mod", "src/App.csproj", "web/package.json"}) {
 		t.Fatal(got)
 	}
 }

@@ -1,0 +1,3 @@
+about: Deno
+tools: deno@latest
+check: echo 'const n: number = 42; console.log(n)' > /tmp/vmgen-check.ts && deno check /tmp/vmgen-check.ts && deno run /tmp/vmgen-check.ts

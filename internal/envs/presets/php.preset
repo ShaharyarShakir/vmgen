@@ -1,0 +1,4 @@
+about: PHP 8.4 (Debian's) with Composer and the usual extensions
+# from Debian: mise would compile PHP on this computer
+apt: php-cli composer php-curl php-mbstring php-xml php-zip php-intl php-bcmath php-gd php-sqlite3 php-mysql php-pgsql
+check: cd $(mktemp -d) && composer require -n psr/log && php -r 'require "vendor/autoload.php"; new PDO("sqlite::memory:"); exit(interface_exists("Psr\\Log\\LoggerInterface") ? 0 : 1);'

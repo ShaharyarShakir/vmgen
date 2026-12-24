@@ -160,6 +160,9 @@ func guestFiles(tools map[string]string, home string) (environment, profile stri
 	}
 	// programs a project installs stay in its machine; homeLinks shares cargo's and pnpm's downloads
 	vars["CARGO_HOME"], vars["PNPM_HOME"] = home+"/.cargo", home+"/.local/share/pnpm"
+	if vars["DENO_INSTALL_ROOT"] != "" { // for "deno install -g"; mise's is in the read-only store
+		vars["DENO_INSTALL_ROOT"] = home + "/.local"
+	}
 	// the other downloads go to the shared cache
 	for _, c := range toolchain.CacheEnv {
 		vars[c.Key] = c.Path

@@ -39,12 +39,12 @@ type devcontainer struct {
 
 // features by the last part of their address. "" is one that needs nothing here.
 var features = map[string]string{"node": "node", "python": "python", "go": "go", "rust": "rust", "java": "java", "uv": "uv",
-	"bun": "bun", "deno": "deno", "dotnet": "dotnet", "github-cli": "gh", "terraform": "terraform", "aws-cli": "awscli",
+	"bun": "bun", "deno": "deno", "dotnet": "dotnet", "ruby": "ruby", "php": "php", "github-cli": "gh", "terraform": "terraform", "aws-cli": "awscli",
 	"zig": "zig", "pnpm": "pnpm", "common-utils": "", "git": "", "sshd": ""}
 
 // images by name in mcr.microsoft.com/devcontainers and on Docker Hub.
 var images = map[string]string{"typescript-node": "node", "javascript-node": "node", "node": "node", "python": "python",
-	"go": "go", "golang": "go", "rust": "rust", "java": "java", "openjdk": "java", "dotnet": "dotnet", "cpp": "c", "bun": "bun"}
+	"go": "go", "golang": "go", "rust": "rust", "java": "java", "openjdk": "java", "dotnet": "dotnet", "ruby": "ruby", "php": "php", "elixir": "elixir", "cpp": "c", "bun": "bun"}
 
 var (
 	imageVersion = regexp.MustCompile(`^(?:dev-)?(?:[0-9]+-)?([0-9]+(?:\.[0-9]+){0,2})(?:-[a-z][a-z0-9.-]*)?$`)

@@ -189,6 +189,9 @@ func MiseCmd(base string, args ...string) (*exec.Cmd, error) {
 		"MISE_NODE_COMPILE=false",
 		// prebuilt Python (python-build-standalone); compiling needs build headers on this computer
 		"MISE_PYTHON_COMPILE=false",
+		"MISE_RUBY_COMPILE=false",
+		// mise runs "dotnet --version" after the install, which stops on a computer without libicu
+		"DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1",
 	)
 	return cmd, nil
 }

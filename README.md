@@ -154,7 +154,8 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
   the shared tool store `$VMGEN_HOME/.tools` read-only at `/opt/vmgen-tools`; one shared download cache
   (`cargo`, `pnpm`, `go`, `uv`, `apt`...) at `/var/cache/vmgen`.
 - **Tools** are installed once with mise on this computer, used by every environment. `--with` takes the sets
-  from `vmgen sets` (node, python, rust, go, c, zig, java, ethereum, solana, gui, gpu) or any mise tool
+  from `vmgen sets` (node, python, rust, go, c, zig, java, deno, ruby, php, elixir, dotnet, kernel, embedded, ethereum,
+  solana, gui, gpu) or any mise tool
   (`zig@0.13`, `terraform`, `github:owner/repo`). `--apt` adds Debian packages inside.
 - **Memory**: `-m` is the most the machine can use. Freed memory goes back to this computer (virtio-balloon
   free page reporting). An idle environment (no logins, no connections) powers off after `--idle` minutes
@@ -217,6 +218,12 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
 - **Presets** (`--with`, `vmgen sets`): `tauri`, `gpui`, `speech`, `containers`, `node`, `rust` and more. Each
   is a small file; put your own in `~/.vms/presets/NAME.preset`, with `key: value` lines: `about`, `tools`,
   `apt`, `services`, `include` (other presets), `check`. `vmgen doctor --presets NAME...` tries them.
+- **Kernel and embedded work**: `--with kernel` has what building Linux needs, and QEMU to boot the result inside.
+  There is no KVM inside, so QEMU emulates and is slow; give it `-m 4096 -c 4`. `--with embedded` has the bare-metal
+  ARM compiler, `gdb-multiarch`, OpenOCD and QEMU for ARM (about 1 GB). USB devices are not passed into a machine, so
+  flashing or debugging a board from inside is not possible: do that from this computer, with the file from the
+  project folder.
+- **PHP and Elixir** are Debian's versions (PHP 8.4, Elixir 1.18), as other versions would have to be compiled.
 - **Services** (`--service postgres,redis`, on `new` or `set`; `--without redis` takes one out): containers in
   one Podman pod inside, started with the machine and reached on localhost. Data stays until `vmgen rm`.
   Built in: postgres (password `dev`), redis, mariadb (password `dev`), mongodb. Your own:

@@ -1,0 +1,7 @@
+about: building Linux kernels and booting them in QEMU inside (emulated, so slow; give it -m 4096 -c 4)
+# ipxe-qemu: without it QEMU's usual x86 machine does not start (its network card wants a boot file)
+apt: flex bison bc libssl-dev openssl libelf-dev libdw-dev libncurses-dev dwarves cpio kmod rsync gawk python3 zstd lz4
+apt: qemu-system-x86 qemu-utils ipxe-qemu busybox-static gdb
+# a boot sector that prints K on the serial port and switches off, assembled here and booted in QEMU
+check: cd $(mktemp -d) && printf '.code16\nmov $0x3f8,%%dx\nmov $75,%%al\nout %%al,%%dx\nmov $0xf4,%%dx\nout %%al,%%dx\nhlt\n.org 510\n.word 0xaa55\n' | as -o b.o - && ld --oformat binary -Ttext 0x7c00 -e 0 -o b.bin b.o && timeout 90 qemu-system-x86_64 -display none -serial stdio -device isa-debug-exit,iobase=0xf4,iosize=1 -drive format=raw,file=b.bin | grep K
+check: echo 'int main(void){return elf_version(EV_CURRENT)==EV_NONE;}' | gcc -include libelf.h -x c - -o /tmp/vmgen-check-elf -lelf && /tmp/vmgen-check-elf && flex --version && bison --version && pahole --version
