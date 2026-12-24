@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 )
 
@@ -69,9 +70,14 @@ const nixHint = "with Nix, vmgen brings its own: in a clone of the repository ru
 
 // installHint is the command for this distribution. distro is ID and ID_LIKE of /etc/os-release.
 func installHint(distro string) string {
-	for _, id := range strings.Fields(distro) {
+	ids := strings.Fields(distro)
+	// 24.04's virtiofsd is too old, and the AppArmor profile of 26.04's passt refuses vmgen's socket
+	if slices.Contains(ids, "ubuntu") {
+		return nixHint + "\n(Ubuntu's own packages do not work with vmgen: README.md, \"Other Linux distributions\")"
+	}
+	for _, id := range ids {
 		switch id {
-		case "debian", "ubuntu":
+		case "debian":
 			return "install: sudo apt install qemu-system-x86 qemu-utils virtiofsd passt fdisk openssh-client\nor " + nixHint
 		case "fedora":
 			return "install: sudo dnf install qemu-system-x86-core qemu-img virtiofsd passt util-linux openssh-clients\nor " + nixHint

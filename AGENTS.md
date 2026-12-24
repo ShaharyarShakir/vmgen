@@ -51,6 +51,10 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   upgrade, save, setup and start commands, extensions), internal/cli/cmd_project.go.
 - `vmgen up`: internal/detect (reads a project, only through os.Root; runs nothing), internal/cli/cmd_up.go.
 - Snapshots: internal/envs/snap.go, internal/cli/cmd_snap.go. Paused-machine resume: qmp.go.
+- `vmgen cp`: internal/envs/cp.go (tar over ssh; what a machine sends is hostile, only takeCopy unpacks it). `vmgen clone`:
+  clone.go (new ssh key and machine id in a one-off boot). `info`, `stats`, `ls --json`: info.go, cli/cmd_info.go (the
+  JSON names are fixed: README, "For scripts"). Edits here waking watchers inside: edits.go, edits_guest.go (Perl).
+- TAB completion: internal/cli/cmd_completion.go (`specs`); a command that is not there gets it from its help line.
 - `internal/folders`: the project folders and subfolders that are picked from (cli/pick.go, dash/chooser.go).
 - `internal/dash`: the dashboard (machines on the left, tabs on the right: tabs.go; one search: picker.go);
   it runs the vmgen binary for actions. `internal/catalog`: what can be added, and the search.
@@ -207,6 +211,26 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   running, deleted when stopped, the machine started and ran node afterwards.
 - Not tried: prune with big caches (the ones I ran were nearly empty), prune of many layers, a machine that needs a deleted tool
   at its next start (tests of the store coming back exist from before), a running machine while `tools prune` runs.
+
+## Verified 2026-12-24 (nine pieces of work side by side, PRs #36 to #45)
+- CI (#37): `vmgen doctor` boots machines on GitHub's Ubuntu 26.04 runner with the Nix package, about 6 min. Ubuntu needs
+  `kernel.apparmor_restrict_unprivileged_userns=0`; its own passt package is refused vmgen's socket by AppArmor.
+  Not tried: release.yml (needs a tag). govulncheck can turn red with no change here.
+- Idle stop (#44) was broken on main: the helper's connection comes from the LAN address since passt runs in a namespace, so it
+  counted as a user. Now known by its port: `--idle 1` machines stopped after 58 and 61 s (one made by the version
+  before), one with a command running stayed on. `vmgen doctor` checks the count, not the power-off.
+- TAB (#36): pressed in real bash, zsh and fish, also from the Nix package. Not with a running machine.
+- `vmgen cp` (#39): normal machine (300 MB checksum) and a try machine with a hostile `tar`. Tests only: full disk.
+- `vmgen clone` (#40): running and stopped sources, redis data, GPU, cancel; 3.4 s nearly empty, 36-43 s for 2.2 GB on ext4.
+  Not tried: btrfs/XFS sharing, databases other than redis.
+- Services (#38): mysql, rabbitmq, nats, mailpit, meilisearch, rustfs answered from here; data back after stop/start (nats keeps
+  none). Not tried: `upgrade` of them, all at once. MinIO is archived, hence rustfs.
+- Hot reload (#43): 12 watchers noticed edits made here, median 28-30 ms; 2000 changed files in 0.72 s. `chmod` alone does not wake
+  bacon or `tsc` 7, a zero-byte io_uring write does. Those and cargo-watch miss folders made here while they run.
+- Presets (#45): kernel, embedded, deno, ruby, php, elixir, dotnet with `doctor --presets`; Linux 6.18.71 tinyconfig built and
+  booted inside. Not tried: a real board, Rails, Phoenix, Laravel, ASP.NET.
+- `info`, `stats` (#42) agreed with ps and du, and did not hold up the idle stop. Not on try, GPU or microphone machines.
+- Several agents on this laptop: `vmgen doctor` has fixed machine names, so one at a time; other machines may run beside it.
 
 ## Verified 2026-12-22 (vmgen.yaml and vmgen.lock, on throwaway machines)
 - Made from a file: node, jq, redis, env, setup once, a dev server at every start, both pinned in the lock. A second
