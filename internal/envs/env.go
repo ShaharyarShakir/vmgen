@@ -133,7 +133,16 @@ func Load(base, name string) (*Env, error) {
 	if err := json.Unmarshal(b, e); err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
+	e.unique() // older versions could store the same thing twice
 	return e, nil
+}
+
+// unique keeps the first of what a list has more than once.
+func (e *Env) unique() {
+	for _, l := range []*[]string{&e.Sets, &e.Tools, &e.Packages, &e.Services} {
+		*l = union(nil, *l)
+	}
+	e.Ports, e.Allow = union(nil, e.Ports), union(nil, e.Allow)
 }
 
 func (e *Env) save(base string) error {

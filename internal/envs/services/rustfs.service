@@ -1,0 +1,9 @@
+# MinIO is archived and its images are gone; RustFS has the same API and ports
+about: RustFS, S3 storage in place of MinIO, both keys rustfsadmin, web page at localhost:9001/rustfs/console/
+image: docker.io/rustfs/rustfs:latest
+port: 9000
+ports: 9001
+env: RUSTFS_ACCESS_KEY=rustfsadmin
+env: RUSTFS_SECRET_KEY=rustfsadmin
+env: RUSTFS_CONSOLE_ENABLE=true
+volume: /data

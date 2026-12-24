@@ -105,6 +105,7 @@ const (
 	aToolsVerb      // the subcommands of tools
 	aCacheVerb      // the subcommand of cache
 	aPreset         // presets, one per word
+	aSide           // for cp: a file here, or NAME: for one in an environment
 )
 
 // spec is what a command takes: one kind for each place, and the options worth offering.
@@ -119,6 +120,7 @@ var newFlags = []string{"--name", "--with", "--apt", "--service", "--git", "--po
 // specs are the commands known here. A command that is not listed gets what its line in the help says (fromHelp).
 var specs = map[string]spec{
 	"new":        {args: []kind{aDir, aDir}, flags: newFlags},
+	"clone":      {args: []kind{anEnv, aDir}, flags: []string{"--name", "--git"}},
 	"up":         {args: []kind{aDir}, flags: []string{"-y", "--git", "--trust", "--code", "--zed", "--no-shell"}},
 	"try":        {args: []kind{aDir}, flags: []string{"--with", "--apt", "--allow-site", "--keep", "--name", "--memory", "--cpus"}},
 	"ls":         {flags: []string{"--json"}},
@@ -129,6 +131,7 @@ var specs = map[string]spec{
 	"help":       {},
 	"search":     {},
 	"shell":      {args: []kind{anEnv}},
+	"cp":         {args: []kind{aSide}, more: true, flags: []string{"--force"}},
 	"start":      {args: []kind{anEnv}},
 	"stop":       {args: []kind{anEnv}},
 	"run":        {args: []kind{anEnv}},
@@ -287,6 +290,18 @@ func (p place) values(k kind) ([]candidate, string) {
 		return fit(list, p.cur), ""
 	case aDir:
 		return nil, dirs
+	case aSide:
+		if strings.Contains(p.cur, ":") { // a path inside, which only the machine knows
+			return nil, ""
+		}
+		var list []candidate
+		for _, e := range envs.List(p.base) {
+			list = append(list, candidate{e.Name + ":", "in " + where(e)})
+		}
+		if list = fit(list, p.cur); p.cur == "" || len(list) == 0 {
+			return nil, files
+		}
+		return list, ""
 	case aLabel:
 		return fit(p.labels(), p.cur), ""
 	case aLog:

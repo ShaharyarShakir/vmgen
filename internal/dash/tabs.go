@@ -104,7 +104,7 @@ func toolsTab(m *model, r row) []string {
 
 func servicesTab(m *model, r row) []string {
 	if len(r.env.Services) == 0 {
-		return []string{cMuted.Render("No services. Press a and type postgres, redis, mariadb or mongodb.")}
+		return []string{cMuted.Render("No services. Press a and type a name such as postgres, redis or rabbitmq.")}
 	}
 	var out []string
 	for _, n := range r.env.Services {
@@ -113,7 +113,7 @@ func servicesTab(m *model, r row) []string {
 		if r.state == "running" {
 			dot = cGood.Render("● ")
 		}
-		out = append(out, dot+fit(n, 14)+fit(fmt.Sprintf("localhost:%d", s.Port), 18)+cMuted.Render(s.Image))
+		out = append(out, dot+fit(n, 14)+fit("localhost:"+strings.Trim(strings.ReplaceAll(fmt.Sprint(s.AllPorts()), " ", ","), "[]"), 22)+cMuted.Render(s.Image))
 		if s.About != "" {
 			out = append(out, "  "+cMuted.Render(s.About))
 		}

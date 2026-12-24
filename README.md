@@ -10,12 +10,14 @@ vmgen new . --with node                              # or say it yourself: envir
                                                      # (in a Git repository: for the whole repository)
 vmgen new web ~/projects/web --with node -p 3000     # the same with a name and folder given
 vmgen new                                            # search your projects for the folder
+vmgen clone web ../web-fix                           # the same machine again, for another Git worktree
 vmgen shell web                                      # a shell in the project folder inside
 vmgen save web                                       # write vmgen.yaml + vmgen.lock: others get the same machine
 vmgen apply | vmgen upgrade                          # follow a changed vmgen.yaml | take newer versions
 vmgen allow web 5432                                 # let it reach this computer's localhost:5432
 vmgen try https://github.com/owner/repo              # code you do not trust: a machine that is removed afterwards
 vmgen run web -- pnpm test                           # one command; its exit code comes back
+vmgen cp web:/tmp/log.txt . | vmgen cp a.json web:   # files outside the project folder, in and out (also try machines)
 vmgen ls | stop web | start web | rm web
 vmgen info web | vmgen stats                         # one environment in full | what the running ones use now
 vmgen set web --with rust --apt libpq-dev -p 3000,5432   # change it later (tools apply at once)
@@ -43,8 +45,9 @@ that editor). Later it starts the machine and brings it up to date when `vmgen.y
   pyproject.toml and requirements.txt, build.zig, CMake, Maven, Gradle, Foundry and Anchor, in the top folder and two levels
   below. `.nvmrc`, `.python-version`, `.tool-versions` and `mise.toml` decide the version.
 - **Setup**: the project's install command, only when `node_modules` or `.venv` is not there yet.
-- **Databases** from the compose file: postgres, redis, mariadb and mongo become services. Version, user and password are
-  vmgen's own, so it tells you what the compose file had.
+- **Databases and other services** from the compose file: postgres, redis, mariadb, mysql, mongo, rabbitmq, nats, mailpit, meilisearch,
+  rustfs and minio (as rustfs) become services. Version, user and password are vmgen's own, so it tells
+  you what the compose file had.
 - **devcontainer.json**: image, known features, variables, VS Code extensions, and the create and start commands. Its
   Dockerfile, mounts, Docker options and `initializeCommand` are not used; `up` lists what it left out.
 - It only reads, and runs nothing on this computer. A folder with more than 6 projects counts as a collection, and only its top
@@ -67,6 +70,21 @@ does running it in a script).
 - **Still possible:** an allowed site such as GitHub can be sent data (the machine has nothing of yours). Its
   servers appear on localhost here. It is a virtual machine, not a promise against a QEMU or kernel flaw. Opening
   it in VS Code or Zed trusts the machine more than a shell does: do not.
+
+## vmgen cp
+
+`vmgen cp SRC... DST` copies files and folders between this computer and a machine; the side in a machine is `NAME:PATH`,
+and paths there start in the project folder. It is for files outside the project folder, and for `vmgen try` machines,
+which share no folder with this computer. It starts a stopped machine.
+
+- **Names** work as with `cp`: into DST when that is a folder, otherwise DST is the new name. A file that exists is
+  replaced only with `--force`; a folder that exists is never added to.
+- **Coming out**, what a machine sends is not trusted. It is written only under the name you gave; a copy with names
+  that lead out of the folder is refused and removed; links that lead out, devices and pipes are left out and listed;
+  setuid is dropped. A copy stops before this computer's disk has less than 1 GiB free.
+- **Going in**, all of a folder is copied, also `.env` files, which `vmgen try FOLDER` leaves out.
+- **Still possible:** the files themselves are a stranger's. A copied folder can hold a `.git` with settings that run
+  programs, so look before you use git, an editor or a build in it.
 
 ## The project file
 
@@ -202,6 +220,13 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
   memory and hands it back: 930 MiB went to 290 MiB about 2 minutes after a cargo build.
 - **Snapshots** are qcow2 snapshots of the environment's own disk (installed packages, home, /etc), taken
   live. Not in them: the project folder (on this computer; use git) and the settings from `vmgen set`.
+- **Clones** (`vmgen clone NAME FOLDER`): a second machine for another folder, with the settings and disk contents of the
+  first: packages, service data, the home folder inside. Only the machine's own layer is copied (blocks are shared on btrfs
+  and XFS), after a check that there is room. A running machine is copied as it is at one moment and goes on. The clone
+  gets its own ssh host key, machine id and host name before it is reachable. It starts without snapshots, the first
+  one's download layer, `-p` ports, allowed localhost ports and git access; `clone` says which of these it left out. The
+  old project path inside leads to the new project. Presets such as `gui`, `gpu` and `mic` stay. The project's setup runs
+  again. In a Git worktree, git itself does not work inside a machine: the repository is outside the folder.
 - **Paused machines**: QEMU pauses a machine when it cannot write its disk, for example when this computer's
   disk is full. `vmgen ls` says so; `vmgen start` (or shell, run, an editor) resumes it once 1 GB is free.
 - **Several commands at once** (an editor and a shell waking the same machine): each waits for the one before it,
@@ -258,8 +283,11 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
   `apt`, `services`, `include` (other presets), `check`. `vmgen doctor --presets NAME...` tries them.
 - **Services** (`--service postgres,redis`, on `new` or `set`; `--without redis` takes one out): containers in
   one Podman pod inside, started with the machine and reached on localhost. Data stays until `vmgen rm`.
-  Built in: postgres (password `dev`), redis, mariadb (password `dev`), mongodb. Your own:
-  `~/.vms/services/NAME.service` with `image`, `port`, `env`, `volume`. A running service does not keep the
+  Built in: postgres (password `dev`), redis, mariadb (password `dev`), mongodb, mysql (password `dev`), rabbitmq
+  (`guest`/`guest`, web page on 15672), nats (without JetStream), mailpit (SMTP on 1025, web page on 8025),
+  meilisearch, rustfs (S3 storage on 9000, web page at `localhost:9001/rustfs/console/`, both keys `rustfsadmin`; MinIO is no longer
+  maintained). Your own: `~/.vms/services/NAME.service` with `image`, `port`, `env`, `volume`, and `ports` for
+  more ports (`ports: 8025 8026`). A running service does not keep the
   machine awake (`vmgen set NAME --idle 0`). Docker does not work inside.
 - **Building GUI apps** needs their headers too, which `gui` does not add. A GPUI 0.2 app built with
   `--with gui,rust --apt libxkbcommon-dev,libxkbcommon-x11-dev,libwayland-dev,libvulkan-dev,libfontconfig-dev,libfreetype-dev,libx11-xcb-dev,libxcb1-dev,libzstd-dev,libasound2-dev,cmake,clang`
