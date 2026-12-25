@@ -204,7 +204,6 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - `vmgen reset` in a throwaway VMGEN_HOME with a real machine: the question defaults to no without a terminal, `-y` stopped and
   removed the machine and emptied the folder, `presets/` and the project folder stayed, `--keep-downloads` kept `.cache` and `.tools`
   (shown in the question only; the wipe itself was run without it). Never run against ~/.vms by me.
-- Found: `vmgen new rp . --with rust` in a folder whose vmgen.yaml also says rust lists it twice (`rust,rust`) in `vmgen ls`.
 - Not tried: a real VS Code or Zed window from `up`, the dashboard's `u` key, a compose file with a build step or other images.
 
 ## Verified 2026-12-24 (what takes space; `vmgen tools prune`, `vmgen cache`)
