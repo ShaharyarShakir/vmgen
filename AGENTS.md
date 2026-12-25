@@ -136,6 +136,12 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - Not tried: the owner's desktop, keyboard and mouse, snapshots of a GPU machine, a kernel upgrade inside,
   GPU memory under load, AMD or NVIDIA, other distributions (they need `libvulkan.so` findable by QEMU).
 
+## Verified 2026-12-24 (KVM inside without joining a group)
+- A udev rule in the base opens /dev/kvm to the machine's one user. `qemu-system-x86_64 -accel kvm -cpu host` booted a boot sector
+  inside, also after a restart, as a user in no extra group. Whole `vmgen doctor` passed with the rebuilt base (66 s).
+- Machines on an older base keep the closed one. Not tried: AMD, a Linux kernel booted with KVM inside, a computer without nested
+  virtualization (doctor then says "not here").
+
 ## Git in a machine (2026-12-16)
 - `--git`: `vmgen doctor` checked your git email inside, the agent in your session and none for vmgen's own
   commands; the short prompt was seen in `vmgen shell`. Not tried: a real push to GitHub (the agent held no key),

@@ -97,6 +97,8 @@ func cmdDoctor(args []string) error {
 	} else {
 		check("file made inside is yours here", false, fmt.Sprint(err, serr))
 	}
+	out, _ = in("[ ! -e /dev/kvm ] && echo not here || { [ -r /dev/kvm ] && [ -w /dev/kvm ] && echo open || echo no permission; }")
+	check("KVM inside, where there is any", out == "open" || out == "not here", out)
 	_, err = in("test -w /var/cache/vmgen/cargo && ! touch /opt/vmgen-tools/.x 2>/dev/null")
 	check("cache writable, tools read-only", err == nil, "")
 	// what a machine writes into the shared cache must stay in the machine's own layer
