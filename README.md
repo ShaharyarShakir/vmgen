@@ -484,3 +484,7 @@ Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml`: tests, a st
 `go` comes from the flake: `nix develop --command sh -c 'go vet ./... && go test ./... && make build && make install'`.
 Dependencies are vendored. Host programs: qemu, virtiofsd, passt (with pasta), nftables, util-linux (sfdisk), openssh, mise
 (on NixOS vmgen fetches them with nix-shell the first time).
+
+## License
+
+[Apache License 2.0](LICENSE). The libraries in `vendor/` keep their own licenses.

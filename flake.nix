@@ -33,6 +33,7 @@
           '';
           meta = {
             description = "Development environments in small Debian VMs";
+            license = pkgs.lib.licenses.asl20;
             mainProgram = "vmgen";
             platforms = systems;
           };
