@@ -87,12 +87,21 @@ func TestIconAndTooltip(t *testing.T) {
 	if len(pixmap(22, colorIdle)) != 22*22*4 {
 		t.Fatal("pixmap size")
 	}
-	px := pixmap(22, colorRunning)
-	if px[0] != 0 { // the corner is outside the rounded square
-		t.Fatalf("corner alpha %d", px[0])
-	}
-	if px[(11*22+11)*4] != 255 {
-		t.Fatal("center must be opaque")
+	px := pixmap(50, colorRunning) // one pixel is 2 units of docs/icon.svg
+	at := func(x, y int) [4]uint8 { return [4]uint8(px[(y*50+x)*4:]) }
+	for _, c := range []struct {
+		what string
+		x, y int
+		want [4]uint8
+	}{
+		{"outside the corner", 0, 0, [4]uint8{}},
+		{"this computer", 10, 10, [4]uint8{255, 0x4b, 0x51, 0xd6}},
+		{"the gap", 23, 37, [4]uint8{}},
+		{"the machine", 37, 37, [4]uint8{255, 0xff, 0xc0, 0x2e}},
+	} {
+		if got := at(c.x, c.y); got != c.want {
+			t.Errorf("%s: %v, want %v", c.what, got, c.want)
+		}
 	}
 	if iconFor(nil) != "idle" || iconFor([]Machine{{State: "running"}}) != "running" ||
 		iconFor([]Machine{{State: "running"}, {State: "io-error"}}) != "paused" {

@@ -279,6 +279,10 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - Not tried: the question at a terminal, `up --repo`, bare repositories, git-lfs, a push to GitHub, VS Code and Zed, GPU machines
   (Debian's kernel), systems without user namespaces (read-only: tests only do the mounts), two machines committing at the same moment.
 
+## Logo (2026-12-25, chosen by the owner)
+- "Set apart": the big shape is this computer, the yellow square a machine. `docs/icon.svg`, `docs/cover.svg` (its text is outlines, so it needs
+  no font) and `internal/tray/icon.go` (the same shapes in code) must stay alike. Not tried: the new tray icon in a real bar.
+
 ## Not supported / open
 - Without `--with gpu`, drawing is by the CPU. OpenGL is by the CPU always.
 - X11-only programs do not show.

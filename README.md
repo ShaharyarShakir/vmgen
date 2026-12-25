@@ -1,5 +1,4 @@
-<p align="center"><img src="docs/icon.svg" width="96" alt=""></p>
-<h1 align="center">vmgen</h1>
+<h1 align="center"><img src="docs/cover.svg" width="100%" alt="vmgen: a small machine for each project, ready in seconds"></h1>
 <p align="center">A small Debian machine for each project, ready in seconds.<br>
 Your code stays in its folder on this computer; tools, servers and databases run inside the machine.</p>
 <p align="center">
@@ -182,7 +181,7 @@ At a terminal, what you leave out is searched for: type a few letters, `enter`.
   `internal/dbus`, no library). **A click on the icon opens the dashboard in a small window of its own** (a terminal
   at 84x26 characters, class `vmgen`; the next click closes it); the right button shows the menu. On Hyprland the tray
   adds the rule that floats and centres the class `vmgen` (Lua `hyprctl eval` on 0.55, the `windowrule` text of 0.53
-  and of older versions); on another compositor add your own rule for the class `vmgen`. The menu lists the environments (green icon: something runs, orange: one is paused);
+  and of older versions); on another compositor add your own rule for the class `vmgen`. The menu lists the environments (the icon's small square is yellow when something runs, orange when one is paused, grey when all are stopped);
   each has Start/Stop/Resume, Open in VS Code or Zed, Shell and Logs (these two open a terminal window: `$TERMINAL`, else kitty, foot, alacritty, ghostty, wezterm, gnome-terminal, konsole or xterm, with the window class `vmgen` so a compositor rule can float it). "Add environment…" runs `vmgen new` (the folder search) and "Open dashboard" the dashboard in such a window. It reads the state files every 2 s and runs `vmgen` for
   actions; failures show as a desktop notification. It registers again when the bar restarts. `vmgen tray --install` makes it a systemd user service that starts at login (`--remove` undoes it); or use your
   compositor's autostart (`exec-once = vmgen tray`). A second copy refuses to start. Notifications: a machine QEMU
