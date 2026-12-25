@@ -232,6 +232,12 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - `info`, `stats` (#42) agreed with ps and du, and did not hold up the idle stop. Not on try, GPU or microphone machines.
 - Several agents on this laptop: `vmgen doctor` has fixed machine names, so one at a time; other machines may run beside it.
 
+## Verified 2026-12-24 (try machines: a name lookup fails at once)
+- Before: QEMU's cut-off network dropped the questions, so one lookup outside the proxy took 36 s or more and doctor's check
+  184 s. Now systemd-resolved is masked at each start and the name server is 127.0.0.1, where nothing listens: 3 ms.
+- Whole doctor passed on main plus this: 96 s with the base built (before: over 280 s). `localhost`, apt, an allowed and a
+  refused site work as before. A kept try machine, stopped and started again: 4 ms, and PyPI still answered.
+
 ## Verified 2026-12-22 (vmgen.yaml and vmgen.lock, on throwaway machines)
 - Made from a file: node, jq, redis, env, setup once, a dev server at every start, both pinned in the lock. A second
   machine from an older lock got node 22.23.5 and pnpm 12.29.0 while the store had newer ones.

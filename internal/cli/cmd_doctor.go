@@ -324,8 +324,10 @@ func tryChecks(base string, check func(string, bool, string)) {
 	_, err = envs.CopyIn(base, e, src, io.Discard)
 	out, lerr := in("cd " + sh.Quote(e.Folder) + " && ls -A")
 	check("try: code copied, not .env", err == nil && lerr == nil && out == "go.mod", strings.ReplaceAll(out, "\n", " "))
-	out, _ = in("curl --noproxy '*' -s -m 5 https://deb.debian.org >/dev/null && echo direct; getent hosts example.com")
+	out, _ = in("curl --noproxy '*' -s -m 5 https://deb.debian.org >/dev/null && echo direct; timeout 60 getent hosts example.com")
 	check("try: no network of its own", out == "", out)
+	out, _ = in("timeout 5 getent hosts example.com; echo $?; getent hosts localhost >/dev/null || echo no localhost")
+	check("try: a name lookup fails at once", out == "2", strings.ReplaceAll(out, "\n", " "))
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err == nil {
 		defer l.Close()

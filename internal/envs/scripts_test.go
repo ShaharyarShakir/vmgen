@@ -26,6 +26,7 @@ func TestShellTextParses(t *testing.T) {
 		"profile":            profileHead + waitShares + homeLinks + rustupLinks + shortPrompt,
 		"newest kernel":      newestKernel,
 		"apt proxy":          aptProxy,
+		"no lookups":         noLookups,
 		"name server":        setNameServer("192.0.2.1"),
 		"services, none":     servicesScript(nil, nil),
 		"services, all":      servicesScript(all, nil),

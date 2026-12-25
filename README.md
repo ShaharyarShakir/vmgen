@@ -64,7 +64,7 @@ does running it in a script).
   leaves out `node_modules`, `target`, `.venv` and `.env` files.
 - **Network:** cut off, except a proxy vmgen runs here for Debian, GitHub, npm, PyPI, crates.io and the Go proxy.
   `--allow-site HOST`, or `vmgen allow NAME --site HOST` at once. Programs that ignore `http_proxy` reach nothing;
-  there is no DNS and no ssh out. It never connects to private addresses.
+  there is no DNS (a lookup fails at once) and no ssh out. It never connects to private addresses.
 - **Tools:** read from the project's files, but only vmgen's presets and common tools. Its `vmgen.yaml`, services
   and setup commands are not used; the setup commands are shown for you to run.
 - **Still possible:** an allowed site such as GitHub can be sent data (the machine has nothing of yours). Its
