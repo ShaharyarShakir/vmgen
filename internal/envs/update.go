@@ -16,6 +16,7 @@ type Change struct {
 	Service []string // services to add
 	Ports   *[]int   // the new list of forwarded ports
 	Git     *bool    // your git settings and ssh agent
+	Repo    bool     // share the repository its folder is a worktree of
 	Memory  *int
 	CPUs    *int
 	Idle    *int
@@ -28,6 +29,10 @@ func (c Change) apply(e *Env) error {
 	for _, w := range c.Without {
 		if w == "git" && e.Git {
 			e.Git = false
+			continue
+		}
+		if w == "repo" && e.Repo != "" {
+			e.Repo, e.Worktree = "", ""
 			continue
 		}
 		if slices.Contains(e.Services, w) {
@@ -75,6 +80,15 @@ func (c Change) apply(e *Env) error {
 	e.needs()
 	if c.Git != nil {
 		e.Git = *c.Git
+	}
+	if c.Repo {
+		if e.Try {
+			return fmt.Errorf("a try machine does not get a repository of yours")
+		}
+		var err error
+		if e.Repo, e.Worktree, err = FindRepo(e.Folder); err != nil {
+			return err
+		}
 	}
 	if c.Ports != nil {
 		e.Ports = union(nil, *c.Ports)
@@ -176,7 +190,7 @@ func change(base string, e *Env, out io.Writer, edit func(*Env) error) (restart 
 				return false, err
 			}
 		}
-		restart = running && (hadGPU != e.GPU() || !slices.Equal(old.Ports, e.Ports) || old.Memory != e.Memory || old.CPUs != e.CPUs)
+		restart = running && (hadGPU != e.GPU() || old.Repo != e.Repo || old.Worktree != e.Worktree || !slices.Equal(old.Ports, e.Ports) || old.Memory != e.Memory || old.CPUs != e.CPUs)
 	}
 	return restart, nil
 }

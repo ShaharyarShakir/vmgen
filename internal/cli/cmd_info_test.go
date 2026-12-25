@@ -44,7 +44,7 @@ func TestJSONFieldsStay(t *testing.T) {
 	}
 	d, _ := detailedOf(base, e)
 	info := append(slices.Clone(ls), "allow", "base", "cache_bytes", "cpus", "created", "disk_bytes", "extensions",
-		"file_changed", "idle_minutes", "memory_mib", "packages", "services", "sites", "snapshots", "tools", "variables")
+		"file_changed", "idle_minutes", "memory_mib", "packages", "repo", "services", "sites", "snapshots", "tools", "variables")
 	slices.Sort(info)
 	if got := fields(t, d); !slices.Equal(got, info) {
 		t.Errorf("info: %v", got)

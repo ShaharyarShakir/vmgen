@@ -64,11 +64,16 @@ func cmdDoctor(args []string) error {
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return err
 	}
+	// the project is a Git worktree, to check --repo too
+	repo := folder + "-repo"
+	_ = os.RemoveAll(repo)
+	defer os.RemoveAll(repo)
+	gitErr := makeWorktree(repo, folder)
 	var e *envs.Env
 	ok := timed("new (node, first boot)", func() error {
 		var err error
 		e, err = envs.Create(base, envs.Options{Name: name, Folder: folder, Sets: []string{"node"},
-			Git: true, Memory: 1024, CPUs: 2}, io.Discard)
+			Git: true, Repo: gitErr == nil, Memory: 1024, CPUs: 2}, io.Discard)
 		return err
 	})
 	if !ok {
@@ -112,6 +117,7 @@ func cmdDoctor(args []string) error {
 	mine, _ := exec.Command("git", "-C", folder, "config", "--global", "--includes", "user.email").Output()
 	out, _ = in("git config user.email")
 	check("git settings (--git)", out == strings.TrimSpace(string(mine)), matched(out))
+	repoCheck(repo, gitErr, in, check)
 	if os.Getenv("SSH_AUTH_SOCK") != "" {
 		c := e.Login(base, false, "test -S \"$SSH_AUTH_SOCK\"")
 		c.Stdin = nil
@@ -164,6 +170,63 @@ func cmdDoctor(args []string) error {
 	}
 	ui.OK("all checks passed")
 	return nil
+}
+
+func makeWorktree(repo, folder string) error {
+	for _, a := range [][]string{{"init", "-q", repo},
+		{"-C", repo, "-c", "user.name=vmgen", "-c", "user.email=vmgen@localhost", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "first"},
+		{"-C", repo, "worktree", "add", "-q", "-b", "inside", folder}} {
+		if b, err := exec.Command("git", a...).CombinedOutput(); err != nil {
+			return fmt.Errorf("git: %v: %s", err, strings.TrimSpace(string(b)))
+		}
+	}
+	return nil
+}
+
+// repoCheck commits inside, in a Git worktree whose repository is outside the project, and tries to write what must
+// stay read-only there: git here would run it.
+func repoCheck(repo string, made error, in func(string) (string, error), check func(string, bool, string)) {
+	const works, closed = "git in a worktree (--repo)", "its hooks and settings here untouched"
+	if made != nil {
+		check(works, false, made.Error())
+		return
+	}
+	g := sh.Quote(filepath.Join(repo, ".git"))
+	out, err := in("cd /workspace && git log --oneline -1 >/dev/null && git rev-parse --abbrev-ref HEAD")
+	if mode, why := envs.FileSandbox(); mode != "namespace" {
+		check(works, err == nil && out == "inside", "reading only: "+why)
+	} else {
+		out, err = in("cd /workspace && git -c user.name=vmgen -c user.email=vmgen@localhost commit -q --allow-empty -m made-inside")
+		here, _ := exec.Command("git", "-C", repo, "log", "-1", "--format=%s", "inside").Output()
+		// a message means git could not make its lock files, and then a merge never ends
+		check(works, err == nil && out == "" && strings.TrimSpace(string(here)) == "made-inside", out)
+	}
+	// git here replaces files such as the settings; inside they must be the new ones
+	_ = exec.Command("git", "-C", repo, "config", "vmgen.doctor", "new").Run()
+	_ = exec.Command("git", "-C", repo, "branch", "made-here").Run()
+	_ = exec.Command("git", "-C", repo, "pack-refs", "--all").Run()
+	out = ""
+	for i := 0; i < 15 && out != "new made-here"; i++ {
+		time.Sleep(200 * time.Millisecond)
+		out, _ = in("cd /workspace && echo $(git config vmgen.doctor) $(git branch --list --format='%(refname:short)' made-here)")
+	}
+	check("what git here changes is seen inside", out == "new made-here", out)
+	// git works, and this alone fails: packed inside, the refs here would be deleted
+	out, err = in("cd /workspace && git rev-parse -q --verify refs/heads/inside >/dev/null && { git pack-refs --all 2>/dev/null; echo $?; }")
+	check("no packing of refs inside", err == nil && out != "0" && exec.Command("git", "-C", repo, "rev-parse", "-q", "--verify", "refs/heads/inside").Run() == nil, "")
+	_, err = in("cd " + g + " && for f in hooks/pre-commit config HEAD vmgen-x worktrees/x; do echo x | sudo tee -a $f >/dev/null 2>&1; done; test -f config")
+	var changed []string // what is written inside may only be in the machine's own layer
+	for _, f := range []string{"hooks/pre-commit", "vmgen-x", "worktrees/x"} {
+		if _, err := os.Lstat(filepath.Join(repo, ".git", f)); err == nil {
+			changed = append(changed, f)
+		}
+	}
+	for _, f := range []string{"config", "HEAD"} {
+		if b, err := os.ReadFile(filepath.Join(repo, ".git", f)); err != nil || strings.HasSuffix(string(b), "x\n") {
+			changed = append(changed, f)
+		}
+	}
+	check(closed, err == nil && len(changed) == 0, strings.Join(changed, " "))
 }
 
 // editCheck edits a file here while a watcher runs inside (Node's own, which vite and nodemon are built on).

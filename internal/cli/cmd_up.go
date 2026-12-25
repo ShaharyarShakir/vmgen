@@ -18,7 +18,7 @@ import (
 
 func init() { register(cmdUp, "up") }
 
-const upUsage = `usage: vmgen up [FOLDER] [-y] [--git] [--trust] [--code | --zed | --no-shell]
+const upUsage = `usage: vmgen up [FOLDER] [-y] [--git] [--repo] [--trust] [--code | --zed | --no-shell]
 
   Everything a project needs, in one command. The first time it finds out what the project uses, shows the plan,
   writes vmgen.yaml, makes the machine and opens a shell in it. After that it starts the machine, brings it up
@@ -29,6 +29,8 @@ const upUsage = `usage: vmgen up [FOLDER] [-y] [--git] [--trust] [--code | --zed
 
   -y, --yes     do not ask about the plan (needed in scripts)
   --git         your git settings, and your ssh agent while you are connected
+  --repo        for a Git worktree: share its repository too, so git works inside (vmgen new --help). Without
+                it you are asked when the machine is made; -y alone leaves it out
   --trust       say yes to what the project asks of this computer (vmgen apply --help)
   --code, --zed open that editor instead of a shell
   --no-shell    only get it running`
@@ -36,6 +38,7 @@ const upUsage = `usage: vmgen up [FOLDER] [-y] [--git] [--trust] [--code | --zed
 type upOptions struct {
 	folder                string
 	yes, git, trust, stay bool
+	repo                  bool
 	editor                string
 }
 
@@ -47,6 +50,8 @@ func parseUp(args []string) (upOptions, error) {
 			o.yes = true
 		case "--git":
 			o.git = true
+		case "--repo":
+			o.repo = true
 		case "--trust":
 			o.trust = true
 		case "--no-shell":
@@ -115,6 +120,15 @@ func upOld(base string, e *envs.Env, o upOptions) error {
 		on := true
 		if _, err := envs.Update(base, e, envs.Change{Git: &on}, os.Stdout); err != nil {
 			return ui.Die("%v", err)
+		}
+	}
+	if o.repo && e.Repo == "" {
+		need, err := envs.Update(base, e, envs.Change{Repo: true}, os.Stdout)
+		if err != nil {
+			return ui.Die("%v", err)
+		}
+		if need {
+			ui.Info("git works inside from the next start (vmgen stop %s, then vmgen up)", e.Name)
 		}
 	}
 	if e.FileChanged() {
@@ -196,6 +210,14 @@ func upNew(base, folder string, o upOptions) (*envs.Env, error) {
 	}
 	if o.trust {
 		args = append(args, "--trust")
+	}
+	if o.repo {
+		args = append(args, "--repo")
+	} else if o.yes {
+		if envs.WorktreeOutside(folder) {
+			ui.Info("this is a Git worktree, so git will not work inside: its repository is elsewhere (vmgen set %s --repo shares it)", name)
+		}
+		args = append(args, "--no-repo")
 	}
 	if p == nil {
 		// asked before anything is written, so a no leaves the project as it was

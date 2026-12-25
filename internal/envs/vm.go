@@ -45,6 +45,11 @@ func Create(base string, o Options, out io.Writer) (*Env, error) {
 		return nil, err
 	}
 	e.needs()
+	if o.Repo {
+		if e.Repo, e.Worktree, err = FindRepo(e.Folder); err != nil {
+			return nil, err
+		}
+	}
 	if err := e.checkTry(); err != nil {
 		return nil, err
 	}
@@ -210,7 +215,7 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 	profile += shortPrompt
 	// a login lands in the project folder, unless vmgen shell already went to a folder in it
 	profile += "if [ \"$PWD\" = \"$HOME\" ]; then cd " + sh.Quote(e.Folder) + " 2>/dev/null; fi\n"
-	conf := fmt.Sprintf("NAME=%s\nVMUSER=%s\nPROJECT=%s\nIDLE=%d\n", e.Name, u.Name, sh.Quote(e.Folder), e.Idle)
+	conf := fmt.Sprintf("NAME=%s\nVMUSER=%s\nPROJECT=%s\nIDLE=%d\n", e.Name, u.Name, sh.Quote(e.Folder), e.Idle) + e.repoMount()
 	d := e.guestDir(base)
 	if err := os.MkdirAll(d, 0o755); err != nil {
 		return err
@@ -319,7 +324,12 @@ func (e *Env) shares(base string) []share {
 		// a cache of its own, and no folder of this computer
 		return append(s, share{"cache", filepath.Join(e.dir(base), "cache"), false})
 	}
-	return append(s, share{"cache", toolchain.CacheDir(base), false}, share{"project", e.Folder, false})
+	s = append(s, share{"cache", toolchain.CacheDir(base), false}, share{"project", e.Folder, false})
+	if e.Repo != "" && !e.noRepo {
+		ok, _ := canLayer()
+		s = append(s, share{"repo", e.Repo, !ok})
+	}
+	return s
 }
 
 // Start boots the environment in the background and waits for its ssh. It does nothing when it runs.
@@ -431,6 +441,16 @@ func start(base string, e *Env, out io.Writer) (err error) {
 	if why != "" {
 		fmt.Fprintf(out, "note: the servers of the shared folders run without their sandbox here (%s)\n", why)
 	}
+	if e.Repo != "" {
+		// again at each start: the main repository can change, also from another machine
+		err := checkRepo(e.Repo, e.Worktree)
+		e.noRepo = err != nil
+		if err != nil {
+			fmt.Fprintf(out, "note: git does not work inside: %v\n", err)
+		} else if ok, why := canLayer(); !ok {
+			fmt.Fprintf(out, "note: git inside can read the repository but not commit (%s)\n", why)
+		}
+	}
 	shares := e.shares(base)
 	for _, s := range shares {
 		args := []string{"--socket-path=" + filepath.Join(run, s.tag+".sock"), "--shared-dir=" + s.dir,
@@ -439,6 +459,9 @@ func start(base string, e *Env, out io.Writer) (err error) {
 			args = append(args, "--readonly")
 		}
 		v := exec.Command("virtiofsd", args...)
+		if s.tag == "repo" && !s.readonly {
+			v = repoServer(e.Repo, e.Worktree, args)
+		}
 		if s.tag == "cache" && !e.Try {
 			if layered, why := canLayer(); layered {
 				v, err = e.layeredServer(base, args)

@@ -174,7 +174,7 @@ may be added later, but these keep their names and meaning. Lists are `[]` when 
 - **`vmgen ls --json`**, a list: `name`, `state` (`stopped`, `running` or `paused`), `reason` (QEMU's word for a pause,
   such as `io-error`), `folder`, `try`, `with`, `git`, `ports` (`inside`, `here`, `always`: from `-p`), `ssh` (`NAME.vmgen`).
 - **`vmgen info [NAME] --json`**, one object: the same, and `tools` (`spec`, `name`, `version`: `""` when it has no exact
-  one), `packages`, `services` (`name`, `image`, `port`), `allow`, `sites` (of a try machine), `variables` (names only),
+  one), `packages`, `repo` (the `.git` folder of `--repo`, or `""`), `services` (`name`, `image`, `port`), `allow`, `sites` (of a try machine), `variables` (names only),
   `extensions`, `memory_mib`, `cpus`, `idle_minutes` (0: never), `snapshots` (`name`, `taken`; `null` when they could not
   be read), `disk_bytes`, `cache_bytes`, `file_changed` (`vmgen apply` is due), `base`, `created`.
 - **`vmgen stats [NAME] --json`**, a list of the running machines, or the named one in any state: `name`, `state`,
@@ -229,7 +229,16 @@ from deb.debian.org) is fetched on the first search and at most weekly, into `~/
   gets its own ssh host key, machine id and host name before it is reachable. It starts without snapshots, the first
   one's download layer, `-p` ports, allowed localhost ports and git access; `clone` says which of these it left out. The
   old project path inside leads to the new project. Presets such as `gui`, `gpu` and `mic` stay. The project's setup runs
-  again. In a Git worktree, git itself does not work inside a machine: the repository is outside the folder.
+  again.
+- **Git worktrees**: a worktree's history is in the main repository's `.git`, outside the project folder. `--repo` (`new`,
+  `up`, `clone`, `set`; at a terminal they ask) shares that `.git` at the same path. Writable are only `objects`, `refs`,
+  `logs` and the worktree's own folder; hooks, settings and other worktrees are read-only. Commit, switch, merge, stash,
+  rebase, fetch, push and tag work. Not inside: `git gc`, `git config`, `git worktree add`, saving a new branch's upstream
+  and deleting a branch git has packed; do those here. (`git worktree add` inside fails, but can leave
+  its new branch behind.) Programs inside can damage or delete the repository's branches and history, so keep it
+  pushed. As in every project folder, they can also change the worktree's own `.git` file, so git run here in that folder
+  trusts what the machine wrote. `vmgen set NAME --without repo` takes it back. Where programs may not make user
+  namespaces, git inside can only read.
 - **Paused machines**: QEMU pauses a machine when it cannot write its disk, for example when this computer's
   disk is full. `vmgen ls` says so; `vmgen start` (or shell, run, an editor) resumes it once 1 GB is free.
 - **Several commands at once** (an editor and a shell waking the same machine): each waits for the one before it,
