@@ -171,15 +171,11 @@ right after an update. It starts nothing and uses no network.
 `vmgen ls`, `info` and `stats` take `--json`. They only read: nothing is started, and the idle time goes on. Fields
 may be added later, but these keep their names and meaning. Lists are `[]` when empty.
 
-- **`vmgen ls --json`**, a list: `name`, `state` (`stopped`, `running` or `paused`), `reason` (QEMU's word for a pause,
-  such as `io-error`), `folder`, `try`, `with`, `git`, `ports` (`inside`, `here`, `always`: from `-p`), `ssh` (`NAME.vmgen`).
-- **`vmgen info [NAME] --json`**, one object: the same, and `tools` (`spec`, `name`, `version`: `""` when it has no exact
-  one), `packages`, `services` (`name`, `image`, `port`), `allow`, `sites` (of a try machine), `variables` (names only),
-  `extensions`, `memory_mib`, `cpus`, `idle_minutes` (0: never), `snapshots` (`name`, `taken`; `null` when they could not
-  be read), `disk_bytes`, `cache_bytes`, `file_changed` (`vmgen apply` is due), `base`, `created`.
-- **`vmgen stats [NAME] --json`**, a list of the running machines, or the named one in any state: `name`, `state`,
-  `reason`, `uptime_seconds`, `disk_bytes`, `cache_bytes`, and `qemu`, `helpers` and `total`, each with `processes`,
-  `memory_bytes`, `cpu_seconds` (since they started) and `cpu_percent` (over one second; 100 is one processor).
+| Command | Returns | Fields |
+| --- | --- | --- |
+| `vmgen ls --json` | a list | `name`, `state` (`stopped`, `running` or `paused`), `reason` (QEMU's word for a pause, such as `io-error`), `folder`, `try`, `with`, `git`, `ports` (`inside`, `here`, `always`: from `-p`), `ssh` (`NAME.vmgen`) |
+| `vmgen info [NAME] --json` | one object | the same as `ls`, and `tools` (`spec`, `name`, `version`: `""` when it has no exact one), `packages`, `services` (`name`, `image`, `port`), `allow`, `sites` (of a try machine), `variables` (names only), `extensions`, `memory_mib`, `cpus`, `idle_minutes` (0: never), `snapshots` (`name`, `taken`; `null` when they could not be read), `disk_bytes`, `cache_bytes`, `file_changed` (`vmgen apply` is due), `base`, `created` |
+| `vmgen stats [NAME] --json` | a list of the running machines, or the named one in any state | `name`, `state`, `reason`, `uptime_seconds`, `disk_bytes`, `cache_bytes`, and `qemu`, `helpers` and `total`, each with `processes`, `memory_bytes`, `cpu_seconds` (since they started) and `cpu_percent` (over one second; 100 is one processor) |
 
 `vmgen stats` reads `/proc` here. The helpers are the folder servers, the network, and the forwarding of ports and
 windows. They have the machine's memory mapped too; it is counted once, with QEMU. Your own `vmgen shell` and editor
@@ -187,131 +183,182 @@ connections are not counted. Disk is the machine's own disk with its snapshots, 
 
 ## The dashboard
 
-The machines are on the left (also "new machine" and "this computer": its load, vmgen's disk use and the
-shared tools). The selected machine has the tabs Info, Tools, Services, Ports and Log. `a` (or `/`) opens one
-search over presets, services, mise tools and Debian packages: type, `space` ticks, `enter` shows what will
-happen, `enter` again does it; the search and ticks are gone afterwards. `x` removes. `enter` opens a shell,
-`s` starts or stops, `u` updates a machine whose `vmgen.yaml` changed, `o`/`z` open VS Code/Zed (asking which folder), in a new machine's Folder field `enter`
-or typing searches your projects, `p` takes a snapshot, `d` deletes, `?` lists the keys. A
-command's output shows at the bottom while it runs, and stays when it failed. The Debian package list (13 MB
-from deb.debian.org) is fetched on the first search and at most weekly, into `~/.vms/.host`.
+Run `vmgen` with no arguments in a terminal. The machines are on the left (also "new machine" and "this computer":
+its load, vmgen's disk use and the shared tools). The selected machine has the tabs **Info, Tools, Services, Ports
+and Log**.
+
+| Key | Does |
+| --- | --- |
+| `a` or `/` | one search over presets, services, mise tools and Debian packages: type, `space` ticks, `enter` shows what will happen, `enter` again does it; the search and ticks are gone afterwards |
+| `enter` | opens a shell |
+| `s` | starts or stops |
+| `u` | updates a machine whose `vmgen.yaml` changed |
+| `o` / `z` | open VS Code / Zed (asking which folder) |
+| `p` | takes a snapshot |
+| `x` | removes the ticked item |
+| `d` | deletes the machine |
+| `?` | lists the keys |
+
+In a new machine's Folder field, `enter` or typing searches your projects. A command's output shows at the bottom
+while it runs, and stays when it failed. The Debian package list (13 MB from deb.debian.org) is fetched on the first
+search and at most weekly, into `~/.vms/.host`.
 
 ## How it works
 
-- **Base disk, once.** The official Debian 13 cloud image (checksum checked), grown to 32G, with build tools,
-  git, ssh and your user (same name, uid and gid as here). Built by booting it once; takes about 1.5 to 2 minutes.
-  It is rebuilt only when vmgen's guest scripts change (`vmgen base --refresh` for a newer Debian).
-- **Git repositories**: `vmgen new` in a folder inside a Git repository makes the environment for the
-  repository's top folder (named after it), as the earlier vmgen did. A repository at your home folder
-  (dotfiles) does not count. `vmgen shell` and `vmgen run` start in the folder you are in when it is part of the
-  project, otherwise in the project folder.
+[The machine](#the-machine) · [Projects and editors](#projects-and-editors) · [Network and isolation](#network-and-isolation) ·
+[Windows, sound and GPU](#windows-sound-and-gpu) · [Presets, languages and services](#presets-languages-and-services) · [The helper](#the-helper)
+
+### The machine
+
+- **Base disk, once.** The official Debian 13 cloud image (checksum checked), grown to 32G, with build tools, git,
+  ssh and your user (same name, uid and gid as here). Built by booting it once; takes about 1.5 to 2 minutes. It is
+  rebuilt only when vmgen's guest scripts change (`vmgen base --refresh` for a newer Debian).
 - **One small disk per environment** (qcow2 on top of the base). Deleting it never touches the project folder.
-- **QEMU microvm** with the cloud-hypervisor kernel, systemd inside; ssh answers about 2.2 s after start
-  (the guest boots in 1.5 s; units it does not need, such as binfmt, the EFI mount and RSA host keys, are off).
-- **Folders over virtiofs**: the project folder at the same path inside (and `/workspace`), read-write;
-  the shared tool store `$VMGEN_HOME/.tools` read-only at `/opt/vmgen-tools`; one shared download cache
-  (`cargo`, `pnpm`, `go`, `uv`, `apt`...) at `/var/cache/vmgen`.
-- **Tools** are installed once with mise on this computer, used by every environment. `--with` takes the sets
-  from `vmgen sets` (node, python, rust, go, c, zig, java, deno, ruby, php, elixir, dotnet, kernel, embedded, ethereum,
-  solana, gui, gpu) or any mise tool
-  (`zig@0.13`, `terraform`, `github:owner/repo`). `--apt` adds Debian packages inside.
-- **Memory**: `-m` is the most the machine can use. Freed memory goes back to this computer (virtio-balloon
-  free page reporting). An idle environment (no logins, no connections) powers off after `--idle` minutes
-  (default 30); `vmgen shell`, `run` or an ssh connection starts it again.
-- **Giving memory back after a build**: page cache and scattered free pages stay with the machine after a
-  build. When it goes quiet (load under 0.3 for a minute after being busy), it drops its cache, packs free
-  memory and hands it back: 930 MiB went to 290 MiB about 2 minutes after a cargo build.
-- **Snapshots** are qcow2 snapshots of the environment's own disk (installed packages, home, /etc), taken
-  live. Not in them: the project folder (on this computer; use git) and the settings from `vmgen set`.
-- **Clones** (`vmgen clone NAME FOLDER`): a second machine for another folder, with the settings and disk contents of the
-  first: packages, service data, the home folder inside. Only the machine's own layer is copied (blocks are shared on btrfs
-  and XFS), after a check that there is room. A running machine is copied as it is at one moment and goes on. The clone
-  gets its own ssh host key, machine id and host name before it is reachable. It starts without snapshots, the first
-  one's download layer, `-p` ports, allowed localhost ports and git access; `clone` says which of these it left out. The
-  old project path inside leads to the new project. Presets such as `gui`, `gpu` and `mic` stay. The project's setup runs
-  again. In a Git worktree, git itself does not work inside a machine: the repository is outside the folder.
-- **Paused machines**: QEMU pauses a machine when it cannot write its disk, for example when this computer's
-  disk is full. `vmgen ls` says so; `vmgen start` (or shell, run, an editor) resumes it once 1 GB is free.
+- **QEMU microvm** with the cloud-hypervisor kernel, systemd inside. ssh answers about 2.2 s after start (the guest
+  boots in 1.5 s; units it does not need, such as binfmt, the EFI mount and RSA host keys, are off).
+- **Folders over virtiofs:**
+  - the project folder at the same path inside (and `/workspace`), read-write;
+  - the shared tool store `$VMGEN_HOME/.tools`, read-only, at `/opt/vmgen-tools`;
+  - one shared download cache (`cargo`, `pnpm`, `go`, `uv`, `apt`...) at `/var/cache/vmgen`.
+- **Tools** are installed once with mise on this computer and used by every environment. `--with` takes the sets
+  from `vmgen sets` (node, python, rust, go, c, zig, java, deno, ruby, php, elixir, dotnet, kernel, embedded,
+  ethereum, solana, gui, gpu) or any mise tool (`zig@0.13`, `terraform`, `github:owner/repo`). `--apt` adds Debian
+  packages inside.
+- **Memory:** `-m` is the most the machine can use. Freed memory goes back to this computer (virtio-balloon free
+  page reporting). An idle environment (no logins, no connections) powers off after `--idle` minutes (default 30);
+  `vmgen shell`, `run` or an ssh connection starts it again.
+- **Giving memory back after a build:** page cache and scattered free pages stay with the machine after a build.
+  When it goes quiet (load under 0.3 for a minute after being busy), it drops its cache, packs free memory and hands
+  it back: 930 MiB went to 290 MiB about 2 minutes after a cargo build.
+- **Snapshots** are qcow2 snapshots of the environment's own disk (installed packages, home, `/etc`), taken live.
+  Not in them: the project folder (on this computer; use git) and the settings from `vmgen set`.
+- **Clones** (`vmgen clone NAME FOLDER`): a second machine for another folder, with the settings and disk contents
+  of the first: packages, service data, the home folder inside.
+  - Only the machine's own layer is copied (blocks are shared on btrfs and XFS), after a check that there is room.
+  - A running machine is copied as it is at one moment and goes on.
+  - The clone gets its own ssh host key, machine id and host name before it is reachable.
+  - It starts without snapshots, the first one's download layer, `-p` ports, allowed localhost ports and git
+    access; `clone` says which of these it left out.
+  - The old project path inside leads to the new project. Presets such as `gui`, `gpu` and `mic` stay. The
+    project's setup runs again.
+  - In a Git worktree, git itself does not work inside a machine: the repository is outside the folder.
+- **Paused machines:** QEMU pauses a machine when it cannot write its disk, for example when this computer's disk
+  is full. `vmgen ls` says so; `vmgen start` (or shell, run, an editor) resumes it once 1 GB is free.
 - **Several commands at once** (an editor and a shell waking the same machine): each waits for the one before it,
-  and says so after a second. A start that was cut short, or a machine vmgen lost track of, is picked up by the
-  next `start`, `shell`, `run` or `stop`.
-- **Zed**: `vmgen zed` downloads Zed's remote server for the version of your `zed`/`zeditor` from Zed's GitHub
-  release (sha256 checked against GitHub's digest), keeps one copy in the cache and links it into
-  `~/.zed_server` inside. Needed because zed.dev does not serve every version (nixpkgs Zed 1.3.6 gets "not found").
-- **Network**: passt, run as you. From this computer everything is reached on 127.0.0.1 only: ssh (a random
-  port), the `-p` ports, and every port a program inside listens on (below). The machine can reach the internet.
-- **What a machine cannot reach**: servers on this computer's localhost. When a project needs one, such as a
-  database that runs here, `vmgen allow NAME 5432` makes that port its own `localhost:5432` inside, at once;
-  `--remove 5432` takes it back. The machine's network runs in a namespace of its own (pasta) with a firewall rule
-  (nftables) that refuses every address this computer has: a server here that listens on all addresses, as Docker
-  publishes ports unless told `127.0.0.1:5432:5432`, is not reachable through the LAN, Docker or VPN address. Name
-  lookups, the internet and other computers on your local network work as before. Addresses that appear after the
-  machine started are not in the rule until its next start. Where pasta or nft is missing or the system does not
-  allow user namespaces, passt runs alone and those addresses stay reachable; `vmgen doctor` says which. (passt needs
-  one for itself: on Ubuntu see below.)
-- **What machines share**: the read-only tool store and the downloads. Programs a project installs (`cargo
-  install`, `pnpm add -g`) and cargo's and pnpm's settings stay in its own machine. The shared downloads are read
-  by every machine but written by none: a machine sees them with a layer of its own on top (overlayfs, `envs/NAME/
-  cache-layer`), so what it downloads stays in it, and a hostile project cannot change a package or a program
-  (Solana's platform-tools) another one uses. The cost: a new download is made once per machine, not once for all.
-  Without user namespaces the machine writes into the shared folder, and `vmgen start` says so. The servers of the shared
-  folders run in a sandbox that shows them only their folder, where the system allows user namespaces.
-- **Ports forward themselves**: start a server inside and `http://localhost:PORT` works here, also when it
-  listens only on the machine's localhost. A port taken here gets the next free one; `vmgen ls` shows it as
-  `3000>3001`. Ports under 1024 and from 32768 up (editor and language servers) are left alone.
+  and says so after a second. A start that was cut short, or a machine vmgen lost track of, is picked up by the next
+  `start`, `shell`, `run` or `stop`.
+
+### Projects and editors
+
+- **Git repositories:** `vmgen new` in a folder inside a Git repository makes the environment for the repository's
+  top folder (named after it), as the earlier vmgen did. A repository at your home folder (dotfiles) does not count.
+  `vmgen shell` and `vmgen run` start in the folder you are in when it is part of the project, otherwise in the
+  project folder.
+- **Git and GitHub** (`--git` on `new`, or `vmgen set NAME --git`; `--without git` turns it off):
+  - your global Git name, email and defaults are inside (copied again at each start; `git config --global` inside
+    wins);
+  - `vmgen shell`, `run`, VS Code and Zed carry your ssh agent, so push and pull work over ssh;
+  - your private key stays on this computer, but while you are connected any program inside can use the agent;
+  - the agent needs your key: `ssh-add` once per login, or `AddKeysToAgent yes` in `~/.ssh/config`;
+  - HTTPS credentials, commit signing and your global gitignore are not passed in.
+- **Zed:** `vmgen zed` downloads Zed's remote server for the version of your `zed`/`zeditor` from Zed's GitHub
+  release (sha256 checked against GitHub's digest), keeps one copy in the cache and links it into `~/.zed_server`
+  inside. Needed because zed.dev does not serve every version (nixpkgs Zed 1.3.6 gets "not found").
 - **Edits made here reach file watchers inside** (vite, tsc -w, nodemon, cargo watch), so hot reload works from an
   editor on this computer. The shared folder alone does not do that: the machine sees the new file but gets no
-  event. The helper (below) watches the project folder here and has the machine write zero bytes to the changed
-  file, which its watchers do notice; content and modification time stay. Not watched: `.git`, `node_modules`, `target`, virtual
-  environments and framework caches, and more than 8192 folders (`vmgen start` says when a limit is reached). Not for
-  try machines. A folder made here while a watcher runs: vite, nodemon and others built on chokidar look into it;
-  cargo watch, bacon and TypeScript 7's `tsc -w` do so after a restart. `tsc -w` 7 does not hear of a file deleted here.
-- **Git and GitHub** (`--git` on `new`, or `vmgen set NAME --git`; `--without git` turns it off): your global
-  Git name, email and defaults are inside (copied again at each start; `git config --global` inside wins), and
-  `vmgen shell`, `run`, VS Code and Zed carry your ssh agent, so push and pull work over ssh. Your private key
-  stays on this computer, but while you are connected any program inside can use the agent. The agent needs
-  your key: `ssh-add` once per login, or `AddKeysToAgent yes` in `~/.ssh/config`. HTTPS credentials, commit
-  signing and your global gitignore are not passed in.
-- **Windows** (`--with gui`, or `vmgen set NAME --with gui`): a Wayland program started inside, from a shell,
-  `run` or an editor, opens its window on this desktop, titled `[NAME]`. It works for any language or toolkit
-  that speaks Wayland, with OpenGL and Vulkan **drawn by the CPU** (Vulkan on the GPU: see below). X11-only
-  programs do not show. This needs a Wayland desktop and waypipe 0.9 here (with Nix, vmgen builds Debian's
-  0.9.2 once; 0.11 broke Vulkan programs). A machine with windows can talk to your desktop: the clipboard, and
-  on a desktop without the Wayland security context protocol also things such as reading the screen. Give it
-  only to projects you trust.
-- **Microphone** (`--with mic`): a program inside can record from this computer's microphone. It is captured
-  here only while something inside records, and sound goes one way: the machine cannot reach this computer's
-  sound server, and nothing it plays is heard. Any program in such a machine can record while it runs.
-  `VMGEN_MIC=NODE` picks another PipeWire source than the default. Needs `pw-record` here.
+  event.
+  - The helper watches the project folder here and has the machine write zero bytes to the changed file, which its
+    watchers do notice; content and modification time stay.
+  - Not watched: `.git`, `node_modules`, `target`, virtual environments and framework caches, and more than 8192
+    folders (`vmgen start` says when a limit is reached). Not for try machines.
+  - A folder made here while a watcher runs: vite, nodemon and others built on chokidar look into it; cargo watch,
+    bacon and TypeScript 7's `tsc -w` do so after a restart. `tsc -w` 7 does not hear of a file deleted here.
+- **Ports forward themselves:** start a server inside and `http://localhost:PORT` works here, also when it listens
+  only on the machine's localhost. A port taken here gets the next free one; `vmgen ls` shows it as `3000>3001`.
+  Ports under 1024 and from 32768 up (editor and language servers) are left alone.
+
+### Network and isolation
+
+- **Network:** passt, run as you. From this computer everything is reached on 127.0.0.1 only: ssh (a random port),
+  the `-p` ports, and every port a program inside listens on. The machine can reach the internet.
+- **What a machine cannot reach:** servers on this computer's localhost. When a project needs one, such as a
+  database that runs here, `vmgen allow NAME 5432` makes that port its own `localhost:5432` inside, at once;
+  `--remove 5432` takes it back.
+  - The machine's network runs in a namespace of its own (pasta) with a firewall rule (nftables) that refuses every
+    address this computer has. A server here that listens on all addresses, as Docker publishes ports unless told
+    `127.0.0.1:5432:5432`, is not reachable through the LAN, Docker or VPN address.
+  - Name lookups, the internet and other computers on your local network work as before.
+  - Addresses that appear after the machine started are not in the rule until its next start.
+  - Where pasta or nft is missing or the system does not allow user namespaces, passt runs alone and those
+    addresses stay reachable; `vmgen doctor` says which. (passt needs one for itself: on Ubuntu see below.)
+- **What machines share:** the read-only tool store and the downloads.
+  - Programs a project installs (`cargo install`, `pnpm add -g`) and cargo's and pnpm's settings stay in its own
+    machine.
+  - The shared downloads are read by every machine but written by none: a machine sees them with a layer of its own
+    on top (overlayfs, `envs/NAME/cache-layer`), so what it downloads stays in it, and a hostile project cannot
+    change a package or a program (Solana's platform-tools) another one uses. The cost: a new download is made once
+    per machine, not once for all.
+  - Without user namespaces the machine writes into the shared folder, and `vmgen start` says so. The servers of the
+    shared folders run in a sandbox that shows them only their folder, where the system allows user namespaces.
+
+### Windows, sound and GPU
+
+- **Windows** (`--with gui`, or `vmgen set NAME --with gui`): a Wayland program started inside, from a shell, `run`
+  or an editor, opens its window on this desktop, titled `[NAME]`.
+  - It works for any language or toolkit that speaks Wayland, with OpenGL and Vulkan **drawn by the CPU** (Vulkan on
+    the GPU: see below). X11-only programs do not show.
+  - It needs a Wayland desktop and waypipe 0.9 here (with Nix, vmgen builds Debian's 0.9.2 once; 0.11 broke Vulkan
+    programs).
+  - **Trust:** a machine with windows can talk to your desktop: the clipboard, and on a desktop without the Wayland
+    security context protocol also things such as reading the screen. Give it only to projects you trust.
+- **Microphone** (`--with mic`): a program inside can record from this computer's microphone. It is captured here
+  only while something inside records, and sound goes one way: the machine cannot reach this computer's sound
+  server, and nothing it plays is heard. Any program in such a machine can record while it runs. `VMGEN_MIC=NODE`
+  picks another PipeWire source than the default. Needs `pw-record` here.
 - **GPU** (`--with gpu`, or `vmgen set NAME --with gpu --restart`): Vulkan inside runs on this computer's GPU
-  (virtio-gpu, Venus). It includes `gui`. OpenGL stays on the CPU. Each frame of a window is copied back, so a
-  simple program is no faster; heavier drawing is up to several times faster and uses much less CPU. Such a
-  machine boots its own Debian kernel, which takes a few seconds longer. **It is less isolated:** programs
-  inside talk to this computer's graphics driver. Tried on Intel graphics only.
-- **Presets** (`--with`, `vmgen sets`): `tauri`, `gpui`, `speech`, `containers`, `node`, `rust` and more. Each
-  is a small file; put your own in `~/.vms/presets/NAME.preset`, with `key: value` lines: `about`, `tools`,
-  `apt`, `services`, `include` (other presets), `check`. `vmgen doctor --presets NAME...` tries them.
-- **Kernel and embedded work**: `--with kernel` has what building Linux needs, and QEMU to boot the result inside.
-  Give it `-m 4096 -c 4`. QEMU inside emulates; add `-accel kvm -cpu host` for KVM (when this computer allows
-  nested virtualization; in a machine made before 2026-12-25 run `sudo chmod 666 /dev/kvm` after each start). `--with embedded` has the bare-metal
-  ARM compiler, `gdb-multiarch`, OpenOCD and QEMU for ARM (about 1 GB). USB devices are not passed into a machine, so
-  flashing or debugging a board from inside is not possible: do that from this computer, with the file from the
-  project folder.
-- **PHP and Elixir** are Debian's versions (PHP 8.4, Elixir 1.18), as other versions would have to be compiled.
-- **Services** (`--service postgres,redis`, on `new` or `set`; `--without redis` takes one out): containers in
-  one Podman pod inside, started with the machine and reached on localhost. Data stays until `vmgen rm`.
-  Built in: postgres (password `dev`), redis, mariadb (password `dev`), mongodb, mysql (password `dev`), rabbitmq
-  (`guest`/`guest`, web page on 15672), nats (without JetStream), mailpit (SMTP on 1025, web page on 8025),
-  meilisearch, rustfs (S3 storage on 9000, web page at `localhost:9001/rustfs/console/`, both keys `rustfsadmin`; MinIO is no longer
-  maintained). Your own: `~/.vms/services/NAME.service` with `image`, `port`, `env`, `volume`, and `ports` for
-  more ports (`ports: 8025 8026`). A running service does not keep the
-  machine awake (`vmgen set NAME --idle 0`). Docker does not work inside.
+  (virtio-gpu, Venus). It includes `gui`. OpenGL stays on the CPU.
+  - Each frame of a window is copied back, so a simple program is no faster; heavier drawing is up to several times
+    faster and uses much less CPU.
+  - Such a machine boots its own Debian kernel, which takes a few seconds longer.
+  - **It is less isolated:** programs inside talk to this computer's graphics driver. Tried on Intel graphics only.
 - **Building GUI apps** needs their headers too, which `gui` does not add. A GPUI 0.2 app built with
   `--with gui,rust --apt libxkbcommon-dev,libxkbcommon-x11-dev,libwayland-dev,libvulkan-dev,libfontconfig-dev,libfreetype-dev,libx11-xcb-dev,libxcb1-dev,libzstd-dev,libasound2-dev,cmake,clang`
   (give it `-m 4096 -c 4`).
-- **The helper** behind these is one `vmgen _watch NAME` process per running machine, holding an ssh connection
-  into it; its log is `envs/NAME/helper.log`. It does not keep an idle machine on; an open window or a
-  connected port does.
+
+### Presets, languages and services
+
+- **Presets** (`--with`, `vmgen sets`): `tauri`, `gpui`, `speech`, `containers`, `node`, `rust` and more. Each is a
+  small file; put your own in `~/.vms/presets/NAME.preset`, with `key: value` lines: `about`, `tools`, `apt`,
+  `services`, `include` (other presets), `check`. `vmgen doctor --presets NAME...` tries them.
+- **Kernel and embedded work:**
+  - `--with kernel` has what building Linux needs, and QEMU to boot the result inside. Give it `-m 4096 -c 4`.
+  - QEMU inside emulates; add `-accel kvm -cpu host` for KVM (when this computer allows nested virtualization; in a
+    machine made before 2026-12-25 run `sudo chmod 666 /dev/kvm` after each start).
+  - `--with embedded` has the bare-metal ARM compiler, `gdb-multiarch`, OpenOCD and QEMU for ARM (about 1 GB).
+  - USB devices are not passed into a machine, so flashing or debugging a board from inside is not possible: do that
+    from this computer, with the file from the project folder.
+- **PHP and Elixir** are Debian's versions (PHP 8.4, Elixir 1.18), as other versions would have to be compiled.
+- **Services** (`--service postgres,redis`, on `new` or `set`; `--without redis` takes one out): containers in one
+  Podman pod inside, started with the machine and reached on localhost. Data stays until `vmgen rm`. A running
+  service does not keep the machine awake (`vmgen set NAME --idle 0`). Docker does not work inside.
+
+  | Service | Notes |
+  | --- | --- |
+  | postgres, mariadb, mysql | password `dev` |
+  | redis, mongodb, meilisearch | |
+  | rabbitmq | `guest`/`guest`, web page on 15672 |
+  | nats | without JetStream |
+  | mailpit | SMTP on 1025, web page on 8025 |
+  | rustfs | S3 storage on 9000, web page at `localhost:9001/rustfs/console/`, both keys `rustfsadmin` (MinIO is no longer maintained) |
+
+  Your own: `~/.vms/services/NAME.service` with `image`, `port`, `env`, `volume`, and `ports` for more ports
+  (`ports: 8025 8026`).
+
+### The helper
+
+One `vmgen _watch NAME` process per running machine, holding an ssh connection into it. It does the port forwarding,
+the windows and the edit watching above; its log is `envs/NAME/helper.log`. It does not keep an idle machine on; an
+open window or a connected port does.
 
 ## Files
 
