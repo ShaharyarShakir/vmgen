@@ -13,11 +13,12 @@ import (
 func init() { register(cmdSet, "set") }
 
 const setUsage = `usage: vmgen set NAME [--with SET,TOOL...] [--without SET,TOOL...] [--apt PKG,...]
-                      [--service NAME,...] [--git] [-p PORT,...|none] [-m MiB] [-c CPUS] [--idle MIN] [--restart]
+                      [--service NAME,...] [--git] [--repo] [-p PORT,...|none] [-m MiB] [-c CPUS] [--idle MIN] [--restart]
 
   --git gives your git settings and, while you are connected, your ssh agent; --without git takes it back.
+  --repo shares the repository of a Git worktree, so git works inside (vmgen new --help); --without repo takes it back.
   Tools, packages, services, --git and --idle apply at once (a stopped environment is started to install packages).
-  Ports, memory and CPUs apply at the next start; --restart does that now.`
+  Ports, memory, CPUs and --repo apply at the next start; --restart does that now.`
 
 func parseSet(args []string) (envs.Change, bool, error) {
 	var c envs.Change
@@ -31,6 +32,10 @@ func parseSet(args []string) (envs.Change, bool, error) {
 		if a == "--git" {
 			on := true
 			c.Git = &on
+			continue
+		}
+		if a == "--repo" {
+			c.Repo = true
 			continue
 		}
 		if a == "-h" || a == "--help" || i+1 >= len(args) {
@@ -105,7 +110,7 @@ func cmdSet(args []string) error {
 			return ui.Die("%v", err)
 		}
 	} else if need {
-		ui.Info("ports, memory or CPUs change at the next start (vmgen set %s --restart, or vmgen stop/start)", e.Name)
+		ui.Info("ports, memory, CPUs or the shared repository change at the next start (vmgen set %s --restart, or vmgen stop/start)", e.Name)
 	}
 	refreshSSHConfig()
 	if c.Git != nil {
@@ -127,6 +132,9 @@ func describe(e *envs.Env) string {
 	git := ""
 	if e.Git {
 		git = "; git on"
+	}
+	if e.Repo != "" {
+		git += "; repository " + clean(e.Repo)
 	}
 	return "tools " + dashIfEmpty(strings.Join(e.Tools, " ")) + "; packages " + dashIfEmpty(strings.Join(e.Packages, " ")) +
 		"; services " + dashIfEmpty(strings.Join(e.Services, " ")) +

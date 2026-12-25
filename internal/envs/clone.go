@@ -26,6 +26,8 @@ type CloneOptions struct {
 	Name   string
 	Folder string
 	Git    bool // your git settings and ssh agent, as in Options
+	Repo   bool // the repository Folder is a worktree of, as in Options
+	NoRepo bool
 }
 
 // settingsFor is the clone's settings: the source's, without what leads out of the machine by a choice made for
@@ -43,6 +45,7 @@ func (e *Env) settingsFor(o CloneOptions) (c *Env, notes []string, err error) {
 	c.Created = time.Now().UTC().Truncate(time.Second)
 	c.SetupDone = "" // it prepares the project folder, and this is another one
 	c.Allow, c.Ports = nil, nil
+	c.Repo, c.Worktree = "", "" // another folder is another worktree
 	if len(e.Allow) > 0 {
 		notes = append(notes, fmt.Sprintf("it does not reach this computer's localhost ports that %s may (to allow them: vmgen allow %s %s)",
 			e.Name, c.Name, joinPorts(e.Allow, " ")))
@@ -114,6 +117,11 @@ func Clone(base string, src *Env, o CloneOptions, out io.Writer) (e *Env, notes 
 	if err := e.check(); err != nil {
 		return nil, nil, err
 	}
+	if o.Repo {
+		if e.Repo, e.Worktree, err = FindRepo(e.Folder); err != nil {
+			return nil, nil, err
+		}
+	}
 	if !isFile(baseDisk(base, e.Base)) {
 		return nil, nil, fmt.Errorf("the base disk %s of %s is missing", e.Base, src.Name)
 	}
@@ -172,7 +180,9 @@ func Clone(base string, src *Env, o CloneOptions, out io.Writer) (e *Env, notes 
 	if err := start(base, e, out); err != nil {
 		return e, notes, fmt.Errorf("the clone is made, but: %w", err)
 	}
-	if cmd := oldFolderLink(src.Folder, e.Folder); cmd != "" {
+	if strings.HasPrefix(e.Repo, src.Folder+"/") {
+		notes = append(notes, "files inside that name "+src.Folder+" still do: the repository's history is there")
+	} else if cmd := oldFolderLink(src.Folder, e.Folder); cmd != "" {
 		c := e.SSH(base, false, cmd)
 		c.Stdin = nil
 		if b, err := c.CombinedOutput(); err != nil {
@@ -374,18 +384,4 @@ func oldFolderLink(old, now string) string {
 	}
 	o, n := sh.Quote(old), sh.Quote(now)
 	return "[ -L " + o + " ] || [ ! -e " + o + " ] || { sudo rmdir " + o + " && sudo ln -s " + n + " " + o + "; }"
-}
-
-// WorktreeOutside says whether a folder is a Git worktree whose repository is elsewhere. Inside a machine, which has
-// only the folder, git then finds no repository.
-func WorktreeOutside(folder string) bool {
-	b, err := readFile(filepath.Join(folder, ".git"))
-	dir, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir: ")
-	if err != nil || !ok {
-		return false
-	}
-	if !filepath.IsAbs(dir) {
-		dir = filepath.Join(folder, dir)
-	}
-	return !strings.HasPrefix(filepath.Clean(dir), folder+"/")
 }

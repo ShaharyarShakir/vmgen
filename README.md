@@ -1,8 +1,48 @@
-# vmgen
+<p align="center"><img src="docs/icon.svg" width="96" alt=""></p>
+<h1 align="center">vmgen</h1>
+<p align="center">A small Debian machine for each project, ready in seconds.<br>
+Your code stays in its folder on this computer; tools, servers and databases run inside the machine.</p>
+<p align="center">
+<a href="https://github.com/ShaharyarShakir/vmgen/actions/workflows/ci.yml"><img src="https://github.com/ShaharyarShakir/vmgen/actions/workflows/ci.yml/badge.svg?branch=main" alt="ci"></a>
+<a href="https://github.com/ShaharyarShakir/vmgen/actions/workflows/doctor.yml"><img src="https://github.com/ShaharyarShakir/vmgen/actions/workflows/doctor.yml/badge.svg?branch=main" alt="doctor"></a>
+</p>
 
-Development environments, each a small Debian 13 VM on this computer. One thing only: make an environment for
-a project, with the tools it needs, fast, isolated from the host. Everything else vmgen used to do (VMs on
-quickemu, spaces in a hub, web UI, labs, k8s, agents) is kept at the git tag `archive/full-vmgen`.
+![A Node project: vmgen up makes its machine, its server answers on localhost here, then the dashboard](docs/demo.gif)
+
+A real recording, with Node and the base disk already downloaded ([as a video](docs/demo.mp4)). The first machine ever takes a
+few minutes longer.
+
+| | |
+|---|---|
+| 🚀 **One command** | `vmgen up` reads the project's files, shows a plan, makes the machine and opens a shell |
+| 🔒 **Kept apart** | a virtual machine, not a container; it does not reach this computer's localhost or your other files |
+| 🧪 **Code you do not trust** | `vmgen try URL` runs it with nothing of yours, and removes the machine afterwards |
+| 🧰 **Tools once** | Node, Rust, Python, Go and more are downloaded once and shared, read-only, by all machines |
+| 🐘 **Databases** | postgres, redis, mysql, mongodb and others, with `--service` or from your compose file |
+| 🔌 **Ports by themselves** | a server inside shows up on localhost here while it listens |
+| 📌 **The same for everyone** | `vmgen.yaml` and `vmgen.lock` pin exact versions of tools and services |
+| 🖥️ **Editors and windows** | VS Code and Zed over ssh; `--with gui` and `--with gpu` show programs on your desktop |
+| 📸 **Snapshots and clones** | save, restore, or copy a whole machine for another folder |
+| 😴 **Light** | stops by itself when idle and gives memory back after a build |
+
+## Install
+
+Linux on x86_64 with KVM (`/dev/kvm`).
+
+- **With Nix**, from a checkout: `nix build .#vmgen`, then `./result/bin/vmgen`. It brings QEMU and the rest.
+- **The release**, a single static program:
+
+  ```
+  gh release download -R ShaharyarShakir/vmgen -p '*linux-amd64.tar.gz'
+  tar -xzf vmgen-*-linux-amd64.tar.gz -C ~/.local/bin
+  ```
+
+  It needs QEMU, virtiofsd and passt from your distribution ([which ones](#other-linux-distributions)). On NixOS it fetches
+  them itself.
+
+Then `vmgen doctor` makes a throwaway machine and says what works.
+
+## Commands
 
 ```
 cd ~/projects/web && vmgen up                        # finds what the project needs, asks, makes it, opens a shell
@@ -174,7 +214,7 @@ may be added later, but these keep their names and meaning. Lists are `[]` when 
 | Command | Returns | Fields |
 | --- | --- | --- |
 | `vmgen ls --json` | a list | `name`, `state` (`stopped`, `running` or `paused`), `reason` (QEMU's word for a pause, such as `io-error`), `folder`, `try`, `with`, `git`, `ports` (`inside`, `here`, `always`: from `-p`), `ssh` (`NAME.vmgen`) |
-| `vmgen info [NAME] --json` | one object | the same as `ls`, and `tools` (`spec`, `name`, `version`: `""` when it has no exact one), `packages`, `services` (`name`, `image`, `port`), `allow`, `sites` (of a try machine), `variables` (names only), `extensions`, `memory_mib`, `cpus`, `idle_minutes` (0: never), `snapshots` (`name`, `taken`; `null` when they could not be read), `disk_bytes`, `cache_bytes`, `file_changed` (`vmgen apply` is due), `base`, `created` |
+| `vmgen info [NAME] --json` | one object | the same as `ls`, and `tools` (`spec`, `name`, `version`: `""` when it has no exact one), `packages`, `repo` (the `.git` folder of `--repo`, or `""`), `services` (`name`, `image`, `port`), `allow`, `sites` (of a try machine), `variables` (names only), `extensions`, `memory_mib`, `cpus`, `idle_minutes` (0: never), `snapshots` (`name`, `taken`; `null` when they could not be read), `disk_bytes`, `cache_bytes`, `file_changed` (`vmgen apply` is due), `base`, `created` |
 | `vmgen stats [NAME] --json` | a list of the running machines, or the named one in any state | `name`, `state`, `reason`, `uptime_seconds`, `disk_bytes`, `cache_bytes`, and `qemu`, `helpers` and `total`, each with `processes`, `memory_bytes`, `cpu_seconds` (since they started) and `cpu_percent` (over one second; 100 is one processor) |
 
 `vmgen stats` reads `/proc` here. The helpers are the folder servers, the network, and the forwarding of ports and
@@ -241,7 +281,7 @@ search and at most weekly, into `~/.vms/.host`.
     access; `clone` says which of these it left out.
   - The old project path inside leads to the new project. Presets such as `gui`, `gpu` and `mic` stay. The
     project's setup runs again.
-  - In a Git worktree, git itself does not work inside a machine: the repository is outside the folder.
+  - For a Git worktree, see **Git worktrees** below.
 - **Paused machines:** QEMU pauses a machine when it cannot write its disk, for example when this computer's disk
   is full. `vmgen ls` says so; `vmgen start` (or shell, run, an editor) resumes it once 1 GB is free.
 - **Several commands at once** (an editor and a shell waking the same machine): each waits for the one before it,
@@ -261,6 +301,18 @@ search and at most weekly, into `~/.vms/.host`.
   - your private key stays on this computer, but while you are connected any program inside can use the agent;
   - the agent needs your key: `ssh-add` once per login, or `AddKeysToAgent yes` in `~/.ssh/config`;
   - HTTPS credentials, commit signing and your global gitignore are not passed in.
+- **Git worktrees:** a worktree's history is in the main repository's `.git`, outside the project folder. `--repo`
+  (`new`, `up`, `clone`, `set`; at a terminal they ask) shares that `.git` at the same path.
+  - Writable are only `objects`, `refs`, `logs` and the worktree's own folder; hooks, settings and other worktrees
+    are read-only.
+  - Work inside: commit, switch, merge, stash, rebase, fetch, push and tag.
+  - Not inside: `git gc`, `git config`, `git worktree add`, saving a new branch's upstream and deleting a branch git
+    has packed; do those here. (`git worktree add` inside fails, but can leave its new branch behind.)
+  - **Risk:** programs inside can damage or delete the repository's branches and history, so keep it pushed. As in
+    every project folder, they can also change the worktree's own `.git` file, so git run here in that folder trusts
+    what the machine wrote.
+  - `vmgen set NAME --without repo` takes it back. Where programs may not make user namespaces, git inside can only
+    read.
 - **Zed:** `vmgen zed` downloads Zed's remote server for the version of your `zed`/`zeditor` from Zed's GitHub
   release (sha256 checked against GitHub's digest), keeps one copy in the cache and links it into `~/.zed_server`
   inside. Needed because zed.dev does not serve every version (nixpkgs Zed 1.3.6 gets "not found").
@@ -412,9 +464,14 @@ and `nix build .#vmgen` on every pull request and push to main. `doctor.yml` boo
 Ubuntu runner, for pull requests that touch what makes a machine, every push to main, and by hand
 (`gh workflow run doctor.yml`). When a check fails, doctor keeps the machine's logs in `envs/.doctor-logs/`.
 
+## The demo
+
+`docs/demo.sh` records it again (with [vhs](https://github.com/charmbracelet/vhs)) from `docs/demo.tape`, using a throwaway
+project.
+
 ## Releases
 
-Pushing a tag such as `v5.1` runs `.github/workflows/release.yml`: tests, a static linux-amd64 build with the tag as
+Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml`: tests, a static linux-amd64 build with the tag as
 `vmgen --version`, then a GitHub release with `vmgen-TAG-linux-amd64.tar.gz` and `SHA256SUMS`. Tags are made by the owner.
 
 ## Build

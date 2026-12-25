@@ -34,7 +34,7 @@ func init() {
 	register(cmdLog, "log")
 }
 
-const newUsage = `usage: vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt PKG,...] [--service NAME,...] [--git] [-p PORT,...] [-m MiB] [-c CPUS] [--idle MIN]
+const newUsage = `usage: vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt PKG,...] [--service NAME,...] [--git] [--repo] [-p PORT,...] [-m MiB] [-c CPUS] [--idle MIN]
        vmgen new .            an environment for this folder, named after it
        vmgen new ~/code/app   an environment for that folder, named after it
 
@@ -50,6 +50,9 @@ const newUsage = `usage: vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt P
   --service     containers that run inside and start with the machine: postgres,redis (vmgen sets)
   --git         your git name, email and defaults inside, and your ssh agent while you are connected, so you
                 can push. Keys stay here, but programs inside can use the agent during that time
+  --repo        for a Git worktree: share its repository's .git too, so git works inside. Commits, branches and
+                history can be written there; hooks, settings and other worktrees only read. At a terminal it
+                asks (--no-repo: no)
   -p, --ports   always forward these ports from 127.0.0.1 here (a server on one of them listens on 0.0.0.0).
                 Without it, any port a program inside listens on (1024-32767) is forwarded while it listens
   -m, --memory  most memory in MiB (default 2048; what it does not use goes back)
@@ -154,6 +157,10 @@ func parseNew(args []string) (o envs.Options, trust bool, err error) {
 		}
 		if a == "--git" {
 			o.Git = true
+			continue
+		}
+		if a == "--repo" || a == "--no-repo" {
+			o.Repo, o.NoRepo = a == "--repo", a == "--no-repo"
 			continue
 		}
 		if a == "--trust" {
@@ -266,9 +273,37 @@ func looksLikeFolder(a string) bool {
 	return a == "." || a == ".." || a == "~" || strings.ContainsRune(a, '/')
 }
 
+// shareRepo says whether a new environment gets the repository its folder is a worktree of. Without --repo or
+// --no-repo it asks at a terminal, and says what to do elsewhere.
+func shareRepo(folder string, yes, no bool) (bool, error) {
+	if no || !yes && !envs.WorktreeOutside(folder) {
+		return false, nil
+	}
+	repo, _, err := envs.FindRepo(folder)
+	if yes {
+		if err != nil {
+			return false, ui.Die("%v", err)
+		}
+		return true, nil
+	}
+	if err != nil {
+		ui.Info("git will not work inside: %v", err)
+		return false, nil
+	}
+	if !atTerminal() {
+		ui.Info("this is a Git worktree, so git will not work inside: its repository %s is elsewhere (--repo shares it)", clean(repo))
+		return false, nil
+	}
+	return prompt.Confirm(fmt.Sprintf("This is a Git worktree of %s. Share that too, so git works inside? Programs inside could then damage its "+
+		"branches and history, but not write its hooks or settings.", clean(repo))), nil
+}
+
 func cmdNew(args []string) error {
 	o, err := newOptions(args)
 	if err != nil {
+		return err
+	}
+	if o.Repo, err = shareRepo(o.Folder, o.Repo, o.NoRepo); err != nil {
 		return err
 	}
 	start := time.Now()

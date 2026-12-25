@@ -27,6 +27,8 @@ type Env struct {
 	Ports    []int    `json:"ports,omitempty"`    // forwarded from this computer's 127.0.0.1
 	Allow    []int    `json:"allow,omitempty"`    // this computer's localhost ports it may reach
 	Git      bool     `json:"git,omitempty"`      // your git settings and, while connected, your ssh agent
+	Repo     string   `json:"repo,omitempty"`     // the .git folder it is a worktree of, shared too (repo.go)
+	Worktree string   `json:"worktree,omitempty"` // its name there
 	Try      bool     `json:"try,omitempty"`      // for code you do not trust (try.go); Folder is only inside
 	Sites    []string `json:"sites,omitempty"`    // of a try machine: sites it reaches beyond TrySites
 
@@ -44,6 +46,8 @@ type Env struct {
 	Idle    int       `json:"idle"` // minutes without logins or connections before it stops; 0 never
 	Base    string    `json:"base"` // key of the base disk under it
 	Created time.Time `json:"created"`
+
+	noRepo bool // the repository cannot be shared at this start
 }
 
 var (
@@ -214,6 +218,8 @@ type Options struct {
 	Services []string
 	Ports    []int
 	Git      bool
+	Repo     bool // Folder is a Git worktree: share its repository
+	NoRepo   bool // said no to that, so do not ask
 	Memory   int
 	CPUs     int
 	Idle     int

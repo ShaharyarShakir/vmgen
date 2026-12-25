@@ -14,7 +14,7 @@ import (
 
 func init() { register(cmdClone, "clone") }
 
-const cloneUsage = `usage: vmgen clone NAME FOLDER [-n NEWNAME] [--git]
+const cloneUsage = `usage: vmgen clone NAME FOLDER [-n NEWNAME] [--git] [--repo]
 
   A second environment for another folder, such as another Git worktree of the project, with the settings and the
   disk contents of NAME: installed packages, data of the services, your home folder inside. NAME may run meanwhile;
@@ -24,7 +24,9 @@ const cloneUsage = `usage: vmgen clone NAME FOLDER [-n NEWNAME] [--git]
   allowed ports (vmgen allow) and git access. It gets its own ssh host key and machine id. The project's setup
   commands run again, as the folder is another one.
 
-  --git   your git settings, and your ssh agent while you are connected`
+  --git   your git settings, and your ssh agent while you are connected
+  --repo  FOLDER is a Git worktree: share its repository too, so git works inside (vmgen new --help). At a terminal
+          it asks (--no-repo: no)`
 
 func parseClone(args []string) (src, folder string, o envs.CloneOptions, err error) {
 	var pos []string
@@ -32,6 +34,8 @@ func parseClone(args []string) (src, folder string, o envs.CloneOptions, err err
 		switch a := args[i]; {
 		case a == "--git":
 			o.Git = true
+		case a == "--repo" || a == "--no-repo":
+			o.Repo, o.NoRepo = a == "--repo", a == "--no-repo"
 		case (a == "-n" || a == "--name") && i+1 < len(args):
 			i++
 			o.Name = args[i]
@@ -74,6 +78,9 @@ func cmdClone(args []string) error {
 			return ui.Die("cannot make a name from %s; give one with -n", o.Folder)
 		}
 	}
+	if o.Repo, err = shareRepo(o.Folder, o.Repo, o.NoRepo); err != nil {
+		return err
+	}
 	start := time.Now()
 	base := registry.Base()
 	e, notes, err := envs.Clone(base, src, o, os.Stdout)
@@ -86,9 +93,6 @@ func cmdClone(args []string) error {
 	}
 	for _, n := range notes {
 		ui.Info("%s", n)
-	}
-	if envs.WorktreeOutside(e.Folder) {
-		ui.Info("%s is a Git worktree and its repository is outside it, so git works in it here but not inside the machine", e.Folder)
 	}
 	warnAgent(e)
 	noteFile(e)
