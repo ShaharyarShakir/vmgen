@@ -1,8 +1,48 @@
-# vmgen
+<p align="center"><img src="docs/icon.svg" width="96" alt=""></p>
+<h1 align="center">vmgen</h1>
+<p align="center">A small Debian machine for each project, ready in seconds.<br>
+Your code stays in its folder on this computer; tools, servers and databases run inside the machine.</p>
+<p align="center">
+<a href="https://github.com/ShaharyarShakir/vmgen/actions/workflows/ci.yml"><img src="https://github.com/ShaharyarShakir/vmgen/actions/workflows/ci.yml/badge.svg?branch=main" alt="ci"></a>
+<a href="https://github.com/ShaharyarShakir/vmgen/actions/workflows/doctor.yml"><img src="https://github.com/ShaharyarShakir/vmgen/actions/workflows/doctor.yml/badge.svg?branch=main" alt="doctor"></a>
+</p>
 
-Development environments, each a small Debian 13 VM on this computer. One thing only: make an environment for
-a project, with the tools it needs, fast, isolated from the host. Everything else vmgen used to do (VMs on
-quickemu, spaces in a hub, web UI, labs, k8s, agents) is kept at the git tag `archive/full-vmgen`.
+![A Node project: vmgen up makes its machine, its server answers on localhost here, then the dashboard](docs/demo.gif)
+
+A real recording, with Node and the base disk already downloaded ([as a video](docs/demo.mp4)). The first machine ever takes a
+few minutes longer.
+
+| | |
+|---|---|
+| 🚀 **One command** | `vmgen up` reads the project's files, shows a plan, makes the machine and opens a shell |
+| 🔒 **Kept apart** | a virtual machine, not a container; it does not reach this computer's localhost or your other files |
+| 🧪 **Code you do not trust** | `vmgen try URL` runs it with nothing of yours, and removes the machine afterwards |
+| 🧰 **Tools once** | Node, Rust, Python, Go and more are downloaded once and shared, read-only, by all machines |
+| 🐘 **Databases** | postgres, redis, mysql, mongodb and others, with `--service` or from your compose file |
+| 🔌 **Ports by themselves** | a server inside shows up on localhost here while it listens |
+| 📌 **The same for everyone** | `vmgen.yaml` and `vmgen.lock` pin exact versions of tools and services |
+| 🖥️ **Editors and windows** | VS Code and Zed over ssh; `--with gui` and `--with gpu` show programs on your desktop |
+| 📸 **Snapshots and clones** | save, restore, or copy a whole machine for another folder |
+| 😴 **Light** | stops by itself when idle and gives memory back after a build |
+
+## Install
+
+Linux on x86_64 with KVM (`/dev/kvm`).
+
+- **With Nix**, from a checkout: `nix build .#vmgen`, then `./result/bin/vmgen`. It brings QEMU and the rest.
+- **The release**, a single static program:
+
+  ```
+  gh release download -R ShaharyarShakir/vmgen -p '*linux-amd64.tar.gz'
+  tar -xzf vmgen-*-linux-amd64.tar.gz -C ~/.local/bin
+  ```
+
+  It needs QEMU, virtiofsd and passt from your distribution ([which ones](#other-linux-distributions)). On NixOS it fetches
+  them itself.
+
+Then `vmgen doctor` makes a throwaway machine and says what works.
+
+## Commands
 
 ```
 cd ~/projects/web && vmgen up                        # finds what the project needs, asks, makes it, opens a shell
@@ -365,9 +405,14 @@ and `nix build .#vmgen` on every pull request and push to main. `doctor.yml` boo
 Ubuntu runner, for pull requests that touch what makes a machine, every push to main, and by hand
 (`gh workflow run doctor.yml`). When a check fails, doctor keeps the machine's logs in `envs/.doctor-logs/`.
 
+## The demo
+
+`docs/demo.sh` records it again (with [vhs](https://github.com/charmbracelet/vhs)) from `docs/demo.tape`, using a throwaway
+project.
+
 ## Releases
 
-Pushing a tag such as `v5.1` runs `.github/workflows/release.yml`: tests, a static linux-amd64 build with the tag as
+Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml`: tests, a static linux-amd64 build with the tag as
 `vmgen --version`, then a GitHub release with `vmgen-TAG-linux-amd64.tar.gz` and `SHA256SUMS`. Tags are made by the owner.
 
 ## Build
