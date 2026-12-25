@@ -40,6 +40,12 @@ Linux on x86_64 with KVM (`/dev/kvm`).
   It needs QEMU, virtiofsd and passt from your distribution ([which ones](#other-linux-distributions)). On NixOS it fetches
   them itself.
 
+- **The installer**, `install.sh` in this repository: `sh install.sh` checks this computer first and lists what is missing, with
+  the package line for your distribution (apt, dnf or pacman), then installs the release to `~/.local/bin` (checked against
+  `SHA256SUMS`) and runs `vmgen doctor`. It never installs packages itself. `--check` only reports, `--version vX.Y.Z`,
+  `--dir DIR`, `--no-doctor`, `--uninstall`. It needs `curl` (or `gh`). Without a checkout:
+  `curl -fsSL https://raw.githubusercontent.com/ShaharyarShakir/vmgen/main/install.sh | sh` (add `-s -- --check` to only look).
+
 Then `vmgen doctor` makes a throwaway machine and says what works.
 
 ## Commands
