@@ -276,7 +276,8 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   --restart`, `--without repo`, `clone --repo`, a planted link in `.git` refused at start, git here packing refs meanwhile.
 - Two layouts failed first: a plain read-only `.git` (a merge or cherry-pick with a conflict never ended: git could not make
   `packed-refs.lock`) and an overlay inside ("stale file handle" once git here replaced `config`).
-- Not tried: the question at a terminal, `up --repo`, bare repositories, submodules, git-lfs, a push to GitHub, VS Code and Zed, GPU machines
+- Submodules (2026-12-25, by hand): a worktree with an initialised submodule (its git folder in `worktrees/NAME/modules`): status, a commit inside it and the bump commit in the worktree worked.
+- Not tried: the question at a terminal, `up --repo`, bare repositories, git-lfs, a push to GitHub, VS Code and Zed, GPU machines
   (Debian's kernel), systems without user namespaces (read-only: tests only do the mounts), two machines committing at the same moment.
 
 ## Not supported / open
