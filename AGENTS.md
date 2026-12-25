@@ -255,6 +255,12 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - A Python + Go project made with -y. Not tried on a real machine: a project with a compose file (the services themselves
   were), a Rust project, `up --code` and `--zed`, the dashboard's `u` key in a real terminal.
 
+## Verified 2026-12-24 (try machines reach RubyGems, Packagist, Hex and NuGet)
+- In real try machines: `bundle install` and `gem install`, `mix local.hex`, `local.rebar` and `deps.get`, `dotnet add package`
+  and run, `composer require`. Refused and not needed: .NET's telemetry and certificate checks, packagist.org.
+- Composer's archives come from api.github.com, which is not on the list: it says 403 and clones from github.com instead.
+- Not tried: Rails, Phoenix, Laravel, ASP.NET, private registries.
+
 ## Not supported / open
 - Without `--with gpu`, drawing is by the CPU. OpenGL is by the CPU always.
 - X11-only programs do not show.

@@ -30,7 +30,8 @@ const tryUsage = `usage: vmgen try URL|FOLDER [--with SET,TOOL...] [--apt PKG,..
   Nothing on this computer is shared with it: no folder, no writable cache, no git settings or ssh agent, no
   microphone, GPU, windows or localhost ports. Its vmgen.yaml is not followed and its setup commands are not run.
 
-  It reaches only Debian, GitHub, npm, PyPI, crates.io and the Go proxy, through a proxy vmgen runs here.
+  It reaches only Debian, GitHub and the package registries of npm, PyPI, crates.io, Go, RubyGems, Packagist, Hex
+  and NuGet, through a proxy vmgen runs here.
   Programs that do not use the http_proxy variables reach nothing. --allow-site adds a site ("*.example.com"
   for its subdomains); inside a running one: vmgen allow NAME --site HOST. An allowed site can be sent data.
 

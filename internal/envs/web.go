@@ -31,6 +31,10 @@ var TrySites = []string{
 	"registry.npmjs.org", "pypi.org", "files.pythonhosted.org",
 	"crates.io", "index.crates.io", "static.crates.io", "static.rust-lang.org",
 	"proxy.golang.org", "sum.golang.org",
+	"rubygems.org", "index.rubygems.org",
+	"repo.packagist.org",
+	"repo.hex.pm", "builds.hex.pm",
+	"api.nuget.org",
 }
 
 var siteRE = regexp.MustCompile(`^(\*\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$`)

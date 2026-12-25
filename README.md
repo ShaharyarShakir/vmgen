@@ -62,7 +62,9 @@ does running it in a script).
 - **Nothing shared:** the code is only on the machine's disk. No folder of yours, no cache it can write (the tool
   store is read-only), no git settings, ssh agent, microphone, GPU, windows or localhost ports. A copied folder
   leaves out `node_modules`, `target`, `.venv` and `.env` files.
-- **Network:** cut off, except a proxy vmgen runs here for Debian, GitHub, npm, PyPI, crates.io and the Go proxy.
+- **Network:** cut off, except a proxy vmgen runs here for Debian, GitHub and the package registries of npm, PyPI,
+  crates.io, Go, RubyGems, Packagist (PHP), Hex (Elixir) and NuGet (.NET). Composer clones from GitHub unless you allow
+  `api.github.com`, which is faster.
   `--allow-site HOST`, or `vmgen allow NAME --site HOST` at once. Programs that ignore `http_proxy` reach nothing;
   there is no DNS (a lookup fails at once) and no ssh out. It never connects to private addresses.
 - **Tools:** read from the project's files, but only vmgen's presets and common tools. Its `vmgen.yaml`, services
