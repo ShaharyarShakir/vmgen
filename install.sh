@@ -20,7 +20,8 @@ die() { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
 usage() {
-	sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'
+	say "usage: sh install.sh [--version vX.Y.Z] [--dir DIR] [--no-doctor] [--check] [--uninstall]"
+	say "--check only reports what is missing and installs nothing."
 }
 
 while [ $# -gt 0 ]; do
