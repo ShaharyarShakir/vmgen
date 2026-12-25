@@ -1,0 +1,41 @@
+/* Colours of the logo: indigo for this computer, yellow for the machine set apart from it. */
+:root {
+  --apart-indigo: #4b51d6;
+  --apart-yellow: #ffc02e;
+  --apart-ink: #1a1c4d;
+
+  --sl-font: 'Schibsted Grotesk Variable';
+  --sl-font-mono: 'JetBrains Mono Variable';
+
+  --sl-color-accent-low: #23265f;
+  --sl-color-accent: #5c62e6;
+  --sl-color-accent-high: #c3c6ff;
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #eceefa;
+  --sl-color-gray-2: #c3c6dc;
+  --sl-color-gray-3: #9a9dbb;
+  --sl-color-gray-4: #55587a;
+  --sl-color-gray-5: #34365a;
+  --sl-color-gray-6: #1f2140;
+  --sl-color-black: #12132b;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #dfe1ff;
+  --sl-color-accent: #4b51d6;
+  --sl-color-accent-high: #2a2e8c;
+  --sl-color-white: #1a1c4d;
+  --sl-color-gray-1: #26284f;
+  --sl-color-gray-2: #3b3e63;
+  --sl-color-gray-3: #5d6084;
+  --sl-color-gray-4: #8b8eab;
+  --sl-color-gray-5: #c6c8dc;
+  --sl-color-gray-6: #ecedf6;
+  --sl-color-gray-7: #f5f6fb;
+  --sl-color-black: #ffffff;
+}
+
+.sl-markdown-content :is(h2, h3) { letter-spacing: -0.015em; text-wrap: balance; }
+
+/* landing page */
+.demo video { display: block; width: 100%; height: auto; border-radius: 0.9rem; }
+.demo figcaption { margin-top: 0.6rem; font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); }

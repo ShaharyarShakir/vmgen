@@ -1,0 +1,18 @@
+---
+import Default from '@astrojs/starlight/components/Footer.astro';
+---
+
+<Default><slot /></Default>
+<p class="covers">
+  These pages describe the <code>main</code> branch, which can be ahead of the{' '}
+  <a href="https://github.com/ShaharyarShakir/vmgen/releases/latest">latest release</a>.
+</p>
+
+<style>
+  .covers {
+    margin-top: 1.5rem;
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-3);
+  }
+  .covers a { color: inherit; }
+</style>

@@ -1,0 +1,89 @@
+---
+title: Run code you do not trust
+description: Try a stranger's repository in a machine that has nothing of yours and is deleted afterwards.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+An interview task, a repository from a forum, a package you are not sure about: `npm install` alone can run its code, with
+access to all your files. `vmgen try` runs it in a machine that has none of them.
+
+```sh
+vmgen try https://github.com/owner/repo
+```
+
+You can also give it a folder you downloaded. vmgen copies it in, without `node_modules`, `target`, `.venv` and `.env` files:
+
+```sh
+vmgen try ./download
+```
+
+You get a shell inside:
+
+```text
+try-download is up (2.4s)
+· copying /home/you/download in
+· adding node@22
+· its setup, if you want it (not run):
+·   [ -d node_modules ] || npm install
+✓ try-download is ready; the code is in /home/you/vmgen-try/try-download
+· leaving this shell removes it, with everything in it
+```
+
+vmgen worked out that the project needs Node, but it did not run any of the project's own commands. You decide which to run.
+
+When you leave the shell with `exit`, the machine and everything in it are deleted. vmgen also tells you which sites the code
+tried to reach and was refused:
+
+```text
+· it was refused these sites: example.com
+✓ removed try-download
+```
+
+## What it can and cannot do
+
+| | |
+| --- | --- |
+| Your files, ssh keys, git settings | Not there. The code is on the machine's own disk |
+| Your computer's localhost and your local network | Not reachable |
+| Microphone, GPU, windows on your desktop | Not available |
+| Debian, GitHub, and the registries of npm, PyPI, crates.io, Go, RubyGems, Packagist, Hex and NuGet | Reachable |
+| Every other site | Refused, until you allow it |
+
+## Allow another site
+
+When you start it:
+
+```sh
+vmgen try ./download --allow-site api.example.com
+```
+
+Or while it runs, from another terminal, with the name you see in its prompt:
+
+```sh
+vmgen allow try-download --site api.example.com
+```
+
+Programs that ignore the `http_proxy` setting reach nothing at all, not even allowed sites. ssh out of the machine does not
+work either.
+
+## Keep the machine
+
+```sh
+vmgen try ./download --keep
+```
+
+It then stays after you leave. Open it again with `vmgen shell try-download`, copy a result out with
+`vmgen cp try-download:/path/to/file .`, and delete it with `vmgen rm try-download`.
+
+## What it does not protect you from
+
+<Aside type="caution">
+This is a virtual machine, which is a strong border but not a perfect one.
+</Aside>
+
+- **What you type into it.** Do not paste passwords, tokens or keys. An allowed site such as GitHub can be sent data.
+- **Its servers.** A server it starts appears on your `localhost`. Treat that page as a stranger's website.
+- **Your editor.** Opening the machine in VS Code or Zed trusts it more than a shell does, so stay in the shell.
+- **Flaws in QEMU or the Linux kernel.** Code that uses one could get out.
+- **Files you copy out.** They are still a stranger's files.

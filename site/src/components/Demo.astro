@@ -1,0 +1,14 @@
+---
+import { getImage } from 'astro:assets';
+import video from '../../../docs/demo.mp4?url';
+import still from '../assets/demo-poster.webp';
+const poster = await getImage({ src: still });
+---
+
+<figure class="demo not-content">
+  <video controls muted playsinline preload="none" width="1200" height="720" poster={poster.src} src={video}
+    aria-label="Recording: vmgen up makes a machine for a Node project, its server answers on localhost, then the dashboard"></video>
+  <figcaption>
+    A real recording, with Node and the base disk already downloaded. The first machine ever takes a few minutes longer.
+  </figcaption>
+</figure>
