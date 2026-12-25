@@ -51,6 +51,8 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   upgrade, save, setup and start commands, extensions), internal/cli/cmd_project.go.
 - `vmgen up`: internal/detect (reads a project, only through os.Root; runs nothing), internal/cli/cmd_up.go.
 - Snapshots: internal/envs/snap.go, internal/cli/cmd_snap.go. Paused-machine resume: qmp.go.
+- Git worktrees (`--repo`): internal/envs/repo.go (the main .git shared, mostly read-only; its path is kept in env.json and never
+  read again from the project, which the machine can write).
 - `vmgen cp`: internal/envs/cp.go (tar over ssh; what a machine sends is hostile, only takeCopy unpacks it). `vmgen clone`:
   clone.go (new ssh key and machine id in a one-off boot). `info`, `stats`, `ls --json`: info.go, cli/cmd_info.go (the
   JSON names are fixed: README, "For scripts"). Edits here waking watchers inside: edits.go, edits_guest.go (Perl).
@@ -266,6 +268,16 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   and run, `composer require`. Refused and not needed: .NET's telemetry and certificate checks, packagist.org.
 - Composer's archives come from api.github.com, which is not on the list: it says 403 and clones from github.com instead.
 - Not tried: Rails, Phoenix, Laravel, ASP.NET, private registries.
+
+## Verified 2026-12-25 (`--repo`: git in a machine whose project is a Git worktree)
+- `vmgen doctor` commits in a worktree, sees settings and packed branches changed here, and checks that hooks and settings
+  here stay untouched and that `git pack-refs` fails inside (packed there, the real refs would be deleted).
+- By hand with git 2.47 inside: commit, stash, fetch, push to a local remote, tag, rebase, cherry-pick and merge with conflicts, `new`, `set --repo
+  --restart`, `--without repo`, `clone --repo`, a planted link in `.git` refused at start, git here packing refs meanwhile.
+- Two layouts failed first: a plain read-only `.git` (a merge or cherry-pick with a conflict never ended: git could not make
+  `packed-refs.lock`) and an overlay inside ("stale file handle" once git here replaced `config`).
+- Not tried: the question at a terminal, `up --repo`, bare repositories, submodules, git-lfs, a push to GitHub, VS Code and Zed, GPU machines
+  (Debian's kernel), systems without user namespaces (read-only: tests only do the mounts), two machines committing at the same moment.
 
 ## Not supported / open
 - Without `--with gpu`, drawing is by the CPU. OpenGL is by the CPU always.

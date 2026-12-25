@@ -35,7 +35,7 @@ func (e *Env) checkTry() error {
 	}
 	gpu := slices.ContainsFunc(e.Sets, func(s string) bool { return Sets[s].GPU })
 	for what, has := range map[string]bool{
-		"your git settings and ssh agent": e.Git, "ports of this computer": len(e.Allow) > 0,
+		"your git settings and ssh agent": e.Git, "a repository of yours": e.Repo != "", "ports of this computer": len(e.Allow) > 0,
 		"fixed forwarded ports": len(e.Ports) > 0, "services": len(e.Services) > 0,
 		"the GPU": gpu, "windows on your desktop": slices.Contains(e.Packages, "waypipe"),
 		"the microphone": slices.Contains(e.Packages, "pulseaudio"),

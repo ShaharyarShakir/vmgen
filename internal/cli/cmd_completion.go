@@ -115,13 +115,13 @@ type spec struct {
 	flags []string
 }
 
-var newFlags = []string{"--name", "--with", "--apt", "--service", "--git", "--ports", "--memory", "--cpus", "--idle", "--trust"}
+var newFlags = []string{"--name", "--with", "--apt", "--service", "--git", "--repo", "--no-repo", "--ports", "--memory", "--cpus", "--idle", "--trust"}
 
 // specs are the commands known here. A command that is not listed gets what its line in the help says (fromHelp).
 var specs = map[string]spec{
 	"new":        {args: []kind{aDir, aDir}, flags: newFlags},
-	"clone":      {args: []kind{anEnv, aDir}, flags: []string{"--name", "--git"}},
-	"up":         {args: []kind{aDir}, flags: []string{"-y", "--git", "--trust", "--code", "--zed", "--no-shell"}},
+	"clone":      {args: []kind{anEnv, aDir}, flags: []string{"--name", "--git", "--repo", "--no-repo"}},
+	"up":         {args: []kind{aDir}, flags: []string{"-y", "--git", "--repo", "--trust", "--code", "--zed", "--no-shell"}},
 	"try":        {args: []kind{aDir}, flags: []string{"--with", "--apt", "--allow-site", "--keep", "--name", "--memory", "--cpus"}},
 	"ls":         {flags: []string{"--json"}},
 	"info":       {args: []kind{anEnv}, flags: []string{"--json"}},
@@ -141,7 +141,7 @@ var specs = map[string]spec{
 	"snaps":      {args: []kind{anEnv}},
 	"restore":    {args: []kind{anEnv, aLabel}, flags: []string{"-y"}},
 	"snap-rm":    {args: []kind{anEnv, aLabel}, more: true},
-	"set":        {args: []kind{anEnv}, flags: []string{"--with", "--without", "--apt", "--service", "--git", "--ports", "--memory", "--cpus", "--idle", "--restart"}},
+	"set":        {args: []kind{anEnv}, flags: []string{"--with", "--without", "--apt", "--service", "--git", "--repo", "--ports", "--memory", "--cpus", "--idle", "--restart"}},
 	"apply":      {args: []kind{anEnv}, flags: []string{"--restart", "--trust"}},
 	"save":       {args: []kind{anEnv}, flags: []string{"--force"}},
 	"upgrade":    {args: []kind{anEnv}, flags: []string{"--restart"}},
@@ -398,6 +398,9 @@ func (p place) parts() []candidate {
 	}
 	if e.Git {
 		out = append(out, candidate{"git", "your git settings and ssh agent"})
+	}
+	if e.Repo != "" {
+		out = append(out, candidate{"repo", "the repository of this Git worktree"})
 	}
 	return append(out, plain(e.Tools...)...)
 }

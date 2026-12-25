@@ -18,11 +18,12 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
        vmgen try URL|FOLDER          run code you do not trust in a machine that is removed afterwards: no shared
                                      folder or cache, and only package registries and GitHub are reachable
                                      (vmgen try --help)
-       vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt PKG...] [--git] [-p PORTS] [-m MiB] [-c CPUS] [--idle MIN]
+       vmgen new [NAME] [FOLDER] [--with SET,TOOL...] [--apt PKG...] [--git] [--repo] [-p PORTS] [-m MiB] [-c CPUS] [--idle MIN]
        vmgen new                     no FOLDER: search your projects for one (in a script: this folder)
+       vmgen new . --repo            in a Git worktree: share its repository too, so git works inside
        vmgen new .                   an environment for this folder (or its Git repository), named after it (-n NAME).
                                      A vmgen.yaml in the folder says what it has
-       vmgen clone NAME FOLDER [-n NEWNAME] [--git]   a second environment for another folder (a Git worktree of the
+       vmgen clone NAME FOLDER [-n NEWNAME] [--git] [--repo]   a second environment for another folder (a Git worktree of the
                                      same project), with the settings and disk contents of NAME, which may run
        vmgen ls [--json]             environments and whether they run
        vmgen info [NAME] [--json]    one environment in full: tools and versions, services, ports, limits, snapshots, disk
@@ -37,7 +38,7 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
        vmgen snaps NAME              its snapshots
        vmgen restore [-y] NAME LABEL put it back to a snapshot (stops it first; the project folder is not in snapshots)
        vmgen snap-rm NAME LABEL...   delete snapshots
-       vmgen set NAME [--with ...] [--without ...] [--apt ...] [--git] [-p PORTS|none] [-m MiB] [-c CPUS] [--idle MIN] [--restart]
+       vmgen set NAME [--with ...] [--without ...] [--apt ...] [--git] [--repo] [-p PORTS|none] [-m MiB] [-c CPUS] [--idle MIN] [--restart]
                                      change it later (vmgen set --help)
        vmgen apply [NAME] [--restart]   make it what the project's vmgen.yaml and vmgen.lock say now
        vmgen save [NAME]             write vmgen.yaml and vmgen.lock from it, so others get the same machine

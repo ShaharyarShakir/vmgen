@@ -58,6 +58,7 @@ type detailed struct {
 	Services    []envs.ServiceInfo `json:"services"`
 	Allow       []int              `json:"allow"`
 	Sites       []string           `json:"sites"`
+	Repo        string             `json:"repo"`      // the .git folder shared with it, of a Git worktree; "" when none
 	Variables   []string           `json:"variables"` // names only: the values can be secrets
 	Extensions  []string           `json:"extensions"`
 	MemoryMiB   int                `json:"memory_mib"`
@@ -87,7 +88,7 @@ func listedOf(base string, e *envs.Env) listed {
 
 func detailedOf(base string, e *envs.Env) (detailed, error) {
 	d := detailed{listed: listedOf(base, e), Tools: e.ToolList(), Packages: some(e.Packages), Services: e.ServiceList(),
-		Allow: some(e.Allow), Sites: some(e.Sites), Variables: []string{}, Extensions: some(e.Extensions),
+		Allow: some(e.Allow), Sites: some(e.Sites), Repo: e.Repo, Variables: []string{}, Extensions: some(e.Extensions),
 		MemoryMiB: e.Memory, CPUs: e.CPUs, IdleMinutes: e.Idle, FileChanged: e.FileChanged(), Base: e.Base, Created: e.Created}
 	for k := range e.Vars {
 		d.Variables = append(d.Variables, k)
@@ -196,6 +197,9 @@ func printInfo(out io.Writer, d detailed) error {
 		git = "on"
 	}
 	line("git", git)
+	if d.Repo != "" {
+		line("repository", d.Repo)
+	}
 	line("limits", fmt.Sprintf("%d MiB memory, %d cpus", d.MemoryMiB, d.CPUs))
 	idle := fmt.Sprintf("stops after %d minutes", d.IdleMinutes)
 	if d.IdleMinutes == 0 {
