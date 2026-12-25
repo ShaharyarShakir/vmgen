@@ -27,17 +27,39 @@ export default defineConfig({
         Hero: './src/components/Hero.astro',
         Footer: './src/components/Footer.astro',
       },
-      // plain boxes for commands instead of drawn terminal windows; long commands wrap instead of being cut off
+      // plain boxes for commands instead of drawn terminal windows; long commands wrap, output keeps its columns
       expressiveCode: {
-        defaultProps: { wrap: true, overridesByLang: { sh: { frame: 'none' } } },
+        defaultProps: { wrap: true, overridesByLang: { sh: { frame: 'none' }, text: { wrap: false } } },
         styleOverrides: { borderRadius: '0.6rem' },
       },
       // a link to a page or heading that does not exist fails the build
       plugins: [starlightLinksValidator()],
       sidebar: [
         { label: 'Start', items: ['install', 'first-project'] },
-        { label: 'Guides', items: ['guides/untrusted-code'] },
-        { label: 'Reference', items: [{ label: 'Everything else (README)', link: `${repo}#readme` }] },
+        {
+          label: 'Guides',
+          items: [
+            'guides/databases',
+            'guides/tools',
+            'guides/editors',
+            'guides/git',
+            'guides/snapshots',
+            'guides/untrusted-code',
+            'guides/windows-and-gpu',
+            'guides/dashboard',
+          ],
+        },
+        {
+          label: 'Reference',
+          items: [
+            'reference/vmgen-yaml',
+            'reference/commands',
+            'reference/presets',
+            'reference/isolation',
+            'reference/scripts',
+            'reference/troubleshooting',
+          ],
+        },
       ],
     }),
   ],

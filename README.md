@@ -478,7 +478,8 @@ project.
 
 The documentation site is in `site/` (Astro Starlight), its pages in `site/src/content/docs/`. `vmgen up` in this repository makes a
 machine with Go and Node; inside it `npm --prefix site run dev` shows the site on http://localhost:4321/vmgen/, and `run build`
-fails on a broken internal link. `site.yml` publishes it to GitHub Pages on every push to main that changes it.
+fails on a broken internal link. The Commands and Presets pages are made from the program: after changing a help text, a preset or a
+service, run `go test ./internal/cli -run TestSitePages -update` (the tests fail until you do). `site.yml` publishes it to GitHub Pages on every push to main that changes it.
 
 ## Releases
 
