@@ -1,0 +1,56 @@
+---
+title: vmgen
+description: A small Debian virtual machine for each project, ready in seconds. Your code stays in its folder on your computer.
+template: splash
+hero:
+  title: Every project gets its own machine
+  tagline: Your code stays in its folder on your computer. The tools, servers and databases it needs run in a small Debian machine beside it, up in about two seconds.
+---
+
+import Demo from '../../components/Demo.astro';
+
+```sh
+cd ~/shop
+vmgen up
+```
+
+`vmgen up` reads the project's files, shows you what it found, and asks. Then it makes the machine and opens a shell in it.
+
+<Demo />
+
+## What a machine can reach
+
+It is a virtual machine with its own kernel, not a container. You choose what crosses the border.
+
+| | From inside the machine |
+| --- | --- |
+| The project folder | Yes, at the same path, read and write |
+| The internet | Yes |
+| Your other files and ssh keys | No |
+| Servers on your computer's localhost | No, until you allow a port |
+| A server inside the machine | Opens on your `localhost` by itself |
+
+For code from strangers there is a stricter kind of machine that does not even see a project folder:
+[run code you do not trust](/vmgen/guides/untrusted-code/).
+
+## The same machine for everyone
+
+Commit two small files, and everyone who runs `vmgen up` gets the same tool versions and services.
+
+```yaml title="vmgen.yaml"
+with: [node@22]
+services: [redis]
+setup:
+  - npm install
+start:
+  - npm run dev
+```
+
+`vmgen.lock` holds the exact versions and checksums behind it.
+
+## Light enough to leave running
+
+A machine starts in 2.2 seconds, gives memory back after a build, and turns itself off after 30 minutes without use. Four idle
+ones took about 310 MiB of memory each. These were measured on a laptop with an i5-10310U and 8 GB of memory.
+
+[Install vmgen](/vmgen/install/), then make [your first project](/vmgen/first-project/).

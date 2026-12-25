@@ -474,6 +474,12 @@ Ubuntu runner, for pull requests that touch what makes a machine, every push to 
 `docs/demo.sh` records it again (with [vhs](https://github.com/charmbracelet/vhs)) from `docs/demo.tape`, using a throwaway
 project.
 
+## The site
+
+The documentation site is in `site/` (Astro Starlight), its pages in `site/src/content/docs/`. `vmgen up` in this repository makes a
+machine with Go and Node; inside it `npm --prefix site run dev` shows the site on http://localhost:4321/vmgen/, and `run build`
+fails on a broken internal link. `site.yml` publishes it to GitHub Pages on every push to main that changes it.
+
 ## Releases
 
 Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml`: tests, a static linux-amd64 build with the tag as

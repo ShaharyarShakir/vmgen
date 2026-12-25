@@ -1,0 +1,4 @@
+# A machine for working on vmgen and its site: vmgen up.
+with: [go, node@22]
+setup:
+  - cd site && npm ci --ignore-scripts

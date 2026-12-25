@@ -1,0 +1,117 @@
+---
+title: Install vmgen
+description: Install vmgen on NixOS, Debian, Fedora, Arch or Ubuntu, and check that machines start.
+---
+
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+You need Linux on an x86_64 computer with virtualization turned on (`/dev/kvm`). macOS, Windows and ARM computers are not
+supported.
+
+<Steps>
+
+1. **Install it** for your distribution.
+
+   <Tabs syncKey="distro">
+   <TabItem label="Debian 13">
+
+   ```sh
+   sudo apt install qemu-system-x86 qemu-utils virtiofsd passt nftables fdisk openssh-client curl &&
+   curl -fsSL https://raw.githubusercontent.com/ShaharyarShakir/vmgen/main/install.sh | sh
+   ```
+
+   </TabItem>
+   <TabItem label="Fedora">
+
+   ```sh
+   sudo dnf install qemu-system-x86-core qemu-img virtiofsd passt nftables util-linux openssh-clients curl &&
+   curl -fsSL https://raw.githubusercontent.com/ShaharyarShakir/vmgen/main/install.sh | sh
+   ```
+
+   </TabItem>
+   <TabItem label="Arch">
+
+   ```sh
+   sudo pacman -S qemu-system-x86 qemu-img virtiofsd passt nftables util-linux openssh curl &&
+   curl -fsSL https://raw.githubusercontent.com/ShaharyarShakir/vmgen/main/install.sh | sh
+   ```
+
+   </TabItem>
+   <TabItem label="Ubuntu">
+
+   Ubuntu's own packages do not work with vmgen: 24.04 has versions that are too old, and 26.04 blocks its network program
+   from vmgen. Use [Nix](https://nixos.org/download/), which brings its own, and allow user namespaces:
+
+   ```sh
+   echo 'kernel.apparmor_restrict_unprivileged_userns=0' | sudo tee /etc/sysctl.d/60-vmgen.conf
+   sudo sysctl --system
+   nix --extra-experimental-features 'nix-command flakes' profile install github:ShaharyarShakir/vmgen
+   ```
+
+   The setting lifts Ubuntu's limit for every program, not only vmgen. Debian, Fedora and Arch do not have the limit. vmgen
+   needs user namespaces to keep machines away from your computer.
+
+   </TabItem>
+   <TabItem label="Nix and NixOS">
+
+   ```sh
+   nix --extra-experimental-features 'nix-command flakes' profile install github:ShaharyarShakir/vmgen
+   ```
+
+   This brings QEMU and everything else vmgen runs.
+
+   </TabItem>
+   </Tabs>
+
+2. **Check it.**
+
+   ```sh
+   vmgen doctor
+   ```
+
+   This makes a throwaway machine, tries everything in it, and removes it. The install script has already run it once for
+   you. The first run also builds the base disk that all machines share, which takes about 2 minutes and 2 GB.
+
+</Steps>
+
+When doctor is happy, make [your first project](/vmgen/first-project/).
+
+## What the install script does
+
+It checks your computer and lists what is missing, downloads the latest release, compares it with its published checksum, puts
+`vmgen` in `~/.local/bin`, and runs `vmgen doctor`. It never installs packages itself. To only look, without installing:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ShaharyarShakir/vmgen/main/install.sh | sh -s -- --check
+```
+
+## When it does not work
+
+**There is no `/dev/kvm`.** Turn on virtualization in your computer's firmware settings (often called VT-x, AMD-V or SVM).
+Inside another virtual machine, turn on nested virtualization there.
+
+**Permission denied on `/dev/kvm`.** Add yourself to the `kvm` group, then log out and in:
+
+```sh
+sudo usermod -aG kvm $USER
+```
+
+**`vmgen: command not found`.** `~/.local/bin` is not in your `PATH`. Add this to your shell's startup file:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+**`Failed to sandbox process`.** Ubuntu is refusing user namespaces. Use the setting in the Ubuntu tab above.
+
+**virtiofsd or passt is too old.** vmgen needs virtiofsd 1.11 and passt 2024_10_30, or later. Install vmgen with Nix instead,
+which brings both.
+
+## Remove it
+
+```sh
+vmgen reset
+```
+
+This deletes every machine and all of vmgen's files in `~/.vms`. Your project folders stay. Then remove the program:
+`rm ~/.local/bin/vmgen` after the install script, or `nix profile remove vmgen` with Nix.

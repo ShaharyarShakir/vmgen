@@ -1,0 +1,156 @@
+---
+title: Your first project
+description: Make a machine for a small Node project, open its server on localhost, and add a database.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+You will make a machine for a tiny web server, open it from your own computer, and add Redis to it. It takes about 5 minutes.
+You need [vmgen installed](/vmgen/install/), but not Node: that comes with the machine.
+
+## Make the machine
+
+<Steps>
+
+1. Make a project with two files.
+
+   ```sh
+   mkdir ~/shop && cd ~/shop
+   ```
+
+   ```json title="package.json"
+   {
+     "name": "shop",
+     "private": true,
+     "engines": { "node": "22" },
+     "scripts": { "dev": "node server.js" }
+   }
+   ```
+
+   ```js title="server.js"
+   const os = require("os");
+   require("http")
+     .createServer((req, res) => res.end(`hello from ${os.hostname()}\n`))
+     .listen(3000);
+   ```
+
+2. Run `vmgen up` in the folder.
+
+   ```sh
+   vmgen up
+   ```
+
+   It shows what it found and where it found it. Nothing has been made yet.
+
+   ```text
+   A machine "shop" for /home/you/shop
+
+     node@22  package.json
+     setup: [ -d node_modules ] || npm install  package.json
+
+   Go ahead?
+
+   › Make it
+     Edit vmgen.yaml first
+     Cancel
+   ```
+
+3. Press <kbd>Enter</kbd>. The first time, vmgen downloads Node. After that a new machine takes a few seconds.
+
+   ```text
+   shop is up (2.17s)
+   ✓ shop is ready in 5.6s: vmgen shell shop   (editors: vmgen code shop, vmgen zed shop)
+   you@shop:shop$
+   ```
+
+   The prompt has changed: you are now inside the machine, in the same folder.
+
+</Steps>
+
+## Open its server
+
+<Steps>
+
+1. Inside the machine, start the server and leave it running.
+
+   ```sh
+   npm run dev
+   ```
+
+2. In a second terminal, on your computer:
+
+   ```sh
+   curl localhost:3000
+   ```
+
+   ```text
+   hello from shop
+   ```
+
+   The answer comes from the machine. You did not set up a port: when a program inside starts listening, vmgen opens the same
+   port on your `localhost`. If the port is already taken here, it uses the next free one, and `vmgen ls` shows which.
+
+3. Edit `server.js` with your usual editor. It is the same file on both sides, so there is nothing to copy.
+
+</Steps>
+
+## Add a database
+
+`vmgen up` wrote a file called `vmgen.yaml` that says what the machine has.
+
+<Steps>
+
+1. Stop the server with <kbd>Ctrl</kbd>+<kbd>C</kbd>, and leave the machine with `exit`.
+
+2. Add these lines to the end of `vmgen.yaml`. The second part starts your server every time the machine starts.
+
+   ```yaml title="vmgen.yaml"
+   services: [redis]
+   start:
+     - npm run dev
+   ```
+
+3. Bring the machine up to date.
+
+   ```sh
+   vmgen apply
+   ```
+
+   The first service in a machine takes a minute or so, because it installs what runs services and downloads the image.
+
+4. Look at the result.
+
+   ```sh
+   vmgen ls
+   ```
+
+   ```text
+   NAME  STATE    WITH     PORTS      FOLDER
+   shop  running  node@22  3000,6379  /home/you/shop
+   ```
+
+   Redis is on `localhost:6379`, both inside the machine and on your computer.
+
+</Steps>
+
+Commit `vmgen.yaml` and `vmgen.lock` with your project. Anyone who runs `vmgen up` in it gets the same versions.
+
+## Stop it, or throw it away
+
+You can just walk away: after 30 minutes without use the machine turns itself off, and `vmgen up` brings it back in about
+2 seconds. A running service does not keep it awake.
+
+```sh
+vmgen stop shop     # turn it off now
+vmgen rm shop       # delete the machine
+```
+
+`vmgen rm` deletes the machine's disk, with everything you installed and the data in Redis. Your project folder stays as it is.
+
+## When something goes wrong
+
+- **The server in `start` does not answer.** Read what it printed: `vmgen log shop start`.
+- **The machine does not start.** Read its boot messages: `vmgen log shop`.
+- **You changed `vmgen.yaml` and nothing happened.** Run `vmgen apply`.
+
+Next: [run code you do not trust](/vmgen/guides/untrusted-code/).

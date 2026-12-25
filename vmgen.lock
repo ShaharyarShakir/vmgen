@@ -1,0 +1,11 @@
+# Written by vmgen: the exact versions behind vmgen.yaml. Commit it. vmgen upgrade takes newer ones.
+version: 1
+tools:
+  go@latest:
+    version: 1.27.5
+    checksums:
+      linux-x64: sha256:174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
+  node@22:
+    version: 22.24.0
+    checksums:
+      linux-x64: sha256:041b90ba23e6cdf953295aa9eb437e4eba1e161eb492d52b63c1860ae428a463
