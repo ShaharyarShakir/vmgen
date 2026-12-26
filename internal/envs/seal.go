@@ -241,7 +241,7 @@ func namespaceHint(said, why string) string {
 	name, value, _ := strings.Cut(why, "=")
 	hint := "\nthis system does not let programs make user namespaces (" + why + "), which passt and vmgen's isolation need"
 	if value == "1" {
-		hint += "; to allow them until the next boot: sudo sysctl -w " + name + "=0\nREADME.md, \"Other Linux distributions\", says what that means"
+		hint += "; to allow them until the next boot: sudo sysctl -w " + name + "=0\nhttps://shaharyarshakir.github.io/vmgen/install/ says what that means"
 	}
 	return hint
 }

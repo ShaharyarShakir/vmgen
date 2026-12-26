@@ -34,7 +34,7 @@ func fields(t *testing.T, v any) []string {
 	return out
 }
 
-// Scripts depend on these names, which the README lists: add to them, never rename or remove.
+// Scripts depend on these names, which the scripts page lists: add to them, never rename or remove.
 func TestJSONFieldsStay(t *testing.T) {
 	base := t.TempDir()
 	e := &envs.Env{Name: "web", Folder: "/p"}
@@ -56,10 +56,10 @@ func TestJSONFieldsStay(t *testing.T) {
 	if !slices.Equal(got, stats) {
 		t.Errorf("stats: %v", got)
 	}
-	readme, _ := os.ReadFile("../../README.md")
+	readme, _ := os.ReadFile("../../site/src/content/docs/reference/scripts.md")
 	for _, f := range append(info, stats...) {
 		if !strings.Contains(string(readme), "`"+f+"`") {
-			t.Errorf("README does not name %s", f)
+			t.Errorf("scripts page does not name %s", f)
 		}
 	}
 }
