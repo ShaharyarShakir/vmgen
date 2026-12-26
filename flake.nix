@@ -15,7 +15,7 @@
       packages = forAll (pkgs: rec {
         vmgen = pkgs.buildGoModule {
           pname = "vmgen";
-          version = "0.1.0";
+          version = "0.2.0";
           src = pkgs.lib.cleanSource ./.;
           vendorHash = null; # dependencies are vendored in ./vendor
           subPackages = [ "cmd/vmgen" ];
@@ -57,7 +57,7 @@
       checks = forAll (pkgs: {
         tests = pkgs.buildGoModule {
           pname = "vmgen-tests";
-          version = "0.1.0";
+          version = "0.2.0";
           src = pkgs.lib.cleanSource ./.;
           vendorHash = null;
           nativeBuildInputs = runtimeDeps pkgs;

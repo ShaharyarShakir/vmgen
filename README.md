@@ -64,7 +64,8 @@ Dependencies are vendored. `vmgen up` in this repository makes a machine with Go
   Presets pages are made from the program: after changing a help text, a preset or a service, run
   `go test ./internal/cli -run TestSitePages -update`.
 - **The demo:** `docs/demo.sh` records it again with [vhs](https://github.com/charmbracelet/vhs).
-- **Releases:** pushing a tag such as `v0.2.0` runs `release.yml`. Tags are made by the owner.
+- **Releases:** pushing a tag such as `v0.2.0` runs `release.yml`; the version in `internal/cli/cli.go` and `flake.nix` and
+  the notes in `docs/releases/` come first. Tags are made by the owner.
 - Notes for coding agents are in [AGENTS.md](AGENTS.md).
 
 ## License
