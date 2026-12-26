@@ -284,6 +284,12 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - "Set apart": the big shape is this computer, the yellow square a machine. `docs/icon.svg`, `docs/cover.svg` (its text is outlines, so it needs
   no font) and `internal/tray/icon.go` (the same shapes in code) must stay alike. Not tried: the new tray icon in a real bar.
 
+## Verified 2026-12-26 (vmgen's Nix programs are kept from Nix's cleanup)
+- On a nearly full disk Nix's cleanup took vmgen's programs, and its database still listed a deleted `.drv`, so `nix-shell` failed at every run.
+  `sudo nix-store --verify` repaired it. Now the programs are garbage collector roots (`~/.cache/vmgen/path-*.roots`), seen with
+  `nix-store -q --roots`; the compiler that nix-shell also gives is left out. Whole doctor passed on the smaller PATH.
+- Not tried: a real cleanup with the roots in place, a failing `nix-shell` with the new message (tests with fakes only).
+
 ## Not supported / open
 - Without `--with gpu`, drawing is by the CPU. OpenGL is by the CPU always.
 - X11-only programs do not show.

@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+
+	"vmgen/internal/nixenv"
 )
 
 // hostPrograms is what making and starting a machine runs on this computer. mise is not listed: vmgen
@@ -18,6 +20,14 @@ const kvmDevice = "/dev/kvm"
 
 // CheckHost says what this computer is missing to run machines, and what to do about it.
 func CheckHost() error {
+	err := checkThisHost()
+	if why := nixenv.Failure(); err != nil && why != nil {
+		return fmt.Errorf("%w\n%w", err, why)
+	}
+	return err
+}
+
+func checkThisHost() error {
 	return checkHost(exec.LookPath,
 		func() string {
 			b, _ := exec.Command("virtiofsd", "--help").CombinedOutput()

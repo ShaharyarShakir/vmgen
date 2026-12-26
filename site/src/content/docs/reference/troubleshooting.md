@@ -16,6 +16,17 @@ vmgen log web start   # what your start commands printed
 `vmgen doctor` checks a fresh throwaway machine. If it passes, the problem is in your machine or project. If it fails, it says which check failed
 and keeps the logs in `~/.vms/envs/.doctor-logs/`.
 
+## Nix could not give vmgen its programs
+
+On NixOS vmgen gets QEMU and a few other programs from Nix, and protects them from Nix's cleanup. If it says that the database lists files
+that are gone from the disk, repair the database. This deletes no packages:
+
+```sh
+sudo nix-store --verify
+```
+
+Otherwise check the internet connection and the free disk space, then try again.
+
 ## My server does not open on localhost
 
 1. Look at the PORTS column of `vmgen ls`. `3000>3001` means port 3000 was taken on your computer, so use 3001.
