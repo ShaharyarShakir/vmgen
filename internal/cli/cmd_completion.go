@@ -148,6 +148,7 @@ var specs = map[string]spec{
 	"allow":      {args: []kind{anEnv}, flags: []string{"--remove", "--site", "--remove-site"}},
 	"code":       {args: []kind{anEnv, aDir}},
 	"zed":        {args: []kind{anEnv, aDir}},
+	"connect":    {args: []kind{nothing, nothing}, flags: []string{"--agent", "--remove"}},
 	"ssh-config": {flags: []string{"--install", "--remove", "--print"}},
 	"tray":       {flags: []string{"--install", "--remove"}},
 	"tools":      {args: []kind{aToolsVerb}},
@@ -193,9 +194,16 @@ func complete(base string, words []string) ([]candidate, string) {
 	}
 	if len(words) == 1 {
 		if strings.HasPrefix(cur, "-") {
-			return fit(plain("--help", "--version"), cur), ""
+			return fit(plain("--help", "--on", "--version"), cur), ""
 		}
 		return fit(commands(), cur), ""
+	}
+	// --on HOST COMMAND: the server's command names; its machines and folders are not asked for at a press of TAB
+	if words[0] == "--on" {
+		if len(words) == 3 && !strings.HasPrefix(cur, "-") {
+			return fit(commands(), cur), ""
+		}
+		return nil, ""
 	}
 	cmd := words[0]
 	if a := aliases[cmd]; a != "" {

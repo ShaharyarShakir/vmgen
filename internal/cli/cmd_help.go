@@ -59,6 +59,10 @@ usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGE
                                      snap commands (not rm): "vmgen code ." is this folder in its environment
        vmgen ssh-config [--install|--remove|--print]   ~/.ssh/vmgen.config ("ssh NAME.vmgen"); --install adds its
                                      Include line to ~/.ssh/config (code and zed do that themselves)
+       vmgen --on HOST COMMAND...    run a vmgen command on your server, over ssh (vmgen --on box ls, vmgen --on box
+                                     shell web). HOST is a tailnet name, user@name or ssh alias; paths are the server's
+       vmgen connect [--agent] [--remove] HOST NAME   "ssh NAME.HOST.vmgen" and editors for a machine on your server
+                                     (vmgen connect --help)
        vmgen tray                    an icon in the system tray (Noctalia, Waybar, KDE): environments, start, stop,
                                      open in VS Code or Zed, shell, logs, add, dashboard, and a notice when one pauses
                                      or stops; stays until you quit it. vmgen tray --install: start at login (systemd), --remove
@@ -84,7 +88,7 @@ Everything lives in $VMGEN_HOME (default ~/.vms): envs/NAME, envs/.bases, .tools
 
 // usages are the commands with a longer help text of their own; the others have their lines in UsageText.
 var usages = map[string]string{
-	"allow": allowUsage, "apply": applyUsage, "cache": cacheUsage, "clone": cloneUsage, "completion": completionUsage,
+	"allow": allowUsage, "apply": applyUsage, "cache": cacheUsage, "clone": cloneUsage, "completion": completionUsage, "connect": connectUsage,
 	"cp": cpUsage, "info": infoUsage, "new": newUsage, "reset": resetUsage, "save": saveUsage, "set": setUsage,
 	"stats": statsUsage, "tools": toolsUsage, "try": tryUsage, "up": upUsage, "upgrade": upgradeUsage,
 }

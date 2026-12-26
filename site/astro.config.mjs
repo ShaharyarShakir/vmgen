@@ -47,6 +47,7 @@ export default defineConfig({
             'guides/untrusted-code',
             'guides/windows-and-gpu',
             'guides/dashboard',
+            'guides/your-own-server',
           ],
         },
         {

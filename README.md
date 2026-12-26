@@ -43,6 +43,7 @@ and the one setting Ubuntu needs. Then `vmgen doctor` makes a throwaway machine 
 cd ~/projects/web && vmgen up     # reads the project, shows a plan, makes the machine, opens a shell
 vmgen try https://github.com/owner/repo   # code you do not trust: removed afterwards
 vmgen                             # the dashboard
+vmgen --on box ls                 # machines on your own server, reached over your tailnet
 vmgen --help                      # every command
 ```
 

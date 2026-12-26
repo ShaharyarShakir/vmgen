@@ -29,6 +29,7 @@ type Env struct {
 	Git      bool     `json:"git,omitempty"`      // your git settings and, while connected, your ssh agent
 	Repo     string   `json:"repo,omitempty"`     // the .git folder it is a worktree of, shared too (repo.go)
 	Worktree string   `json:"worktree,omitempty"` // its name there
+	Keys     []string `json:"keys,omitempty"`     // public keys of computers connected to it (remote.go)
 	Try      bool     `json:"try,omitempty"`      // for code you do not trust (try.go); Folder is only inside
 	Sites    []string `json:"sites,omitempty"`    // of a try machine: sites it reaches beyond TrySites
 

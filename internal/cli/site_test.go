@@ -23,6 +23,7 @@ var commandGroups = []struct {
 }{
 	{"Everyday", []string{"up", "try", "new", "shell", "run", "ls", "start", "stop", "rm"}},
 	{"Change a machine", []string{"set", "allow", "apply", "save", "upgrade"}},
+	{"Your own server", []string{"connect"}},
 	{"Copy and go back", []string{"cp", "clone", "snap", "snaps", "restore", "snap-rm"}},
 	{"Editors and desktop", []string{"code", "zed", "ssh-config", "tray"}},
 	{"Look inside", []string{"info", "stats", "log", "search", "sets"}},
