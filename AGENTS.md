@@ -56,7 +56,7 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   read again from the project, which the machine can write).
 - `vmgen cp`: internal/envs/cp.go (tar over ssh; what a machine sends is hostile, only takeCopy unpacks it). `vmgen clone`:
   clone.go (new ssh key and machine id in a one-off boot). `info`, `stats`, `ls --json`: info.go, cli/cmd_info.go (the
-  JSON names are fixed: README, "For scripts"). Edits here waking watchers inside: edits.go, edits_guest.go (Perl).
+  JSON names are fixed: the site, reference/scripts). Edits here waking watchers inside: edits.go, edits_guest.go (Perl).
 - TAB completion: internal/cli/cmd_completion.go (`specs`); a command that is not there gets it from its help line.
 - `internal/folders`: the project folders and subfolders that are picked from (cli/pick.go, dash/chooser.go).
 - `internal/dash`: the dashboard (machines on the left, tabs on the right: tabs.go; one search: picker.go);

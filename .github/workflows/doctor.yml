@@ -48,7 +48,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           sudo udevadm settle
           test -r /dev/kvm -a -w /dev/kvm
-      # Ubuntu's AppArmor does not let programs make user namespaces, which vmgen's isolation is built on (README,
+      # Ubuntu's AppArmor does not let programs make user namespaces, which vmgen's isolation is built on (site install page,
       # "Other Linux distributions"). Without this, doctor rightly fails: a machine reaches the runner's own addresses.
       - name: allow user namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0

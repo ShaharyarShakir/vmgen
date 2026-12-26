@@ -10,7 +10,7 @@ import (
 // Hyprland tiles a new window unless a rule says otherwise. The dashboard window has the class "vmgen", so the tray
 // asks a running Hyprland to float and centre it. The rule syntax changed twice: 0.55 with a Lua config takes Lua
 // through `hyprctl eval`, 0.53 and 0.54 a new `windowrule` text, older ones the old text. Each is tried in turn.
-// Other compositors need their own rule (README). Nothing here is fatal: the window opens either way.
+// Other compositors need their own rule (see the site). Nothing here is fatal: the window opens either way.
 var hyprRules = [][]string{
 	{"eval", `hl.window_rule({ name = "vmgen-dashboard", match = { class = "^vmgen$" }, float = true, center = true })`},
 	{"keyword windowrule", "float on, match:class ^vmgen$", "center on, match:class ^vmgen$"},

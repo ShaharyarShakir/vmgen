@@ -73,7 +73,7 @@ func installHint(distro string) string {
 	ids := strings.Fields(distro)
 	// 24.04's virtiofsd is too old, and the AppArmor profile of 26.04's passt refuses vmgen's socket
 	if slices.Contains(ids, "ubuntu") {
-		return nixHint + "\n(Ubuntu's own packages do not work with vmgen: README.md, \"Other Linux distributions\")"
+		return nixHint + "\n(Ubuntu's own packages do not work with vmgen: https://shaharyarshakir.github.io/vmgen/install/)"
 	}
 	for _, id := range ids {
 		switch id {

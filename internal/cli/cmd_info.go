@@ -36,7 +36,7 @@ const (
   CACHE    what it downloaded for itself, on top of the shared downloads`
 )
 
-// listed is one environment in "vmgen ls --json". Scripts read these names (README, "For scripts"): add fields,
+// listed is one environment in "vmgen ls --json". Scripts read these names (site: reference/scripts): add fields,
 // do not rename or remove them. Lists are never null, unless a comment says so.
 type listed struct {
 	Name   string      `json:"name"`
