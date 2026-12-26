@@ -45,6 +45,7 @@ func (e *Env) settingsFor(o CloneOptions) (c *Env, notes []string, err error) {
 	c.Created = time.Now().UTC().Truncate(time.Second)
 	c.SetupDone = "" // it prepares the project folder, and this is another one
 	c.Allow, c.Ports = nil, nil
+	c.Keys = nil                // who may reach it from elsewhere is chosen for each machine (vmgen connect)
 	c.Repo, c.Worktree = "", "" // another folder is another worktree
 	if len(e.Allow) > 0 {
 		notes = append(notes, fmt.Sprintf("it does not reach this computer's localhost ports that %s may (to allow them: vmgen allow %s %s)",

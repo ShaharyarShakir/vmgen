@@ -181,10 +181,6 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 	if err != nil {
 		return err
 	}
-	pub, err := sshKey(base)
-	if err != nil {
-		return err
-	}
 	if e.Try {
 		vars = tryVars(vars)
 	}
@@ -223,8 +219,11 @@ func (e *Env) writeGuest(base string, vars map[string]string) error {
 	if err := e.writeGitConfig(base); err != nil {
 		return err
 	}
+	if _, err := e.writeKeys(base); err != nil {
+		return err
+	}
 	for n, c := range map[string]string{
-		"env.conf": conf, "authorized_keys": pub, "environment": environment, "profile.sh": profile,
+		"env.conf": conf, "environment": environment, "profile.sh": profile,
 		"packages": strings.Join(e.Packages, " ") + "\n", "services.sh": servicesScript(e.Services, e.Images),
 	} {
 		if err := os.WriteFile(filepath.Join(d, n), []byte(c), 0o644); err != nil {
@@ -758,6 +757,7 @@ func SSHConfig(base, vmgen string) string {
 			b.WriteString("  ForwardAgent no\n  ForwardX11 no\n")
 		}
 	}
+	b.WriteString(remoteConfig(base, vmgen))
 	return b.String()
 }
 
