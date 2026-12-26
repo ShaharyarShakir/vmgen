@@ -24,7 +24,9 @@ There are two kinds of machine. A normal one, from `vmgen up` or `vmgen new`, is
 | Shared downloads | Read only; its own go to a private layer | None |
 | Your desktop, GPU, microphone | Only with `gui`, `gpu`, `mic` | No |
 
-From your side, a machine's ssh and servers are opened on `127.0.0.1` only, so nobody else on your network can reach them.
+From your side, a machine's ssh and servers are opened on `127.0.0.1` only, so nobody else on your network can reach them. A machine
+on [your own server](/vmgen/guides/your-own-server/) is reached through your ssh login to that server, and only after `vmgen connect`
+gave it your laptop's public key.
 
 ## Doors you can open
 

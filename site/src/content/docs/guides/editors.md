@@ -53,6 +53,8 @@ ssh web.vmgen
 The first line adds an `Include` to your `~/.ssh/config`; `--remove` takes it out. `vmgen code` and `vmgen zed` do this for you. Use
 `web.vmgen` as the host in any editor with ssh support. Connecting starts a stopped machine.
 
+For a machine on another computer of yours, see [Machines on your own server](/vmgen/guides/your-own-server/).
+
 ## Edit on your computer, run inside
 
 You can also keep your editor as it is and only run the server inside. Edits you make here wake up file watchers in the machine, so

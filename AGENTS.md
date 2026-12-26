@@ -58,6 +58,8 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   clone.go (new ssh key and machine id in a one-off boot). `info`, `stats`, `ls --json`: info.go, cli/cmd_info.go (the
   JSON names are fixed: the site, reference/scripts). Edits here waking watchers inside: edits.go, edits_guest.go (Perl).
 - TAB completion: internal/cli/cmd_completion.go (`specs`); a command that is not there gets it from its help line.
+- Machines on your own server: internal/envs/remote.go (ssh destinations, keys, the laptop's ssh blocks; what the server says is
+  untrusted), internal/cli/cmd_remote.go (`--on`, `connect`, `_connect`).
 - `internal/folders`: the project folders and subfolders that are picked from (cli/pick.go, dash/chooser.go).
 - `internal/dash`: the dashboard (machines on the left, tabs on the right: tabs.go; one search: picker.go);
   it runs the vmgen binary for actions. `internal/catalog`: what can be added, and the search.
@@ -289,6 +291,16 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   `sudo nix-store --verify` repaired it. Now the programs are garbage collector roots (`~/.cache/vmgen/path-*.roots`), seen with
   `nix-store -q --roots`; the compiler that nix-shell also gives is left out. Whole doctor passed on the smaller PATH.
 - Not tried: a real cleanup with the roots in place, a failing `nix-shell` with the new message (tests with fakes only).
+
+## Verified 2026-12-26 (machines on your own server: `vmgen --on HOST`, `vmgen connect`, envs/remote.go)
+- Real, but the "server" was this computer: a throwaway user sshd on 127.0.0.1 with its own HOME and VMGEN_HOME, vmgen only in
+  its ~/.local/bin, and a separate HOME for the "laptop". `new`, `ls`, `run` (exit codes 0, 1, 42; 255 when unreachable),
+  `shell` and `rm`'s question over a real pty, `connect`, ssh and scp to NAME.HOST.vmgen (exit 17), waking a stopped machine by
+  ssh, `ssh -L` to a server inside, a wrong host key refused, `--agent`, `connect --remove` (refused while running and after a
+  restart). Whole `vmgen doctor` passed with this build.
+- Fakes only: hostile HOST, NAME and server answers. The clone not getting the keys is a test of the settings, not a real clone.
+- Not tried: a second computer, real Tailscale or Tailscale SSH, the system sshd with PAM (also: whether machines survive your
+  logout, with and without linger), VS Code and Zed, a fish login shell on the server, a server with an older vmgen, try machines.
 
 ## Not supported / open
 - Without `--with gpu`, drawing is by the CPU. OpenGL is by the CPU always.
