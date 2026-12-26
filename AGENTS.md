@@ -31,6 +31,7 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 - Add tests with fakes. Name what a test does not prove. Run `vmgen doctor` after changing anything in
   internal/envs, and say plainly what only ran against fakes.
 - Keep README, help text and the site (`site/src/content/docs`) in step with the code. Output shown there is copied from real runs.
+  Its Commands and Presets pages are generated: `go test ./internal/cli -run TestSitePages -update`. A new command goes into `commandGroups`.
 - Commit small. Trailer: `Co-Authored-By: Claude <noreply@anthropic.com>` (or the model's own name).
 - Finish each task with: what changed, what is verified, what is not.
 - One WorkTrunk worktree per piece of work: `wt switch --create NAME --no-cd`, named after the work. Only the

@@ -2,6 +2,8 @@ package cli
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 )
 
 func init() {
@@ -9,7 +11,7 @@ func init() {
 }
 
 // UsageText is `vmgen help`.
-const UsageText = `vmgen 5.0 - development environments, each a small Debian VM
+const UsageText = `vmgen - development environments, each a small Debian VM
 
 usage: vmgen                         full-screen dashboard (also: vmgen ui; VMGEN_PLAIN=1 prints this help)
        vmgen up [FOLDER] [-y]        start here: finds out what the project needs (its own files, compose file,
@@ -79,6 +81,49 @@ A port a program inside listens on is reachable on localhost here by itself; wit
 windows open on this desktop (drawn by the CPU; --with gpu draws Vulkan on this computer's GPU).
 
 Everything lives in $VMGEN_HOME (default ~/.vms): envs/NAME, envs/.bases, .tools, .cache.`
+
+// usages are the commands with a longer help text of their own; the others have their lines in UsageText.
+var usages = map[string]string{
+	"allow": allowUsage, "apply": applyUsage, "cache": cacheUsage, "clone": cloneUsage, "completion": completionUsage,
+	"cp": cpUsage, "info": infoUsage, "new": newUsage, "reset": resetUsage, "save": saveUsage, "set": setUsage,
+	"stats": statsUsage, "tools": toolsUsage, "try": tryUsage, "up": upUsage, "upgrade": upgradeUsage,
+}
+
+// commandHelp is what `vmgen CMD --help` prints; "" when there is none. The site's command page is made from it too.
+func commandHelp(cmd string) string {
+	if a, ok := aliases[cmd]; ok {
+		cmd = a
+	}
+	if u, ok := usages[cmd]; ok {
+		return u
+	}
+	const margin = "       "
+	var out []string
+	mine := false
+	for _, l := range strings.Split(UsageText, "\n") {
+		l, isCommand := strings.CutPrefix(strings.TrimPrefix(l, "usage: "), "vmgen ")
+		if !isCommand {
+			l, isCommand = strings.CutPrefix(l, margin+"vmgen ")
+		}
+		switch {
+		case isCommand:
+			use, _, _ := strings.Cut(strings.ReplaceAll(l, " | ", "|"), " ")
+			mine = slices.Contains(strings.Split(use, "|"), cmd)
+			l = "vmgen " + l
+		case strings.HasPrefix(l, margin+" "):
+			l = strings.TrimPrefix(l, margin)
+		default:
+			mine = false
+		}
+		if mine {
+			out = append(out, l)
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return "usage: " + strings.Join(out, "\n"+margin)
+}
 
 func cmdHelp(args []string) error {
 	fmt.Println(UsageText)

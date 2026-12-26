@@ -13,6 +13,13 @@ import (
 	"vmgen/internal/ui"
 )
 
+const toolsUsage = `usage: vmgen tools ls
+       vmgen tools add TOOL[@VER]...  (e.g. node, go, rust, zig, c, python, java)
+       vmgen tools rm TOOL...
+       vmgen tools update
+       vmgen tools prune [-y]   delete versions no machine uses
+       vmgen tools caches`
+
 func cmdTools(args []string) error {
 	base := registry.Base()
 	sub := "ls"
@@ -35,12 +42,7 @@ func cmdTools(args []string) error {
 	case "caches", "cache":
 		return cmdToolsCaches(base, args)
 	case "-h", "--help", "help":
-		fmt.Println("usage: vmgen tools ls")
-		fmt.Println("       vmgen tools add TOOL[@VER]...  (e.g. node, go, rust, zig, c, python, java)")
-		fmt.Println("       vmgen tools rm TOOL...")
-		fmt.Println("       vmgen tools update")
-		fmt.Println("       vmgen tools prune [-y]   delete versions no machine uses")
-		fmt.Println("       vmgen tools caches")
+		fmt.Println(toolsUsage)
 		return nil
 	default:
 		return ui.Die("unknown tools subcommand: %s (run 'vmgen tools --help')", sub)

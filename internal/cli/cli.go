@@ -66,6 +66,13 @@ func Main(args []string) int {
 		case "--help", "-h", "help":
 			return finish(cmdHelp(args[1:]))
 		}
+		// asked before anything runs: "vmgen doctor --help" must not start a doctor
+		if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
+			if h := commandHelp(args[0]); h != "" {
+				fmt.Println(h)
+				return 0
+			}
+		}
 		nixenv.Ensure()
 		if fn, ok := native[args[0]]; ok {
 			return finish(fn(args[1:]))
