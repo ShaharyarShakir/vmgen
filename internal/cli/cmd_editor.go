@@ -9,6 +9,7 @@ import (
 
 	"vmgen/internal/envs"
 	"vmgen/internal/registry"
+	"vmgen/internal/sh"
 	"vmgen/internal/ui"
 )
 
@@ -24,6 +25,10 @@ func sshDir() string { h, _ := os.UserHomeDir(); return filepath.Join(h, ".ssh")
 
 // writeSSHConfig writes vmgen's own ssh file: one "Host NAME.vmgen" per environment.
 func writeSSHConfig() (string, error) {
+	if sh.EnvUser() == "" {
+		// a "User" line without a name makes ssh refuse the whole config, for every host
+		return "", fmt.Errorf("$USER is not set to a plain user name")
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return "", err
@@ -53,19 +58,27 @@ func sshIncluded() bool {
 	return addInclude(string(b)) == string(b)
 }
 
-// addInclude puts the Include line first in an ssh config (ssh only reads Include outside Host blocks
-// when it comes before them). It returns the text unchanged when the line is there.
+// addInclude puts the Include line first in an ssh config. ssh only reads Include outside Host blocks when it comes
+// before them, and it keeps the first value it finds: a setting for every host above the line (AddKeysToAgent yes,
+// ForwardAgent yes) would win over what vmgen sets for its machines. So a line that is lower down is moved up.
+// The text is returned unchanged when only comments and blank lines come before it.
 func addInclude(cfg string) string {
 	for _, l := range strings.Split(cfg, "\n") {
-		if strings.TrimSpace(l) == includeLine {
+		l = strings.TrimSpace(l)
+		if l == includeLine {
 			return cfg
 		}
+		if l != "" && !strings.HasPrefix(l, "#") {
+			break
+		}
 	}
-	return "# vmgen environments (vmgen ssh-config --remove takes this out)\n" + includeLine + "\n\n" + cfg
+	return includeNote + includeLine + "\n\n" + removeInclude(cfg)
 }
 
+const includeNote = "# vmgen environments (vmgen ssh-config --remove takes this out)\n"
+
 func removeInclude(cfg string) string {
-	cfg = strings.Replace(cfg, "# vmgen environments (vmgen ssh-config --remove takes this out)\n"+includeLine+"\n\n", "", 1)
+	cfg = strings.Replace(cfg, includeNote+includeLine+"\n\n", "", 1)
 	var out []string
 	for _, l := range strings.Split(cfg, "\n") {
 		if strings.TrimSpace(l) != includeLine {

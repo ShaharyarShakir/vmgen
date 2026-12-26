@@ -103,6 +103,9 @@ func TestAgentOnlyForYourSessions(t *testing.T) {
 	if !strings.Contains(SSHConfig(base, "vmgen"), "ForwardAgent yes") {
 		t.Error("editors get no agent")
 	}
+	if !strings.Contains(SSHConfig(base, "vmgen"), "AddKeysToAgent no") {
+		t.Error("vmgen's key could land in your agent, which --git machines can use")
+	}
 	e.Git = false
 	if slices.Contains(e.Login(base, false, "true").Args, "ForwardAgent=yes") {
 		t.Error("agent without --git")
