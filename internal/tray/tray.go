@@ -42,6 +42,9 @@ type Tray struct {
 	register bool   // the watcher knows us
 	stop     context.CancelFunc
 	window   *exec.Cmd // the dashboard window a click opened, while it is open
+
+	ruleMu sync.Mutex
+	ruled  string // the Hyprland instance that has the float rule
 }
 
 // Run shows the tray icon until the session bus closes or the process is told to stop.
@@ -58,7 +61,6 @@ func Run(ctx context.Context, base, exe string) error {
 	if !ok {
 		return fmt.Errorf("the tray is already running")
 	}
-	go floatDashboardWindow()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	t := &Tray{conn: conn, base: base, exe: exe, busy: map[string]string{}, stop: cancel}
@@ -209,7 +211,9 @@ func (t *Tray) do(verb, name string) {
 	t.mu.Unlock()
 	t.refreshSoon()
 	go func() {
-		out, err := exec.Command(t.exe, verb, name).CombinedOutput()
+		cmd := exec.Command(t.exe, verb, name)
+		cmd.Env = desktopEnv() // code and zed open a window
+		out, err := cmd.CombinedOutput()
 		t.mu.Lock()
 		delete(t.busy, name)
 		t.mu.Unlock()

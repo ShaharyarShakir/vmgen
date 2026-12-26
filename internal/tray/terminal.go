@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -99,7 +100,8 @@ func (t *Tray) toggleWindow() {
 		t.notify("vmgen: no terminal found", "Set $TERMINAL to your terminal program (kitty, foot, alacritty, ghostty, wezterm...).")
 		return
 	}
-	cmd.Env = withDisplay(os.Environ(), os.Getenv("XDG_RUNTIME_DIR"))
+	cmd.Env = desktopEnv()
+	t.floatWindows(cmd.Env)
 	if err := cmd.Start(); err != nil {
 		t.notify("vmgen: could not open a terminal", err.Error())
 		return
@@ -128,12 +130,41 @@ func (t *Tray) inTerminal(verb, name string) {
 		t.notify("vmgen: no terminal found", "Set $TERMINAL to your terminal program (kitty, foot, alacritty, ghostty, wezterm...).")
 		return
 	}
-	cmd.Env = withDisplay(os.Environ(), os.Getenv("XDG_RUNTIME_DIR"))
+	cmd.Env = desktopEnv()
+	t.floatWindows(cmd.Env)
 	if err := cmd.Start(); err != nil {
 		t.notify("vmgen: could not open a terminal", err.Error())
 		return
 	}
 	go func() { _ = cmd.Wait() }()
+}
+
+// sessionVars are what a program started from the tray needs to reach the desktop.
+var sessionVars = []string{"DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "HYPRLAND_INSTANCE_SIGNATURE", "SWAYSOCK", "NIRI_SOCKET",
+	"XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "XDG_SESSION_TYPE", "SSH_AUTH_SOCK"}
+
+// desktopEnv is the environment for a program that opens a window. A tray started at login is older than the
+// desktop, so it asks the session each time instead of trusting what it was started with.
+func desktopEnv() []string {
+	out, _ := exec.Command("systemctl", "--user", "show-environment").Output() // no systemd: withDisplay looks for the socket
+	return withDisplay(withSession(os.Environ(), string(out)), os.Getenv("XDG_RUNTIME_DIR"))
+}
+
+// withSession adds the desktop's variables that env does not have, from the output of systemctl show-environment.
+func withSession(env []string, session string) []string {
+	have := map[string]bool{}
+	for _, e := range env {
+		k, _, _ := strings.Cut(e, "=")
+		have[k] = true
+	}
+	for _, line := range strings.Split(session, "\n") {
+		k, v, ok := strings.Cut(line, "=")
+		// $'...' is systemd's quoting of odd characters; none of these variables needs them
+		if ok && v != "" && !strings.HasPrefix(v, "$'") && !have[k] && slices.Contains(sessionVars, k) {
+			env = append(env, k+"="+v)
+		}
+	}
+	return env
 }
 
 // withDisplay adds WAYLAND_DISPLAY when the environment has none (a systemd user service starts without the
