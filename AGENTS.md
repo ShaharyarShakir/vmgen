@@ -181,8 +181,21 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
   `ItemIsMenu` is false now, so the bar's own right click shows the menu. The tray restarted as the systemd user service.
 - `hyprctl keyword windowrule` is refused on 0.55 with a Lua config ("use eval"); the old and 0.53 texts are tried second and
   third and were not run against a real older Hyprland (tests with a fake only).
-- Not tried: a real left click in Noctalia's bar (Activate was sent with busctl), the window with the other terminals, a bar that
+- Not tried: the window with the other terminals, a bar that
   sends Activate with ItemIsMenu false differently, Niri/Sway/KDE (they need their own rule for the class).
+
+## Verified 2026-12-26 (real desktop: Hyprland 0.55.4, Noctalia; virtual keyboard and pointer, not physical)
+- `up --code` (VS Code 1.119) and `up --zed` (Zed 1.3.6): real windows connected, a command in each terminal ran inside.
+  `--with gui`: GTK3 and PyQt5 windows: typing, click, resize (hyprctl), clipboard both ways. `--with gpu`: the same, and vkcube on
+  Venus. Dashboard `u` in kitty. `--git`: a real push to GitHub, after GitHub's host key was accepted inside.
+- A real left and right click on the tray icon in Noctalia's bar. A tray started at login is older than the desktop: its menu's
+  editors opened nothing (VS Code dumped core in $HOME) and the window was tiled. Now it asks the session (`systemctl --user
+  show-environment`) at each click and sets the float rule before the first window. Checked with a service without the desktop's
+  variables: dashboard, VS Code and Zed opened. The rule's timing is tests only: Hyprland still had the rule from before.
+- `AddKeysToAgent yes` put vmgen's key into the owner's agent, and so into `--git` machines. `~/.ssh/vmgen.config` now says no, and its
+  Include is moved above settings for every host: ssh keeps the first value, so a global `ForwardAgent yes` also won for try machines.
+- Not tried: a real reboot with this, a physical keyboard or mouse, dragging, Electron or Tauri apps, a push from an editor.
+- Open: `vmgen stop` with VS Code connected is undone at once, as VS Code reconnects and wakes the machine.
 
 ## Verified 2026-12-24 (shared cache read-only, a layer per machine)
 - The cache share is served from an overlayfs mounted by the folder's server in a user namespace (`unshare --user
@@ -293,7 +306,7 @@ are at the git tag `archive/full-vmgen`; do not bring them back unless the owner
 ## Not supported / open
 - Without `--with gpu`, drawing is by the CPU. OpenGL is by the CPU always.
 - X11-only programs do not show.
-- Not tried: windows on the real desktop, keyboard, mouse, clipboard, resizing; Qt, GTK, Electron, Tauri.
+- Not tried: Electron and Tauri windows on the real desktop.
 - aarch64: the Go code compiles for it, but QEMU (`qemu-system-x86_64`, `-M microvm`), the kernel and the Debian
   image are x86_64 only.
 - macOS and Windows: not supported. The owner wants them through each system's own virtualization.
