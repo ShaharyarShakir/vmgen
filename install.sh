@@ -160,7 +160,7 @@ if [ -n "$problems" ]; then
 	if [ "$family" = ubuntu ]; then
 		say "Ubuntu's own virtiofsd and passt do not work with vmgen. Use Nix instead:"
 		say "  git clone git@github.com:$REPO.git && cd vmgen && nix profile install ."
-		say "(README.md, \"Other Linux distributions\")"
+		say "(https://shaharyarshakir.github.io/vmgen/install/)"
 	elif [ "$family" = nixos ]; then
 		say "On NixOS vmgen fetches what it needs by itself; nothing to install here."
 	elif [ -n "$pkgs" ]; then
@@ -247,4 +247,4 @@ if [ "$DOCTOR" = 1 ]; then
 fi
 say ""
 say "Next:  cd ~/your-project && vmgen up      (or just: vmgen   for the dashboard)"
-say "TAB completion:  vmgen completion bash|zsh|fish   (README.md, \"TAB completion\")"
+say "TAB completion:  vmgen completion bash|zsh|fish   (https://shaharyarshakir.github.io/vmgen/reference/commands/#completion)"
