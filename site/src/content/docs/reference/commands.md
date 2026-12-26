@@ -18,6 +18,7 @@ Where a command takes `NAME`, a path works too: `vmgen shell .` is the machine o
 | --- | --- |
 | Everyday | [up](#up) · [try](#try) · [new](#new) · [shell](#shell) · [run](#run) · [ls](#ls) · [start](#start) · [stop](#stop) · [rm](#rm) |
 | Change a machine | [set](#set) · [allow](#allow) · [apply](#apply) · [save](#save) · [upgrade](#upgrade) |
+| Your own server | [connect](#connect) |
 | Copy and go back | [cp](#cp) · [clone](#clone) · [snap](#snap) · [snaps](#snaps) · [restore](#restore) · [snap-rm](#snap-rm) |
 | Editors and desktop | [code](#code) · [zed](#zed) · [ssh-config](#ssh-config) · [tray](#tray) |
 | Look inside | [info](#info) · [stats](#stats) · [log](#log) · [search](#search) · [sets](#sets) |
@@ -187,6 +188,22 @@ usage: vmgen upgrade [NAME] [--restart]
 
   Takes the newest versions of the environment's tools and services within what was asked for ("node@22" stays
   22), and writes them to the project's vmgen.lock if it has a vmgen.yaml.
+```
+
+## Your own server
+
+### connect
+
+```text
+usage: vmgen connect [--agent] [--remove] HOST NAME
+  Makes the machine NAME on your server HOST reachable from this computer as "ssh NAME.HOST.vmgen", also for
+  VS Code and Zed. Connecting starts it when it is stopped. HOST is a tailnet name, user@name or an alias from
+  ~/.ssh/config; "ssh HOST vmgen --version" must work. Make the machine first: vmgen --on HOST new ~/code/app
+  This gives that one machine this computer's vmgen public key (no private key leaves either computer), takes its
+  host key from the server, and adds it to ~/.ssh/vmgen.config. Run it again when the machine was made anew.
+  Ports: ssh -N -L 127.0.0.1:3000:localhost:3000 NAME.HOST.vmgen
+  --agent    forward your ssh agent into it, so git inside can push. Programs inside can use it while you are connected
+  --remove   take the key away from the machine and forget it here
 ```
 
 ## Copy and go back

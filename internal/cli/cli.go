@@ -54,6 +54,10 @@ func Main(args []string) int {
 	if len(args) > 0 && (args[0] == "completion" || args[0] == "_complete") {
 		return finish(native[args[0]](args[1:]))
 	}
+	// runs vmgen on a server: this computer need not be able to run machines, so before anything is fetched
+	if len(args) > 0 && args[0] == "--on" {
+		return finish(cmdOn(args[1:]))
+	}
 	privateHome(registry.Base())
 	if err := envs.LoadUser(registry.Base()); err != nil {
 		ui.Warn("your presets and services: %v", err)
@@ -73,7 +77,10 @@ func Main(args []string) int {
 				return 0
 			}
 		}
-		nixenv.Ensure()
+		// connect only needs ssh: a computer that runs no machines is not given QEMU for it
+		if args[0] != "connect" {
+			nixenv.Ensure()
+		}
 		if fn, ok := native[args[0]]; ok {
 			return finish(fn(args[1:]))
 		}
