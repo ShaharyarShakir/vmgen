@@ -24,6 +24,10 @@ Your private key stays on your computer. The agent needs to hold it, so run `ssh
 While you are connected, any program in the machine can use the agent to sign in as you. Give `--git` only to projects you trust.
 :::
 
+A new machine does not know GitHub yet. The first `git push` in `vmgen shell` asks you to confirm GitHub's fingerprint; compare it with
+[the ones GitHub publishes](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints).
+Through `vmgen run` there may be nobody to ask, and it stops with `Host key verification failed`: push once from `vmgen shell` first.
+
 `vmgen set web --without git` takes it back. HTTPS passwords and tokens, commit signing and your global gitignore are not passed in.
 `--git` is your choice, so it is never written to `vmgen.yaml`.
 

@@ -51,18 +51,34 @@ func setHyprRules(run func(args ...string) (string, error)) bool {
 	return false
 }
 
-func floatDashboardWindow() {
-	env := hyprEnv(os.Environ(), os.Getenv("XDG_RUNTIME_DIR"))
+// floatWindows gives the running Hyprland the rules, once for each instance. It is called right before a window opens:
+// when the tray starts at login, Hyprland may not be there yet.
+func (t *Tray) floatWindows(env []string) {
+	env = hyprEnv(env, os.Getenv("XDG_RUNTIME_DIR"))
 	if env == nil {
 		return
 	}
 	if _, err := exec.LookPath("hyprctl"); err != nil {
 		return
 	}
-	setHyprRules(func(args ...string) (string, error) {
+	t.floatOnce(env, func(args ...string) (string, error) {
 		c := exec.Command("hyprctl", args...)
 		c.Env = env
 		out, err := c.CombinedOutput()
 		return string(out), err
 	})
+}
+
+func (t *Tray) floatOnce(env []string, run func(args ...string) (string, error)) {
+	sig := ""
+	for _, e := range env {
+		if v, ok := strings.CutPrefix(e, "HYPRLAND_INSTANCE_SIGNATURE="); ok {
+			sig = v
+		}
+	}
+	t.ruleMu.Lock()
+	defer t.ruleMu.Unlock()
+	if sig != t.ruled && setHyprRules(run) {
+		t.ruled = sig
+	}
 }

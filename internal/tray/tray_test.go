@@ -263,3 +263,34 @@ func TestHyprEnvFindsTheInstance(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// A tray started at login has none of the desktop's variables; the session has them by the time of a click.
+func TestSessionVariablesFillInForATrayStartedAtLogin(t *testing.T) {
+	session := "PATH=/other\nWAYLAND_DISPLAY=wayland-1\nDISPLAY=:0\nXDG_CURRENT_DESKTOP=$'a\\nb'\nSECRET=x\nHYPRLAND_INSTANCE_SIGNATURE=abc\n"
+	got := strings.Join(withSession([]string{"PATH=/bin", "DISPLAY=:9"}, session), " ")
+	if got != "PATH=/bin DISPLAY=:9 WAYLAND_DISPLAY=wayland-1 HYPRLAND_INSTANCE_SIGNATURE=abc" {
+		t.Fatal(got)
+	}
+}
+
+func TestFloatRuleOncePerHyprlandAndAgainAfterAFailure(t *testing.T) {
+	tr, calls, up := &Tray{}, 0, false
+	run := func(...string) (string, error) {
+		if !up {
+			return "", errors.New("no socket yet")
+		}
+		calls++
+		return "ok", nil
+	}
+	one, two := []string{"HYPRLAND_INSTANCE_SIGNATURE=one"}, []string{"HYPRLAND_INSTANCE_SIGNATURE=two"}
+	tr.floatOnce(one, run)
+	up = true
+	tr.floatOnce(one, run)
+	tr.floatOnce(one, run)
+	if calls != 1 {
+		t.Fatalf("%d calls after a failed try and two good ones", calls)
+	}
+	if tr.floatOnce(two, run); calls != 2 {
+		t.Fatal("a new Hyprland did not get the rule")
+	}
+}

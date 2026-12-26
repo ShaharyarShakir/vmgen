@@ -745,7 +745,7 @@ func SSHConfig(base, vmgen string) string {
 	var b strings.Builder
 	b.WriteString("# written by vmgen; include it from ~/.ssh/config\n")
 	for _, e := range List(base) {
-		fmt.Fprintf(&b, "\nHost %s.vmgen\n  User %s\n  IdentityFile %s\n  IdentitiesOnly yes\n", e.Name, u.Name, keyPath(base))
+		fmt.Fprintf(&b, "\nHost %s.vmgen\n  User %s\n  IdentityFile %s\n  IdentitiesOnly yes\n  AddKeysToAgent no\n", e.Name, u.Name, keyPath(base))
 		fmt.Fprintf(&b, "  ProxyCommand %s _proxy %s\n", vmgen, e.Name)
 		fmt.Fprintf(&b, "  UserKnownHostsFile %s\n  HostKeyAlias %s.vmgen\n  StrictHostKeyChecking accept-new\n",
 			filepath.Join(e.dir(base), "known_hosts"), e.Name)
