@@ -13,7 +13,7 @@ import (
 )
 
 // Version is printed by `vmgen --version`. Release builds set it with -ldflags "-X vmgen/internal/cli.Version=...".
-var Version = "0.1.0"
+var Version = "0.2.0"
 
 type command func(args []string) error
 

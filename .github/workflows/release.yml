@@ -1,6 +1,7 @@
 name: release
 
 # Push a tag such as v0.2.0 and this builds the static binary and publishes it with its checksum.
+# Before the tag: the version in internal/cli/cli.go and flake.nix (twice), and docs/releases/TAG.md.
 on:
   push:
     tags: ["v*"]
@@ -30,16 +31,20 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -eu
+          # the tag, the source and the Nix package must name the same version, and the notes must be written
+          grep -qx "var Version = \"${TAG#v}\"" internal/cli/cli.go
+          [ "$(grep -c "version = \"${TAG#v}\";" flake.nix)" = 2 ]
+          [ -s "docs/releases/$TAG.md" ]
           mkdir -p dist
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
             -ldflags "-s -w -X vmgen/internal/cli.Version=${TAG#v}" \
             -o dist/vmgen ./cmd/vmgen
           [ "$(dist/vmgen --version)" = "vmgen ${TAG#v}" ]
-          tar -C dist -czf "dist/vmgen-${TAG}-linux-amd64.tar.gz" vmgen
+          tar -C dist -czf "dist/vmgen-${TAG}-linux-amd64.tar.gz" vmgen -C "$PWD" LICENSE
           rm dist/vmgen
           (cd dist && sha256sum * > SHA256SUMS)
       - name: publish
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" dist/* --title "vmgen ${TAG#v}" --generate-notes
+        run: gh release create "$TAG" dist/* --title "vmgen ${TAG#v}" --notes-file "docs/releases/$TAG.md" --generate-notes
