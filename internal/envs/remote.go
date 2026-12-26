@@ -238,7 +238,7 @@ func Remotes(base string) []Remote {
 func remoteConfig(base, vmgen string) string {
 	var b strings.Builder
 	for _, r := range Remotes(base) {
-		fmt.Fprintf(&b, "\nHost %s\n  User %s\n  IdentityFile %s\n  IdentitiesOnly yes\n", r.Alias(), r.User, keyPath(base))
+		fmt.Fprintf(&b, "\nHost %s\n  User %s\n  IdentityFile %s\n  IdentitiesOnly yes\n  AddKeysToAgent no\n", r.Alias(), r.User, keyPath(base))
 		fmt.Fprintf(&b, "  ProxyCommand %s --on %s _proxy %s\n", vmgen, r.Dest, r.Name)
 		fmt.Fprintf(&b, "  UserKnownHostsFile %s\n  HostKeyAlias %s\n  StrictHostKeyChecking yes\n",
 			filepath.Join(r.dir(base), "known_hosts"), r.Alias())
